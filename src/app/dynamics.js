@@ -2,6 +2,7 @@ import {propertyNumber,propertyReadout} from './inspector.js'
 import * as T from 'three'
 import {createDynamics,profile} from '../dynamics/engine.js'
 import {ringSteps} from '../dynamics/pressure.js'
+import {supportDisc} from '../dynamics/support-plane.js'
 import {segments,nearestSegment} from '../dynamics/contact.js'
 import {hasContacts,contactSignature,legacyCuff,prepareContacts} from '../clothing/contact.js'
 import {button,div,h,span,attr,select,toggle,info,section} from './ui.js'
@@ -15,6 +16,10 @@ export function dynamics(ctx){
   const ring={key:'thigh_l',t:.65,width:30,depth:2.5,tilt:0},probe={radius:32,depth:8}
   let guide=true,useRing=false,useProbe=false,override=[null,null]
   const keyframes=new Map()
+  let placing=false,showSupport=true,support
+  const plane=new T.Mesh(new T.CircleGeometry(1,64),new T.MeshBasicMaterial({
+    color:0x74decc,side:T.DoubleSide,transparent:true,opacity:.35,depthWrite:false}))
+  const front=new T.Vector3(0,0,1)
   function keys(){
     return ctx.motion.active?keyframes.get(ctx.motion.id)||[]:[]
   }
@@ -28,7 +33,7 @@ export function dynamics(ctx){
   loop.frustumCulled=false;loop.renderOrder=8
   const ball=new T.Mesh(new T.SphereGeometry(1,32,24),new T.MeshPhongMaterial({color:0x66d5e0,transparent:true,opacity:.49,depthWrite:false}))
   const heat=new T.Points(new T.BufferGeometry(),new T.PointsMaterial({size:.004,vertexColors:true,transparent:true,opacity:.88,depthWrite:false}))
-  heat.frustumCulled=false;scene.add(loop,ball,heat)
+  heat.frustumCulled=false;scene.add(loop,ball,heat,plane)
   function inspectContact(){
     const band=ctx.sub==='Ring',o=band?ring:probe
     ctx.inspector.select({
@@ -59,7 +64,11 @@ export function dynamics(ctx){
       const mesh=stage.figure.mesh,hit=ray.intersectObject(mesh,false)[0]
       if(!hit)return false
       const point=mesh.worldToLocal(hit.point)
-      if(ctx.sub==='Ring'){
+      if(ctx.sub==='Load'){
+        support={mode:'level',offset:3,radius:90,...support,point:point.toArray(),
+          inward:(hit.normal??hit.face.normal).clone().negate().toArray()}
+        placing=false
+      }else if(ctx.sub==='Ring'){
         const {key,t}=nearestSegment(point,engine.ids,view.joints,e.shiftKey?ring.key:null)
         ring.key=key;ring.t=t;useRing=true
       }else{
@@ -74,9 +83,15 @@ export function dynamics(ctx){
       render();return true
     }
     canvas.addEventListener('pointerdown',e=>{
-      if(!active()||ctx.tab!=='Dynamics'||!enabled||!interact||!['Ring','Probe'].includes(ctx.sub)||e.button||e.altKey||!last||!pick(e))return
-      gesture=e.pointerId;canvas.setPointerCapture(gesture);e.stopImmediatePropagation()
-      e.preventDefault();inspectContact();ctx.panel(true)
+      const place=ctx.sub==='Load'&&placing
+      if(!active()||ctx.tab!=='Dynamics'||!enabled||e.button||e.altKey||!last||view?.baked)return
+      if(!place&&(!interact||!['Ring','Probe'].includes(ctx.sub)))return
+      if(!pick(e))return
+      e.stopImmediatePropagation();e.preventDefault()
+      if(!place){
+        gesture=e.pointerId;canvas.setPointerCapture(gesture);inspectContact()
+      }
+      ctx.panel(true)
     },true)
     canvas.addEventListener('pointermove',e=>{
       if(gesture!==e.pointerId)return
@@ -96,6 +111,7 @@ export function dynamics(ctx){
   function controls(){
     return {override,keys:keys(),ring:useRing?ring:null,probe:useProbe&&probe.vertex!=null?probe:null,
       cuff:legacyCuff(ctx.s.look,ctx.s.wardrobe),
+      supportPlane:active()&&support?{...support}:undefined,
       impulse:pulse?{x:pulse,y:-pulse*.45,z:0}:null}
   }
   // Only authored data participates in the motion cache key. Contact
@@ -150,6 +166,12 @@ export function dynamics(ctx){
       loop.visible=useRing&&guide;ball.visible=!!d.probe
       if(loop.visible){const a=loop.geometry.attributes.position;a.array.set(d.bands.at(-1).loop);a.needsUpdate=true}
       if(ball.visible){ball.position.copy(d.probe.center);ball.scale.setScalar(d.probe.radius)}
+      plane.visible=showSupport&&!!live.supportPlane
+      if(plane.visible){
+        const {center,axis,radius}=supportDisc(live.supportPlane)
+        plane.position.copy(center);plane.scale.setScalar(radius)
+        plane.quaternion.setFromUnitVectors(front,axis)
+      }
       heat.visible=display!=='skin'
       if(heat.visible){
         heat.material.depthTest=display!=='pressure'
@@ -181,7 +203,7 @@ export function dynamics(ctx){
     ctx.refresh()
   }
   function switchPage(){
-    if(ctx.tab!=='Dynamics'||ctx.sub!=='Load')testWeight=undefined
+    if(ctx.tab!=='Dynamics'||ctx.sub!=='Load'){testWeight=undefined;placing=false}
     if(!active()){scene.visible=false;cancelAnimationFrame(anim);pulse=0;refresh=()=>{}}
     render()
   }
@@ -297,6 +319,27 @@ export function dynamics(ctx){
     if(!loop)return ctx.notify('Enable Dynamics and show the ring first.')
     ctx.view.detail(Array.from({length:loop.length/3},(_,i)=>loop.subarray(3*i,3*i+3)))
   }
+  function supportControls(){
+    const update=()=>{render();ctx.panel(true)}
+    const controls=[
+      button(placing?'Cancel placement':support?'Move support':'Place support',()=>{
+        if(!placing&&(!enabled||view?.baked))return ctx.notify('Enable live Dynamics first.')
+        placing=!placing;ctx.panel(true)
+      },'Scan','secondary fill'),
+      info(placing?'Click the contact side of the skin. Alt-drag to orbit.':
+        'Fixed in the scene for preview and bake. Shallow contact only; does not move joints.')]
+    const tool=support
+    if(tool){
+      const modes=[['level','Table / seat'],['floor','Floor · Y = 0'],['wall','Wall · nearest X or Z'],['tangent','Tangent at pick']]
+      controls.push(toggle('Show support guide',showSupport,x=>{showSupport=x;render()}),
+        select('Support orientation',modes,tool.mode,x=>{tool.mode=x;update()}),
+        range('Support radius',()=>tool.radius,x=>{tool.radius=x;render()},30,180,1,'mm'))
+      if(tool.mode!=='floor')controls.push(
+        range('Plane offset',()=>tool.offset,x=>{tool.offset=x;render()},-10,8,.5,'mm'))
+      controls.push(button('Remove support',()=>{support=undefined;placing=false;update()},'X','secondary fill'))
+    }
+    return controls
+  }
   function panel(){
     const whole=div('param-body dynamics-panel'),top=div('pad stack',compare())
     const focus=(id,label)=>button(label,()=>{ctx.side='both';ctx.focus(id)},'','secondary')
@@ -308,7 +351,7 @@ export function dynamics(ctx){
       area.append(h('h3','','Applied load'),...weightControls(),
         param('lateral','Right ← balance → left',-100,100),param('forward','Heel ← lean → toes',-100,100),param('gravity','Gravity'),
         button('Apply impulse',impulse,'Activity','secondary fill'),info('100% is resting load per foot in a balanced stance. The meters show estimated support.'))
-      whole.append(area,section(ctx,'Contact overrides',shot()))
+      whole.append(area,section(ctx,'Support plane',supportControls()),section(ctx,'Contact overrides',shot()))
     }else if(ctx.sub==='Ring'||ctx.sub==='Probe'){
       const band=ctx.sub==='Ring',o=band?ring:probe
       const tool=(label,key,min,max,unit)=>range(label,()=>o[key],x=>{o[key]=x;render()},min,max,band&&key==='depth'?.1:1,unit)
@@ -342,6 +385,7 @@ export function dynamics(ctx){
     switchPage()
   }
   function clear(){
+    placing=false;support=undefined;showSupport=true
     cancelAnimationFrame(weightFrame);weightFrame=0;testWeight=undefined
     cancelAnimationFrame(anim);pulse=0;engine=binding=last=view=null;override=[null,null];keyframes.clear()
     useRing=useProbe=false;scene.visible=false;delete probe.vertex
