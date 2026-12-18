@@ -325,7 +325,8 @@ export function dynamics(ctx){
         area.append(div('split',toggle('Show guide line',guide,x=>{guide=x;render()}),
           button('Focus ring',focusRing,'Scan','secondary')),select('Ring segment',list,ring.key,k=>{ring.key=k;useRing=true;inspectContact();render();ctx.panel(true)}),
           range('Along segment',()=>ring.t*100,x=>{ring.t=x*.01;render()},0,100,.1),tool('Width','width',6,80,'mm'),tool('Tilt','tilt',-35,35,'°'))
-      }else area.append(tool('Radius','radius',10,90,'mm'))
+      }else area.append(tool('Radius','radius',10,90,'mm'),
+        toggle('Redistribute probe volume',!!probe.balance,x=>{probe.balance=x;render()}))
       area.append(tool('Indentation','depth',0,18,'mm'),button('Clear tools',()=>{useRing=useProbe=false;render();ctx.panel(true)},'X','secondary fill'))
       whole.append(area)
     }else{
