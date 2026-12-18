@@ -108,6 +108,33 @@ async function setup(t,editor='https://editor.test'){
   return {page,permission,load,pair,errors}
 }
 
+if(process.env.COMPANION_BROWSER==='1')test('wizard jobs recheck Companion after reload without prompting or replaying',async t=>{
+  const {page,load,pair,errors}=await setup(t,'http://localhost:5848')
+  const ready=()=>page.evaluate(()=>client.ensure('wizard',{interactive:false}))
+  const posts=()=>page.evaluate(()=>requests().filter(r=>r.method==='POST'))
+  await load()
+  assert.equal(await ready(),false)
+  await pair()
+  assert.equal(await page.evaluate(()=>client.ensure('wizard')),true)
+  await load()
+  assert.equal(await page.evaluate(()=>client.ensure('mcp',{interactive:false})),true)
+  assert.equal(await page.evaluate(()=>client.enabled('wizard')),false)
+  assert.equal(await ready(),true)
+  assert.deepEqual(await posts(),[])
+  assert.ok(await page.evaluate(async()=>(await client.request('wizard','/api/humanoit/wizard/generate',{method:'POST'})).ok))
+  await page.evaluate(()=>{window.mode='offline';return client.ensure('mcp',{interactive:false})})
+  assert.equal(await page.evaluate(()=>client.enabled('wizard')),false)
+  await page.evaluate(()=>{window.mode='online'})
+  assert.equal(await ready(),true)
+  await load()
+  await page.evaluate(()=>{window.mode='401'})
+  assert.equal(await ready(),false)
+  assert.equal(await page.evaluate(()=>saved()),null)
+  assert.equal(await page.evaluate(()=>window.popups||0),0)
+  assert.deepEqual(await posts(),[{pathname:'/api/humanoit/wizard/generate',method:'POST',authorized:true}])
+  assert.deepEqual(errors,[])
+})
+
 if(process.env.COMPANION_BROWSER==='1')test('local previews and browsers without device permission queries can still pair',async t=>{
   for(const origin of ['http://localhost:5848','https://editor.test']){
     const {page,load,pair,errors}=await setup(t,origin)

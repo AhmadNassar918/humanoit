@@ -258,7 +258,9 @@ export function createConnection(){
   }
   async function ensure(key,{signal,interactive=true,startup=false}={}){
     if(!Object.hasOwn(features,key)||signal?.aborted)return false
-    if(!interactive&&!enabled(key)&&key!=='packages'&&key!=='connection'&&key!=='mcp')return false
+    // Wizard permissions survive reloads, but the capability cache does not.
+    // Allow a status check with an existing grant, never a silent new pairing.
+    if(!interactive&&!enabled(key)&&!['packages','connection','mcp','wizard'].includes(key))return false
     await Promise.all([restore(),access.ready])
     if(signal?.aborted)return false
     if(grant&&!validGrant(grant)){
