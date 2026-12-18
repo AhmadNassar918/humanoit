@@ -13,6 +13,7 @@ export function dynamics(ctx){
   let pulse=0,anim=0,gesture,interact=true
   let testWeight,weightFrame=0
   const ring={key:'thigh_l',t:.65,width:30,depth:2.5,tilt:0},probe={radius:32,depth:8}
+  let fingerRoll=false
   let guide=true,useRing=false,useProbe=false,override=[null,null]
   const keyframes=new Map()
   function keys(){
@@ -94,7 +95,7 @@ export function dynamics(ctx){
     return s
   }
   function controls(){
-    return {override,keys:keys(),ring:useRing?ring:null,probe:useProbe&&probe.vertex!=null?probe:null,
+    return {fingerRoll,override,keys:keys(),ring:useRing?ring:null,probe:useProbe&&probe.vertex!=null?probe:null,
       cuff:legacyCuff(ctx.s.look,ctx.s.wardrobe),
       impulse:pulse?{x:pulse,y:-pulse*.45,z:0}:null}
   }
@@ -333,6 +334,8 @@ export function dynamics(ctx){
         param('friction','Plant friction',0,100),param('inertia','Inertia'),param('elasticity','Elastic recovery'),param('damping','Damping'),
         toggle('Finger contact',settings().self,x=>change('self',x,'commit')),
         toggle('Stocking compression',settings().cuffs,x=>change('cuffs',x,'commit')))
+      area.append(toggle('Finger roll · preview and bake',fingerRoll,x=>{fingerRoll=x;render();ctx.panel(true)}))
+      if(fingerRoll)area.append(info(settings().self?'Extend contact along the four fingers onto the opposite arm. This preview tool is not saved.':'Enable Finger contact to use finger roll.'))
       whole.append(area,section(ctx,'Regional softness',['feet','legs','torso','arms','hands'].map(k=>param(k,k[0].toUpperCase()+k.slice(1))),true))
     }
     return whole
@@ -344,7 +347,7 @@ export function dynamics(ctx){
   function clear(){
     cancelAnimationFrame(weightFrame);weightFrame=0;testWeight=undefined
     cancelAnimationFrame(anim);pulse=0;engine=binding=last=view=null;override=[null,null];keyframes.clear()
-    useRing=useProbe=false;scene.visible=false;delete probe.vertex
+    fingerRoll=false;useRing=useProbe=false;scene.visible=false;delete probe.vertex
   }
   return {panel,compare,shot,update,enter,focusRing,hide(){scene.visible=false},clear,active,settings,tools,committedTools,
     hasGarments,recovering:()=>hasGarments()&&!!engine?.recovering(),get enabled(){return enabled},get frame(){return view}}
