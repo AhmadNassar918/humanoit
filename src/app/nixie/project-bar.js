@@ -1,5 +1,6 @@
 // Adapted from NixieFX ProjectTopBar. In Humanoit, open documents can
 // include unnamed drafts, so the switcher also exposes individual tabs.
+import {languageButton} from '../i18n/editor-locale.js'
 import {h,div,span,icon,attr,button,tool} from '../ui.js'
 import {catalog,projectStore} from '../project-catalog.js'
 import {hasNewContent} from '../../platform/content.js'
@@ -87,7 +88,7 @@ export function projectBar(ctx){
   const news=attr(button('New content',()=>ctx.preferences('packages'),'Download','pg-app-btn pg-new-content'),
     {'aria-label':'New content',title:'Review new Humanoit content in Packages'})
   news.hidden=true
-  const actions=div('pg-app-actions',nixie,stop,news,settings,open)
+  const actions=div('pg-app-actions',nixie,stop,news,languageButton(),settings,open)
   let reviewed=false
   const hideNews=()=>{reviewed=true;news.hidden=true}
   window.addEventListener('humanoit-library-seen',hideNews,{once:true})
