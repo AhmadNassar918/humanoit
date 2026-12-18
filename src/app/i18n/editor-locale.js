@@ -71,7 +71,7 @@ export function initLocale(){
   let saved
   try{saved=localStorage.getItem(preference)}catch{}
   const requested=new URLSearchParams(location.search).get('lang')
-  apply(localeFor(['en','zh-CN'].includes(requested)?requested:saved,navigator.languages))
+  apply(localeFor(['en','zh-CN'].includes(requested)?requested:saved,['zh-CN']))
 }
 function paint(button){
   const zh=language==='zh-CN'

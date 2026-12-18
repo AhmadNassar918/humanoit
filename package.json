@@ -6,6 +6,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "start": "node scripts/start-zh.mjs",
     "dev": "node scripts/start-editor.mjs",
     "dev:backend": "vite --mode backend",
     "packages:check": "node scripts/packages.mjs check",

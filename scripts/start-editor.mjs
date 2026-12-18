@@ -39,8 +39,8 @@ export async function serveEditor(port,{server=webServer(),request=fetch,read=re
   return url
 }
 
-async function main(){
-  const port=editorPort(process.argv.slice(2))
+export async function startEditor(args){
+  const port=editorPort(args)
   process.chdir(root)
   for(const dir of ['output','output/web']){
     try{if(await realpath(dir)!==resolve(dir))throw Error('Unexpected linked output directory '+dir)}
@@ -56,5 +56,5 @@ async function main(){
 }
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
-  main().catch(error=>{console.error(error.message);process.exitCode=1})
+  startEditor(process.argv.slice(2)).catch(error=>{console.error(error.message);process.exitCode=1})
 }

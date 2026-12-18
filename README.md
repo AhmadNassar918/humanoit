@@ -1,3 +1,36 @@
+# Humanoit 简体中文版
+
+这是 [Avetis Zakharyan 开发的 Humanoit](https://github.com/azakhary/humanoit) 的社区中文分支，由 [trsoliu](https://github.com/trsoliu) 维护。你可以在浏览器里调整三维角色的身体和五官、设计发型与服装、预览动作，再导出 GLB 或 OBJ。
+
+**[下载最新中文版](https://github.com/trsoliu/humanoit/releases/latest)** · [中文使用指南](docs/zh-CN.md) · [原版项目](https://github.com/azakhary/humanoit)
+
+## 在本机启动
+
+1. 安装 [Node.js](https://nodejs.org/) 22.12 或更高版本，推荐使用 Node.js 24。准备桌面版 Chrome 或 Edge。
+2. 在发布页下载 **Source code (zip)**，解压后在含有 `package.json` 的目录打开终端。
+3. 首次运行 `npm ci` 安装依赖，再运行 `npm start`。后续只需 `npm start`。
+
+```sh
+npm ci
+npm start
+```
+
+打开 [本地编辑器](http://localhost:5848/editor)。点击**连接**，确认授权窗口显示的是你启动的 `http://localhost:5848`，再点击 **Allow connection**。使用期间保持终端运行，按 **Ctrl+C** 停止本次启动的服务。若已有本地助手在运行，可用 `npm run dev` 单独启动编辑器。
+
+首次使用需要另行准备角色资源。请先查看[下载说明](docs/packages.md)和[第三方条款](LICENSES.md)。发布包不含个人项目、付费服务密钥或需单独获取的角色模型。
+
+## 语言与更新
+
+此分支默认使用简体中文，点击顶栏 **EN** 或 **中文** 可随时切换。身体参数和设置支持中英文搜索。少数专业工具、错误提示、独立授权页和许可原文保持英文。
+
+中文版跟踪原项目的 `main` 分支。每次发布会列出对应的上游提交和验证结果。升级前请先保存项目。请从本仓库获取中文版，下方英文介绍中的在线链接指向原作者的网站。
+
+原作者保留作品署名和相应权利。代码遵循 [MIT 许可](LICENSE)，第三方资源适用各自条款。
+
+---
+
+## Original project documentation
+
 <h1 align="center">Humanoit</h1>
 
 <p align="center">Shape, dress and animate 3D characters in your browser.</p>
