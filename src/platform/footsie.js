@@ -50,6 +50,13 @@ export async function hasFootsie(){
 }
 
 const types={u1:Uint8Array,u2:Uint16Array,u4:Uint32Array,f4:Float32Array}
+// Public downloads use compact attachments. Preserve the local mesh path
+// for earlier studies and offline projects.
+export async function footBinding(){
+  try{return await footsieJSON('binding.json')}
+  catch{return footsieData('fit')}
+}
+
 export async function footsieData(name){
   const [spec,bin]=await Promise.all([footsieJSON(name+'.json'),footsieBytes(name+'.bin')])
   if(spec.length!==bin.byteLength)throw Error('Incomplete Footsie 2 package.')

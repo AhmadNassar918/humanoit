@@ -1,6 +1,6 @@
 // Maintainer tools. Read the exact approved files, never a directory or archive.
 import {companionPaths} from '../services/humanoit-home.mjs'
-import {contentItems,contentManifest,manifestRecord,objectName} from '../services/content-catalog.mjs'
+import {contentItems,bindingKey,contentManifest,manifestRecord,objectName} from '../services/content-catalog.mjs'
 import {importContent,libraryStore} from '../services/content-store.mjs'
 import {readPackFile,validate} from '../services/package-store.mjs'
 import files from '../services/pack-files.json' with {type:'json'}
@@ -27,8 +27,11 @@ async function localInput(key){
   }
 }
 const inputs=await Promise.all(item.keys.map(async(key,index)=>{
-  const bytes=mode==='import'?await localInput(key):await store.get(item.revision,index)
-  return {record:files[key],bytes:validate(bytes,files[key])}
+  const bytes=key===bindingKey?await (await import('./foot-binding.mjs')).makeFootBinding():
+    mode==='import'?await localInput(key):await store.get(item.revision,index)
+  const {bytes:size,sha256}=files[key]
+  const record={bytes:size,sha256}
+  return {record,bytes:validate(bytes,record)}
 }))
 if(item.kind==='accessories'){
   const {parseAccessories}=await import('../src/content/accessories.js')

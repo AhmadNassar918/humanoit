@@ -4,6 +4,7 @@ import {web} from './host.js'
 // goes through the verified package reader. Legacy servers have no inventory.
 let available,local
 export function setPackageInventory(keys){available=new Set(keys)}
+export function addPackageFiles(keys){for(const key of keys)available?.add(key)}
 export function hasPackageFile(key){return !available||available.has(key)}
 export function usePageReader(reader){local=reader}
 export function pageTables(){return local?.tables}

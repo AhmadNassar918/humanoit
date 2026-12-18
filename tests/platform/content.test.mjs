@@ -9,7 +9,7 @@ import {join} from 'node:path'
 import {packageBase,supportsPackageRoute} from '../../services/package-catalog.mjs'
 import {libraryStore} from '../../services/content-store.mjs'
 import {packageHandler} from '../../services/package-service.mjs'
-import {libraryProtocol,contentItems,libraryItems,contentManifest,contentOrigin,manifestRecord,libraryObjects,objectName,
+import {libraryProtocol,localFeet,contentItems,libraryItems,contentManifest,contentOrigin,manifestRecord,libraryObjects,objectName,
   libraryRoute,libraryStatusRoute} from '../../services/content-catalog.mjs'
 import {hostedObjects} from '../../deploy/bucket.mjs'
 import {webServer} from '../../deploy/web.mjs'
@@ -205,25 +205,50 @@ test('local faces use a pinned private portrait and cannot be downloaded or publ
   assert.equal(faceRecipe(item,bytes(portrait)).thumb,portrait)
 })
 
-test('fourth foot preset resolves through private manifests on a Companion with an older inventory',async t=>{
-  const {syncLibrary}=await import('../../src/platform/library-sync.js')
+test('public Footsie revisions are starter downloads and exclude the original cage and source maps',async t=>{
   const preset=starter.feet[3]
-  assert.equal(preset.identity,undefined)
-  const items=contentItems.filter(item=>item.kind==='feet')
+  const items=libraryItems.filter(item=>item.kind==='feet')
   assert.deepEqual(items.map(item=>item.id),preset.packages)
+  assert.ok(items.every(item=>item.starter&&item.version===2))
+  assert.deepEqual(items.map(item=>item.keys.length),[9,3])
+  assert.ok(items[0].keys.includes('Addons/footsie2/binding.json'))
   const root=await mkdtemp(join(tmpdir(),'humanoit-private-feet-'))
   t.after(()=>rm(root,{recursive:true,force:true}))
   const store=libraryStore({root,pack:root,download:()=>assert.fail('unexpected network request')})
-  for(const item of items){
+  for(const item of localFeet){
     const doc=Buffer.from(contentManifest(item))
     assert.deepEqual(manifestRecord(item.revision),pin(doc))
-    for(const record of [pin(doc),...JSON.parse(doc).files])assert.ok(!libraryObjects.has(objectName(record)))
+    assert.ok(!libraryObjects.has(objectName(pin(doc))))
+    const {files}=JSON.parse(doc)
+    item.keys.forEach((key,i)=>{
+      if(/(fit\.(json|bin)|\.png)$/.test(key))assert.ok(!libraryObjects.has(objectName(files[i])))
+    })
     await assert.rejects(store.install(item.revision,()=>{},new AbortController().signal),/Local import only/)
   }
-  const options={items,install:()=>assert.fail('private transfer'),status:async()=> 'installed'}
-  assert.deepEqual(await syncLibrary(['core'],options),['core',...items.flatMap(item=>item.keys)])
-  options.status=async()=> 'missing'
-  assert.deepEqual(await syncLibrary(['core',...items[0].keys],options),['core'])
+})
+
+test('a verified prior starter adds both foot packages once, preserving local studies and offline work',async()=>{
+  const {syncLibrary}=await import('../../src/platform/library-sync.js')
+  const items=contentItems.filter(item=>item.kind==='feet')
+  const keys=items.flatMap(item=>item.keys)
+  const installed=new Set(),calls=[]
+  const options={items,status:async item=>installed.has(item.revision)?'installed':'missing',
+    install:async item=>{calls.push(item.id);installed.add(item.revision)}}
+  assert.deepEqual(await syncLibrary(['core',...keys],options),['core'])
+  installed.add(libraryItems.find(item=>item.id==='porcelain').revision)
+  assert.deepEqual(await syncLibrary(['core'],options),['core'])
+  installed.add(libraryItems.find(item=>item.id==='sora-05').revision)
+  for(const change of [{starter:false},{terms:'new'},{source:'elsewhere'},{distributable:false},{revision:'unknown'}]){
+    assert.deepEqual(await syncLibrary([],{...options,items:[{...items[0],...change}]}),[])
+  }
+  for(const item of localFeet)installed.add(item.revision)
+  assert.deepEqual(await syncLibrary([],options),localFeet.flatMap(item=>item.keys))
+  for(const item of localFeet)installed.delete(item.revision)
+  assert.deepEqual(calls,[])
+  assert.deepEqual(await syncLibrary(['core'],{...options,install:async()=>{}}),['core'])
+  assert.deepEqual(await syncLibrary(['core'],options),['core',...keys])
+  assert.deepEqual(await syncLibrary(['core'],options),['core',...keys])
+  assert.deepEqual(calls,starter.feet[3].packages)
 })
 
 test('only verified older first-party packages with unchanged terms update on workspace open',async()=>{

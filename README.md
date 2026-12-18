@@ -48,7 +48,7 @@ npm ci
 npm run dev
 ```
 
-Open [localhost:5848/editor](http://localhost:5848/editor). The first setup downloads up to about **186 MB** of editor files, plus the installer and any missing tools. No AI account is required.
+Open [localhost:5848/editor](http://localhost:5848/editor). The first setup downloads up to about **198 MB** of editor files, plus the installer and any missing tools. No AI account is required.
 
 1. **Start Companion.** Review **Show command**, copy the Terminal or PowerShell command and run it in a second terminal. Leave it open. If Companion is already running, go straight to **Connect**.
 2. **Connect and download.** Verify the editor address in the approval window, choose **Allow connection**, review the listed packages and terms, then choose **Download**.

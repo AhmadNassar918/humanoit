@@ -7,24 +7,35 @@ export const libraryProtocol=1
 export const libraryRoute='/api/humanoit/packages/library'
 export const libraryStatusRoute=libraryRoute+'/status'
 export const contentOrigin='https://humanoit.dev/library/'
-// Publish only the pins. Both private packages use the same immutable
-// manifest format as public content so existing Companions can read them.
-const footPackages=[{
+// Version 1 was import-only. Its manifests remain readable by earlier
+// editors, but neither the source cage nor the study maps are published.
+export const bindingKey='Addons/footsie2/binding.json'
+export const localFeet=[{
   id:'footsie2',title:'Footsie 2 · Standing study',
-  revision:'1364-780080f470f904bf0156b16cf62b3a446bd91c81e4a144ec5053b63f4aa2e582',
-  source:'Local Footsie 2 runtime, fitted Tripo reconstruction, BodyParts3D 20130619 adaptation and HappyWan motion',
-  use:'Optional anatomy, skin maps and standing motion. Use only an authorized copy of the private study.'
+  revision:'1364-780080f470f904bf0156b16cf62b3a446bd91c81e4a144ec5053b63f4aa2e582'
 },{
   id:'footsie2-profile',title:'Footsie 2 · Fitted identity',
-  revision:'355-7955d663916e209bb8a0ae364e7b0ad2cb330c7bae7e90b0c4e5631ee7608aef',
-  source:'Local Humanoit fit to the private Footsie 2 study',
-  use:'Optional identity and surface fit. Use only an authorized copy of the private fit.'
-}].map(item=>({...item,version:1,kind:'feet',publisher:'Humanoit · private authoring',
-  starter:false,distributable:false,dependencies:['character'],
-  license:'Authorized local use only',terms:'./licenses/index.html#footsie2',
-  keys:Object.keys(files).filter(key=>files[key].group===item.id).sort()
+  revision:'355-7955d663916e209bb8a0ae364e7b0ad2cb330c7bae7e90b0c4e5631ee7608aef'
+}].map(item=>{
+  const keys=Object.keys(files).filter(key=>key!==bindingKey&&files[key].group===item.id).sort()
+  return {...item,keys,version:1,distributable:false,bytes:keys.reduce((n,key)=>n+files[key].bytes,0)}
+})
+const footPackages=[{
+  id:'footsie2',title:'Footsie 2 · Standing study',
+  revision:'900-4b00e9a6dcc0dbcd8b58a426c45b2200eac964c3861d2b35d06e89e14381ab43',dependencies:['character'],
+  use:'Foot anatomy, pressure pads and the standing motion for Feet → Test motion.',
+  keys:['anatomy.json','anatomy.bin','coupling.json','coupling.bin','binding.json',
+    'take01-loop.json','take01-loop.bin','toe-support.json','toe-support.bin'].map(name=>'Addons/footsie2/'+name)
+},{
+  id:'footsie2-profile',title:'Footsie 2 · Fitted identity',
+  revision:'355-cc5df7b208a80e311c249a24e93faa5dbde2d249aaa0d051109dc19cbb5e24b7',dependencies:['character','footsie2'],
+  use:'Fourth foot preset with fitted shape and skin detail. Requires the standing study.',
+  keys:['identity.json','residual.bin','complexion.bin'].map(name=>'Addons/footsie2-profile/'+name)
+}].map(item=>({...item,version:2,kind:'feet',publisher:'Humanoit',
+  starter:true,distributable:true,source:contentOrigin,
+  license:'Humanoit content terms',terms:'./licenses/index.html#library'
 }))
-export const contentItems=[...footPackages,{
+export const contentItems=[{
   id:'porcelain',version:1,kind:'skin',title:'Soft Porcelain',publisher:'Humanoit',
   revision:'352-b6ee93e729b81ed55b88fc9f5599908c621bd523b036131b0ee9b46eaa04cfa6',
   dependencies:['character'],starter:true,distributable:true,
@@ -53,9 +64,9 @@ export const contentItems=[...footPackages,{
   use:'Editable layered waves with dark roots for Hair → Hairstyle → Library.',
   strandSha256:'e4cfa0fa964cc28c4384a9133553e5d188f32d342d74d69f188c04f16e162815',
   keys:['Addons/hairstyles/shadow-blonde.jpg','Addons/hairstyles/shadow-blonde.hair']
-},...accessories.map(item=>({...item,kind:'accessories',dependencies:['character'],source:contentOrigin}))
+},...footPackages,...accessories.map(item=>({...item,kind:'accessories',dependencies:['character'],source:contentOrigin}))
 ].map(item=>Object.freeze({...item,route:libraryRoute,bytes:item.keys.reduce((sum,key)=>sum+files[key].bytes,0)}))
-export const contentFiles=new Map(contentItems.flatMap(item=>item.keys.map((key,index)=>[key,{item,index}])))
+export const contentFiles=new Map([...localFeet,...contentItems].flatMap(item=>item.keys.map((key,index)=>[key,{item,index}])))
 export const manifestBytes=({id,version},records)=>JSON.stringify({format:'humanoit-content-1',id,version,
   files:records.map(({bytes,sha256})=>({bytes,sha256}))})
 export const contentManifest=item=>manifestBytes(item,item.keys.map(key=>files[key]))

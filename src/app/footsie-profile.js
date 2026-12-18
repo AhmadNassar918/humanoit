@@ -3,7 +3,7 @@ import {fillPipelines,setPipelineValues} from '../studio/preview-pipelines.js'
 import {applyFeet,validateFeet} from '../extremities/foot-presets.js'
 import {installFootResidual} from '../extremities/foot-residual.js'
 import {installFootComplexion} from '../extremities/foot-complexion.js'
-import {footsieBytes,footsieJSON,footsieData} from '../platform/footsie.js'
+import {footsieBytes,footsieJSON,footBinding} from '../platform/footsie.js'
 
 let profile
 export function usesFootProfile(s){
@@ -11,7 +11,7 @@ export function usesFootProfile(s){
     s.look?.footDetail?.[side]?.studySkin>0)
 }
 
-// Load private surface data once, on first use. A missing package must
+// Load fitted surface data once, on first use. A missing package must
 // leave saved measurements intact and other identities fully usable.
 export function loadFootProfile(){
   return profile??=read().catch(error=>{profile=null;throw error})
@@ -19,7 +19,7 @@ export function loadFootProfile(){
 async function read(){
   const identity=validateFeet(await footsieJSON('identity.json'))
   const [residual,complexion,fit]=await Promise.all([
-    footsieBytes('residual.bin'),footsieBytes('complexion.bin'),footsieData('fit')
+    footsieBytes('residual.bin'),footsieBytes('complexion.bin'),footBinding()
   ])
   installFootComplexion(complexion)
   installFootResidual(residual,fit)

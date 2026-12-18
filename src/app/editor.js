@@ -780,7 +780,7 @@ function refreshAccessories(){
 }
 window.addEventListener('humanoit-accessories-changed',refreshAccessories)
 window.addEventListener('humanoit-library-installed',()=>{
-  if(ctx.tab==='Face'||ctx.tab==='Hair')ctx.panel(true)
+  if(ctx.tab==='Face'||ctx.tab==='Hair'||ctx.tab==='Feet')ctx.panel(true)
   else refreshAccessories()
 })
 bindDialogs(ctx)
@@ -830,7 +830,7 @@ export async function start(choice){
       (params.has('preset')?params.get('study'):preview?.study??draft?.study)==='footsie'
     if(footStudy){
       try{await (await import('./footsie-profile.js')).footsieStudy(state)}
-      catch{warning='Footsie 2 needs the local foot profile in Settings → Integrations → Packages.'}
+      catch{warning='Download both Footsie 2 packages in Settings → Integrations → Packages.'}
     }
     const tryOn=!footStudy&&!study&&!choice&&!requestedFile&&engine==='epic'&&
       starter.bodies.some(body=>body.id===key)&&starter.garments.some(g=>g.id===garment)

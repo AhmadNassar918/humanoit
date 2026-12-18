@@ -149,7 +149,7 @@ export function digitLibrary(ctx,part,{items,optional,capture,same,apply,thumbna
         status.replaceWith(tile(item,false))
         refresh()
       }catch{
-        note.textContent='Local files required. See Settings → Integrations → Packages.'
+        note.textContent='Download both Footsie 2 packages in Settings → Integrations → Packages.'
         retry.hidden=false
       }
     }

@@ -1,4 +1,4 @@
-import {contentFiles,libraryItems,libraryRoute,libraryStatusRoute} from '../../services/content-catalog.mjs'
+import {contentFiles,localFeet,libraryItems,libraryRoute,libraryStatusRoute} from '../../services/content-catalog.mjs'
 import files from '../../services/pack-files.json' with {type:'json'}
 import {digest} from './web/projects.js'
 import {matchesHash,supportsPackageRoute} from '../../services/package-catalog.mjs'
@@ -26,11 +26,18 @@ export async function libraryStatus(item,signal){
   throw Error('Unexpected library status. Check Companion and try again.')
 }
 
-export function requestContentFile(key,signal){
+export async function requestContentFile(key,signal){
   const entry=contentFiles.get(key)
   if(!entry)throw Error('Unknown library file.')
-  return localFetch('packages',libraryRoute,{signal,cache:'no-store',
-    headers:{'X-Humanoit':entry.item.revision+':'+entry.index}},{interactive:false})
+  const read=(item,index)=>localFetch('packages',libraryRoute,{signal,cache:'no-store',
+    headers:{'X-Humanoit':item.revision+':'+index}},{interactive:false})
+  const result=await read(entry.item,entry.index)
+  // A v1.1 Companion can have a complete local study but no v2 manifest.
+  if(result.status===404&&entry.item.kind==='feet'){
+    const old=localFeet.find(item=>item.keys.includes(key))
+    if(old)return read(old,old.keys.indexOf(key))
+  }
+  return result
 }
 
 // A returning tab may still have a service worker from before this skin
