@@ -382,7 +382,7 @@ export function createDynamics(body,model){
       }
       leg.state.contactSamples=area
     }
-    if(s.self&&tools.fingerRoll)rollFingerPads(frame,ids,regions,Math.min(softness('hands'),softness('arms')),pressure)
+    if(s.self&&input?.fingerRoll===true)rollFingerPads(frame,ids,regions,Math.min(softness('hands'),softness('arms')),pressure)
     history=next
     normals(p,triangles,out.normals)
     const {bands,probe}=solvePressure(frame,{...tools,cuff:s.cuffs?tools.cuff:null,

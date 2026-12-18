@@ -90,12 +90,14 @@ export function dynamics(ctx){
   function settings(){
     const s=profile(ctx.s.dynamics)
     if(testWeight!=null)s.weight=testWeight
+    // Streamed takes and ordinary bakes both capture these session settings.
+    if(fingerRoll)s.fingerRoll=true
     if(mode==='bones')s.softness=0
     if(mode==='tissue')s.joints=0
     return s
   }
   function controls(){
-    return {fingerRoll,override,keys:keys(),ring:useRing?ring:null,probe:useProbe&&probe.vertex!=null?probe:null,
+    return {override,keys:keys(),ring:useRing?ring:null,probe:useProbe&&probe.vertex!=null?probe:null,
       cuff:legacyCuff(ctx.s.look,ctx.s.wardrobe),
       impulse:pulse?{x:pulse,y:-pulse*.45,z:0}:null}
   }
