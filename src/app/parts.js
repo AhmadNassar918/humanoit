@@ -309,7 +309,7 @@ export function partsPanel(ctx){
       })
     })
     if(group==='Plantar response')list.unshift(info('Raise pressure deformation to soften the heel, ball and toe pads under load.'))
-    if(group==='Lower leg')list.unshift(info('Raise Muscle response and try Heel raise or Weight shift. Calf motion follows knee bend, ankle pitch and support. Zero keeps the original surface.'))
+    if(group==='Lower leg')list.unshift(info('Fit the contours at rest, then raise Muscle response and try Heel raise. Zero on all four controls keeps the original surface.'))
     if(group==='Toe springs')list.unshift(info('Raise spring response to let unloaded toes bend and flatten against the floor. Posed bends stay locked.'))
     if(group==='Individual springs')list.unshift(info('Each toe scales the resting curvature in Toe springs.'))
     if(group==='Toe gaps')list.unshift(info('Master and pair adjustments multiply from the resting gaps, limited to 0.25–2×. Contact can change the result.'))

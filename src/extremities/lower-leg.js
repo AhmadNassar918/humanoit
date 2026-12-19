@@ -3,15 +3,15 @@
 // toes. Do not use world height to locate the calf on a posed character.
 import {Quaternion,Vector3} from 'three'
 import {smooth,clamp} from '../math/mesh.js'
+import {bindHeel} from './lower-leg-heel.js'
+import {lowerLegControls} from './foot-response.js'
+import {paths,profile,surfaceModes} from './lower-leg-contours.js'
 
 const at=(p,i)=>new Vector3().fromArray(p,i*3)
 const unit=x=>clamp(x,0,1)
 const sides=['left','right']
 const cache=new WeakMap()
-const bell=x=>Math.exp(-x*x)
 const stations=24
-// Locations shared with the sectional inspector (fraction of shin length).
-export const calfPeaks={medial:.67,lateral:.72,soleus:.47,anterior:.57,lateralShin:.56}
 
 function axes({joints,rotations},ids,sign,bind){
   const ankle=at(joints,ids.foot),knee=at(joints,ids.calf)
@@ -32,18 +32,88 @@ function axes({joints,rotations},ids,sign,bind){
 // Relative visual drivers, not forces or EMG. Only gastrocnemius crosses
 // the knee. Under a bent-knee heel raise, shift work towards soleus. Do
 // not use heel height alone: a translated or airborne leg isn't a load.
-export function lowerLegDrive(bind,frame,load){
+export function lowerLegDrive(bind,frame,load,support){
   const pitch=frame.pitch-bind.pitch
   const flex=unit((frame.flexion-bind.flexion)/1.45)
   const lift=unit(pitch/.52),reach=unit(-pitch/.48)
   const weight=clamp(load,0,2),transfer=weight-1
-  const effort=lift*(.36+.64*Math.min(1.35,weight))
+  // Equal total load does not imply equal support. Bias the push only
+  // when the plantar solver supplies an imbalance, never from pitch twice.
+  const push=support?(support.forefoot-support.heel)*Math.min(1,weight):0
+  const effort=lift*(.36+.64*Math.min(1.35,weight))+.22*push
   const gastro=unit(effort*(1-.72*flex)+.23*transfer+.08*flex*lift)
   const soleus=unit(effort*(.72+.5*flex)+.26*transfer+.14*flex*weight)
-  const anterior=unit(reach*(1-.3*Math.min(weight,1)))
+  const anterior=unit(reach*(1-.3*Math.min(weight,1))-.18*push)
   const lateral=unit(.45*effort+.38*transfer+.16*reach)
   const achilles=unit(.49*gastro+.51*soleus)
   return {gastro,soleus,anterior,lateral,achilles,flex,lift,reach}
+}
+
+// Use the same immutable heel / arch / forefoot boundaries as plantarBinding.
+// A peak is independent of how densely the toes are tessellated. Only read
+// sole samples near the floor: Dynamics can also contain garment pressure.
+function plantarSupport(anchor,map){
+  const heel=[],forefoot=[]
+  for(const i of map){
+    if(anchor[3*i+1]>.05)continue
+    if(anchor[3*i+2]<.019)heel.push(i)
+    if(anchor[3*i+2]>=.074)forefoot.push(i)
+  }
+  function peak(indices,pressure,p){
+    let high=0
+    for(const i of indices)if(pressure[i]>high&&p[3*i+1]<.025)high=pressure[i]
+    return Math.min(1,high)
+  }
+  return (pressure,p)=>pressure&&heel.length&&forefoot.length?
+    {heel:peak(heel,pressure,p),forefoot:peak(forefoot,pressure,p)}:undefined
+}
+
+// Estimate excursion along each posterior path. Above the shin, transport
+// each origin with the femur. Below it, share the moving heel insertion with
+// the inspector. The guide between them stays behind the tibia. Unlike a
+// heel-height driver, this is invariant under rigid motion of the whole leg.
+function calfExcursion(rest,basis,section,ids,heel){
+  if(!heel||!rest.rotations)return ()=>({medial:0,lateral:0})
+  const inv=new Quaternion().fromArray(rest.rotations,4*ids.thigh).invert()
+  const rot=new Quaternion(),guide=new Vector3(),tip=new Vector3(),origin=new Vector3()
+  function local(path,t){
+    const [x,z]=profile(path,t*100)
+    const [cx,cz,rx,rz]=section(t)
+    return [cx+x*rx,cz+z*rz]
+  }
+  const [x,z]=local(paths.achilles,.16)
+  const offsets=[paths.medial,paths.lateral].map(path=>{
+    const [u,v]=local(path,.96)
+    return new Vector3().addScaledVector(basis.out,u).addScaledVector(basis.front,v)
+      .addScaledVector(basis.up,.038*basis.length)
+  })
+  function lengths(frame,space){
+    heel.locate(frame,space,tip,rot)
+    guide.copy(space.ankle).addScaledVector(space.up,.16*space.length).addScaledVector(space.out,x).addScaledVector(space.front,z)
+    const distal=tip.distanceTo(guide)
+    rot.fromArray(frame.rotations,4*ids.thigh).multiply(inv)
+    return offsets.map(offset=>distal+origin.copy(offset).applyQuaternion(rot).add(space.knee).distanceTo(guide))
+  }
+  const neutral=lengths(rest,basis)
+  return (frame,space)=>{
+    const [a,b]=frame.rotations?lengths(frame,space):neutral
+    return {medial:a-neutral[0],lateral:b-neutral[1]}
+  }
+}
+
+// A shape edit may overwrite the same rest buffers. Check only the local
+// skin and the joints that define this side's frame and insertions.
+function snapshot(array,indices,stride){
+  if(!array)return other=>!other
+  const values=new Float64Array(indices.length*stride)
+  for(let i=0;i<indices.length;i++)for(let j=0;j<stride;j++)values[i*stride+j]=array[indices[i]*stride+j]
+  return other=>{
+    if(!other)return false
+    for(let i=0;i<indices.length;i++)for(let j=0;j<stride;j++){
+      if(values[i*stride+j]!==other[indices[i]*stride+j])return false
+    }
+    return true
+  }
 }
 
 // In the fitted rest pose collect radial extents in overlapping sections.
@@ -57,10 +127,11 @@ function bindLeg(body,rest,index){
   }
   const basis=axes(rest,ids,sign),{ankle,up,front,out,length}=basis
   if(!(length>.01&&out.lengthSq()>.9))return
-  const points=[],map=[],samples=[],v=new Vector3()
+  const points=[],map=[],samples=[],region=[],v=new Vector3()
   const {anchor}=body,p=rest.positions
   for(let k=0;k<anchor.length;k+=3){
     if(anchor[k]*sign<=0||anchor[k+1]>.6)continue
+    region.push(k/3)
     v.fromArray(p,k).sub(ankle)
     const t=v.dot(up)/length
     if(t>1.03)continue
@@ -94,26 +165,18 @@ function bindLeg(body,rest,index){
     const u=(x-cx)/rx,w=(z-cz)/rz,r=Math.hypot(u,w)
     if(r<.2)continue
     const a=u/r,b=w/r
-    const edge=smooth(.085,.24,t)*smooth(.94,.8,t)*smooth(.145,.19,anchor[k+1])
-    // Distinct medial and lateral peaks, a lower flanking soleus, a
-    // narrow tendon and a separate front-lateral dorsiflexor. Keep the
-    // tibial crest quiet. Profiles are in fractions of this leg's radius.
-    const medial=bell((a+.43)/.44)*bell((t-calfPeaks.medial)/.16)
-    const lateral=bell((a-.45)/.41)*bell((t-calfPeaks.lateral)/.144)
-    const back=smooth(.1,-.68,b)
-    const gast=back*(1.05*medial+.92*lateral-.39*bell((t-.396)/.15))
-    const sole=bell((t-calfPeaks.soleus)/.152)*smooth(.35,-.42,b)*(.4+.6*Math.abs(a))
-    const tibial=bell((a-.42)/.34)*smooth(.08,.64,b)*bell((t-calfPeaks.anterior)/.25)
-    const outer=bell((b+.04)/.45)*smooth(.4,.85,a)*bell((t-calfPeaks.lateralShin)/.21)
-    const tendon=back*bell((t-.245)/.136)*(bell(a/.22)-.58*bell((Math.abs(a)-.44)/.22))
+    const edge=smooth(.085,.24,t)*smooth(.94,.8,t)*smooth(.153,.2,anchor[k+1])
     const size=edge*Math.min(rx,rz)
-    points.push({k,a,b,weights:[gast*.144,sole*.086,tibial*.084,outer*.072,tendon*.08].map(x=>x*size),
-      balance:size*smooth(.82,-.18,b)*(.26+.74*bell((t-.38)/.24))})
+    const weights=surfaceModes(t,a,b).map(x=>x*size)
+    const height=(t-.38)/.24
+    points.push({k,a,b,weights,balance:size*smooth(.82,-.18,b)*(.26+.74*Math.exp(-height*height))})
   }
   // Subtract each mode's first-order volume change in the character's
   // actual mesh, not by vertex count (ankle samples are much denser).
   const fields=new Map(points.map(pt=>[pt.k,pt]))
-  const sum=[0,0,0,0,0],tri=body.triangles,d=new Vector3(),e=new Vector3(),n=new Vector3()
+  if(!points.length)return
+  const sum=points[0].weights.map(()=>0)
+  const tri=body.triangles,d=new Vector3(),e=new Vector3(),n=new Vector3()
   let area=0
   for(let i=0;i<tri.length;i+=3){
     const a=3*tri[i],b=3*tri[i+1],c=3*tri[i+2]
@@ -132,7 +195,13 @@ function bindLeg(body,rest,index){
   if(Math.abs(area)<1e-10)return
   for(const pt of points)for(let j=0;j<sum.length;j++)pt.weights[j]-=pt.balance*sum[j]/area
 
-  function sample(frame,loads){
+  const heel=bindHeel(basis,map,section,ids,rest)
+  const excursion=calfExcursion(rest,basis,section,ids,heel)
+  const contact=plantarSupport(anchor,map)
+  const joints=Object.values(ids)
+  const skin=snapshot(p,region,3),pivots=snapshot(rest.joints,joints,3),turns=snapshot(rest.rotations,joints,4)
+  const current=other=>skin(other?.positions)&&pivots(other.joints)&&turns(other.rotations)
+  function sample(frame,loads,pressure=frame.dynamics?.pressure??frame.footPressure){
     const space=axes(frame,ids,sign,basis)
     let load=loads?.[index]
     if(!Number.isFinite(load)){
@@ -140,31 +209,42 @@ function bindLeg(body,rest,index){
       for(const i of map)if(anchor[3*i+1]<.145)floor=Math.min(floor,frame.positions[3*i+1])
       load=smooth(.027,.003,floor)
     }
-    return {space,drive:lowerLegDrive(basis,space,load)}
+    const support=contact(pressure,frame.positions)
+    const drive=lowerLegDrive(basis,space,load,support)
+    const delta=excursion(frame,space)
+    const shortening=clamp(-(delta.medial+delta.lateral)/(.14*length),-1,1)
+    drive.slide=shortening*(.4+.6*drive.gastro)
+    return {space,drive,delta,support}
   }
-  return {ids,basis,map,points,section,sample}
+  return {ids,basis,map,points,section,sample,heel,current}
 }
 
 export function lowerLeg(body,rest,index){
   if(!rest?.positions||!rest.joints||!body?.anchor||!body.jointNames||!body.triangles)return
   let fit=cache.get(rest.positions)
-  if(!fit||fit.anchor!==body.anchor||fit.joints!==rest.joints||fit.rotations!==rest.rotations){
-    fit={anchor:body.anchor,joints:rest.joints,rotations:rest.rotations,legs:[]}
+  if(!fit||fit.anchor!==body.anchor||fit.triangles!==body.triangles||fit.joints!==rest.joints||fit.rotations!==rest.rotations){
+    fit={anchor:body.anchor,triangles:body.triangles,joints:rest.joints,rotations:rest.rotations,legs:[]}
     cache.set(rest.positions,fit)
   }
-  return fit.legs[index]??=bindLeg(body,rest,index)
+  if(!fit.legs[index]?.current(rest))fit.legs[index]=bindLeg(body,rest,index)
+  return fit.legs[index]
 }
 
-function strength(digits,side){
-  const gain=digits?.[side]?.calfResponse??digits?.calfResponse
-  return Number.isFinite(gain)?unit(gain*.01):0
+function value(digits,side,id){
+  const gain=digits?.[side]?.[id]??digits?.[id]
+  return Number.isFinite(gain)?clamp(gain,0,100):0
+}
+function active(digits,side){
+  return lowerLegControls.some(({id})=>value(digits,side,id))
 }
 
 export function motionLegInputs(digits,base){
   let result=base
-  for(const side of sides)if(strength(digits,side)){
+  for(const side of sides)for(const {id} of lowerLegControls){
+    const gain=value(digits,side,id)
+    if(!gain)continue
     if(result===base)result={left:{...base?.left},right:{...base?.right}}
-    result[side].calfResponse=digits?.[side]?.calfResponse??digits.calfResponse
+    result[side][id]=gain
   }
   return result
 }
@@ -173,23 +253,27 @@ export function motionLegInputs(digits,base){
 // joint matrices, then evaluate it once in the solved frame. Never mutate
 // a stored pose or copy the skin for characters with the response off.
 export function beforeLegIK(body,rest,frame,digits,scratch){
-  if(!rest?.joints||frame.positions===rest.positions||!sides.some(side=>strength(digits,side)))return frame.positions
+  if(!rest?.joints||frame.positions===rest.positions||!sides.some(side=>active(digits,side)))return frame.positions
   scratch.set(frame.positions)
-  applyLowerLeg(body,rest,{...frame,positions:scratch},digits,frame.dynamics?.loads??frame.footLoads,-1)
+  applyLowerLeg(body,rest,{...frame,positions:scratch},digits,frame.dynamics?.loads??frame.footLoads,undefined,-1)
   return scratch
 }
 
-export function applyLowerLeg(body,rest,frame,digits,loads,scale=1){
+export function applyLowerLeg(body,rest,frame,digits,loads,pressure,scale=1){
   for(let i=0;i<2;i++){
-    const gain=strength(digits,sides[i])
-    if(!gain||!rest?.joints||frame.positions===rest.positions)continue
+    const side=sides[i]
+    if(!active(digits,side)||!rest?.joints||frame.positions===rest.positions)continue
     const leg=lowerLeg(body,rest,i)
     if(!leg)continue
-    const {space:{out,front},drive}=leg.sample(frame,loads)
-    const mix=['gastro','soleus','anterior','lateral','achilles'].map(k=>scale*gain*drive[k])
+    const {space:{out,front},drive}=leg.sample(frame,loads,pressure)
+    const gain=id=>scale*.01*value(digits,side,id)
+    const response=gain('calfResponse')
+    const mix=['gastro','soleus','anterior','lateral','achilles','slide'].map(k=>response*drive[k])
+    mix.push(gain('calfDefinition'),gain('shinMuscles'),gain('achillesTransition'))
     const p=frame.positions
     for(const {k,a,b,weights:w} of leg.points){
-      const r=mix[0]*w[0]+mix[1]*w[1]+mix[2]*w[2]+mix[3]*w[3]+mix[4]*w[4]
+      let r=0
+      for(let j=0;j<w.length;j++)r+=w[j]*mix[j]
       p[k]+=r*(out.x*a+front.x*b)
       p[k+1]+=r*(out.y*a+front.y*b)
       p[k+2]+=r*(out.z*a+front.z*b)

@@ -48,6 +48,72 @@ test('load, knee flexion and ankle pitch drive different compartments',()=>{
   assert.equal(lowerLegDrive(rest,rest,1).gastro,0)
 })
 
+test('heel and forefoot pressure change the drive without moving the joints',()=>{
+  const {body,rest}=fixture()
+  // Extend one sole sample past the arch. The mirrored tube has no toes.
+  const i=6
+  rest.positions[3*i+2]=body.anchor[3*i+2]=.1
+  const leg=lowerLeg(body,rest,0),pressure=new Float32Array(body.anchor.length/3)
+  const frame={...rest,positions:rest.positions.slice(),footPressure:pressure,footLoads:[1,1]}
+  const sample=()=>leg.sample(frame,frame.footLoads)
+  pressure[0]=1
+  const rear=sample()
+  pressure[i]=1
+  const flat=sample()
+  pressure[0]=0
+  const push=sample()
+  assert.ok(rear.drive.anterior>flat.drive.anterior)
+  assert.ok(push.drive.achilles>flat.drive.achilles)
+  assert.deepEqual(leg.sample(frame,[0,1]).drive,leg.sample(rest,[0,1]).drive)
+  assert.deepEqual(flat.drive,leg.sample(rest,[1,1]).drive)
+  const digits={left:{calfResponse:100}}
+  applyLowerLeg(body,rest,frame,digits,frame.footLoads)
+  assert.notDeepEqual(frame.positions,rest.positions)
+  const raw=beforeLegIK(body,rest,frame,digits,new Float32Array(body.anchor.length))
+  assert.ok(raw.every((x,i)=>Math.abs(x-rest.positions[i])<1e-7))
+})
+
+test('each resting contour peaks in its own region and honours a zero override',()=>{
+  const {body,rest}=fixture()
+  const leg=lowerLeg(body,rest,0)
+  for(const [id,region] of [
+    ['calfDefinition',(t,a,b)=>t>.55&&b<-.4],
+    ['shinMuscles',(t,a,b)=>t>.35&&a>0&&b>0],
+    ['achillesTransition',(t,a,b)=>t<.36&&b<-.8]
+  ]){
+    const digits={[id]:100,right:{[id]:0}}
+    assert.deepEqual(motionLegInputs(digits),{left:{[id]:100},right:{}})
+    const frame=structuredClone(rest)
+    applyLowerLeg(body,rest,frame,digits,[1,1])
+    let max=0,peak
+    for(const {k,a,b} of leg.points){
+      const d=Math.hypot(...[k,k+1,k+2].map(i=>frame.positions[i]-rest.positions[i]))
+      if(d>max){max=d;peak=[(body.anchor[k+1]-.08)/.4,a,b]}
+    }
+    assert.ok(max>.001&&region(...peak),id)
+    for(let k=0;k<body.anchor.length;k+=3){
+      if(body.anchor[k]>0&&body.anchor[k+1]>.145&&body.anchor[k+1]<.46)continue
+      for(let j=k;j<k+3;j++)assert.equal(frame.positions[j],rest.positions[j])
+    }
+  }
+})
+
+test('in-place shape edits refresh the local bind without invalidating the other leg',()=>{
+  const {body,rest}=fixture()
+  const left=lowerLeg(body,rest,0),right=lowerLeg(body,rest,1)
+  const model=createLowerLegAnatomy(body,'left',rest)
+  assert.ok(model.current(structuredClone(rest)))
+  for(let k=0;k<rest.positions.length;k+=3){
+    if(body.anchor[k]>0&&body.anchor[k+1]>.2)rest.positions[k+2]*=1.2
+  }
+  assert.equal(model.current(rest),false)
+  const fitted=lowerLeg(body,rest,0)
+  assert.ok(fitted.section(.6)[3]>left.section(.6)[3])
+  assert.equal(lowerLeg(body,rest,1),right)
+  rest.joints[fitted.ids.calf*3+1]+=.01
+  assert.notEqual(lowerLeg(body,rest,0),fitted)
+})
+
 test('a unilateral raise preserves the rig, foot, knee and opposite leg, without duplicating the IK correction',()=>{
   const {body,rest,frame}=fixture()
   const initial=structuredClone(frame)
@@ -86,11 +152,14 @@ test('the surface fields conserve first-order volume and rotate with the shin',(
   const turned=structuredClone(frame)
   for(const p of [turned.positions,turned.joints])for(let i=0;i<p.length;i+=3)v.fromArray(p,i).applyQuaternion(q).toArray(p,i)
   for(let i=0;i<turned.rotations.length;i+=4)new Quaternion().fromArray(frame.rotations,i).premultiply(q).toArray(turned.rotations,i)
-  assert.ok(Math.abs(fit.sample(turned,[1,1]).drive.gastro-drive.gastro)<1e-5)
+  const moved=fit.sample(turned,[1,1])
+  assert.ok(Math.abs(moved.drive.gastro-drive.gastro)<1e-5)
+  assert.ok(Math.abs(moved.drive.slide-drive.slide)<1e-5)
+  assert.ok(drive.slide>0)
   const a=new Vector3(),b=new Vector3(),c=new Vector3(),n=new Vector3()
   const tri=body.triangles,p=rest.positions
   const fields=new Map(fit.points.map(pt=>[pt.k,pt]))
-  const flux=[0,0,0,0,0]
+  const flux=fit.points[0].weights.map(()=>0)
   for(let i=0;i<tri.length;i+=3){
     const ids=[3*tri[i],3*tri[i+1],3*tri[i+2]]
     a.fromArray(p,ids[0])

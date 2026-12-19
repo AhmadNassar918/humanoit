@@ -44,7 +44,6 @@ export function openFootTissue(ctx,leg=false){
   const state={leg,side:ctx.side==='right'?'right':'left',mode:'anatomy',opacity:21,axis:'',cut:50,
     layers:new Set(Object.keys(layers)),selected:null,isolate:false,pivots:false}
   let scene,model,closed=false,revision=0,raf=0,version=-1,previousSide=ctx.side
-  let fitted
   const viewport=div('ft-viewport'),note=attr(div('ft-notice'),{role:'status'})
   const side=choose(leg?'Inspect leg':'Inspect foot',[['left','Left'],['right','Right']],state.side,load)
   const closeButton=tool('X','Close '+title.toLowerCase(),close)
@@ -143,16 +142,18 @@ export function openFootTissue(ctx,leg=false){
     if(selected){
       const drive=selected.kind==='pad'&&!leg?'Load '+percent(selected.pressure):
         selected.kind==='bone'?'':'Drive '+percent(selected.activation)
-      readout.textContent=[drive,Number.isFinite(selected.thickness)?'Cover '+mm(selected.thickness):'','Floor '+mm(selected.ground)].filter(Boolean).join(' · ')
+      const length=Number.isFinite(selected.excursion)?'Path Δ '+mm(selected.excursion):''
+      const sole=selected.support
+      const support=sole?'Heel '+percent(sole.heel)+' · Forefoot '+percent(sole.forefoot):''
+      const cover=Number.isFinite(selected.thickness)?'Cover '+mm(selected.thickness):''
+      readout.textContent=[drive,length,support,cover,'Floor '+mm(selected.ground)].filter(Boolean).join(' · ')
     }else readout.textContent=model.parts.length+' structures · '+state.side+(leg?' lower leg':' foot')
   }
   function render(){
     raf=0
     if(!model||closed)return
     const frame=stage.model
-    if(leg&&(fitted.positions!==frame.rest?.positions||fitted.joints!==frame.rest?.joints||fitted.rotations!==frame.rest?.rotations)){
-      return load(state.side)
-    }
+    if(leg&&!model.current(frame.rest))return load(state.side)
     const pos=stage.figure.geometry.attributes.position
     version=pos.version
     const displayed=pos.array.length===body.anchor.length?pos.array:frame.positions
@@ -172,8 +173,7 @@ export function openFootTissue(ctx,leg=false){
     note.hidden=false
     note.textContent='Fitting anatomy…'
     try{
-      if(leg)fitted=stage.model.rest
-      const result=leg?createLowerLegAnatomy(body,id,fitted):await createFootAnatomy(body,id)
+      const result=leg?createLowerLegAnatomy(body,id,stage.model.rest):await createFootAnatomy(body,id)
       if(closed||ticket!==revision){result.dispose?.();return}
       model=result
       scene??=footTissueScene(viewport,body,state,pick)

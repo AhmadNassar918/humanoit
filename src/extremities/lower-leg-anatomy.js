@@ -1,13 +1,13 @@
 import {Vector3} from 'three'
 import {smooth} from '../math/mesh.js'
-import {lowerLeg,calfPeaks} from './lower-leg.js'
+import {lowerLeg} from './lower-leg.js'
+import {calfPeaks,paths,profile,insertionSteps} from './lower-leg-contours.js'
 import {heelAttachment} from './lower-leg-heel.js'
 
 // Original schematic cross sections, NOT segmentation data. Rows are
 // stations (% ankle to knee), lateral and anterior offsets, then half axes
 // in units of the fitted section. The two gastrocnemius heads end at
 // different levels over a common, deeper soleus. No foot atlas required.
-const insertionSteps=9
 const shapes=[
   ['bone','Tibia','',[
     [0,-.24,.18,.4,.35],[6,-.23,.18,.4,.4],[25,-.24,.31,.29,.32],
@@ -21,29 +21,17 @@ const shapes=[
     [14,-.32,-.19,.04,.05],[32,.14,-.13,.165,.142],[56,.321,-.08,.158,.15],[74,.339,-.04,.032,.04]]],
   ['muscle','Flexor digitorum longus','soleus',[
     [12,-.57,-.15,.04,.05],[40,-.41,-.035,.16,.16],[68,-.325,.025,.14,.13],[81,-.31,.015,.056,.045]]],
-  ['muscle','Soleus','soleus',[
-    [18,0,-.6,.09,.065],[29,.01,-.471,.41,.203],[47,.025,-.365,.723,.263],
-    [62,.002,-.267,.76,.197],[78,0,-.195,.638,.148],[88,.086,-.135,.37,.065]]],
-  ['muscle','Gastrocnemius · medial head','gastro',[
-    [34,-.26,-.693,.05,.061],[48,-.35,-.621,.268,.16],[66,-.369,-.58,.402,.313],
-    [75,-.371,-.547,.396,.333],[88,-.399,-.437,.286,.304],[95,-.387,-.36,.16,.145],[98,-.35,-.31,.074,.07]],calfPeaks.medial],
-  ['muscle','Gastrocnemius · lateral head','gastro',[
-    [42,.22,-.703,.05,.058],[53,.337,-.618,.24,.16],[71,.346,-.568,.349,.302],
-    [82,.346,-.499,.339,.325],[91,.377,-.414,.246,.241],[96,.403,-.343,.135,.124],[98,.396,-.31,.065,.061]],calfPeaks.lateral],
-  ['muscle','Tibialis anterior','anterior',[
-    [16,.02,.774,.035,.05],[35,.195,.601,.15,.211],[63,.231,.543,.217,.312],
-    [78,.246,.524,.208,.277],[91,.402,.402,.11,.131]]],
+  ['muscle','Soleus','soleus',paths.soleus],
+  ['muscle','Gastrocnemius · medial head','gastro',paths.medial,calfPeaks.medial],
+  ['muscle','Gastrocnemius · lateral head','gastro',paths.lateral,calfPeaks.lateral],
+  ['muscle','Tibialis anterior','anterior',paths.anterior],
   ['muscle','Extensor digitorum longus','anterior',[
     [15,.399,.56,.051,.04],[43,.528,.428,.13,.217],[66,.527,.384,.149,.267],
     [79,.49,.337,.12,.218],[91,.455,.232,.053,.061]]],
-  ['muscle','Fibularis longus','lateral',[
-    [24,.747,-.092,.04,.043],[52,.762,.019,.131,.23],[73,.702,.079,.18,.256],
-    [86,.74,.137,.121,.194],[93,.68,.241,.04,.06]]],
+  ['muscle','Fibularis longus','lateral',paths.outer],
   ['muscle','Fibularis brevis','lateral',[
     [10,.539,-.26,.034,.044],[27,.641,-.207,.139,.197],[45,.605,-.159,.077,.157],[63,.587,-.091,.034,.044]]],
-  ['tendon','Achilles tendon and aponeurosis','achilles',[
-    [-insertionSteps,.02,-.69,.183,.097],[5,.005,-.794,.147,.117],[16,0,-.819,.142,.096],
-    [29,0,-.75,.239,.079],[42,-.02,-.72,.256,.064],[59,0,-.6,.111,.035],[68,0,-.54,.062,.018]]],
+  ['tendon','Achilles tendon and aponeurosis','achilles',paths.achilles],
   ['tendon','Tibialis anterior tendon','anterior',[
     [0,-.27,.757,.108,.06],[12,-.123,.807,.082,.051],[23,-.044,.787,.077,.056],[36,.092,.735,.038,.046]]],
   ['tendon','Extensor digitorum tendon','anterior',[
@@ -62,17 +50,6 @@ const shapes=[
 const count=24,tau=Math.PI*2
 const peaks={soleus:calfPeaks.soleus,anterior:calfPeaks.anterior,lateral:calfPeaks.lateralShin}
 const mix=(a,b,w)=>a+(b-a)*w
-function profile(rows,t){
-  let j=1
-  while(rows[j][0]<t)j++
-  const a=rows[j-1],b=rows[j],prev=rows[j-2]??a,next=rows[j+1]??b
-  const dt=b[0]-a[0],u=(t-a[0])/dt
-  return a.slice(1).map((v,k)=>{
-    const i=k+1
-    const left=(b[i]-prev[i])/(b[0]-prev[0]),right=(next[i]-v)/(next[0]-a[0])
-    return mix(v,b[i],u*u*(3-2*u))+dt*u*(1-u)*((1-u)*left-u*right)
-  })
-}
 
 // Clip overlapping cross sections to a shared tangent. Rigid bones keep
 // priority. The softer surface yields first near the interface, retaining
@@ -165,16 +142,18 @@ export function createLowerLegAnatomy(body,side,rest){
   // The insertion uses the distal cross section at the ankle, evaluated first.
   for(let j=-1;j>=-insertionSteps;j--)levels.set(j,{t:j/100,rings:[],section:section(0)})
   const parts=shapes.map(spec=>structure(spec,levels,index?-1:1))
-  const heel=heelAttachment(leg,rest)
+  const heel=heelAttachment(leg)
   if(heel)parts.push(...heel.parts)
   const origin=new Vector3(),v=new Vector3()
   const solve=coverField(body,levels,index)
   function update(frame){
-    const {drive,space}=leg.sample(frame,frame.dynamics?.loads??frame.footLoads)
+    const {drive,space,delta,support}=leg.sample(frame,frame.dynamics?.loads??frame.footLoads)
     const {out,front,ankle,up,length}=space
     solve(frame.positions,space)
     for(const p of parts){
       p.activation=drive[p.key]??0
+      if(p.key==='achilles'&&p.kind==='tendon')p.support=support
+      if(p.key==='gastro')p.excursion=1000*(p.peak===calfPeaks.medial?delta.medial:delta.lateral)
       p.pressure=p.kind==='pad'?p.activation:0
       p.thickness=Infinity
       p.ground=Infinity
@@ -186,10 +165,11 @@ export function createLowerLegAnatomy(body,side,rest){
         const r=rings[i],{part,base}=r
         const [u,z,w,d]=base,activity=part.activation
         const flex=part.key==='gastro'?drive.flex:0
-        const bulge=part.kind==='muscle'?activity*(.12-.24*Math.abs(t-part.peak)):0
+        const peak=(part.peak??0)+(part.key==='gastro'?.048*drive.slide:0)
+        const bulge=part.kind==='muscle'?activity*(.12-.24*Math.abs(t-peak)):0
         r.u=u;r.v=z;r.w=w*(1+bulge)
         r.d=d*(1+bulge-(part.kind==='pad'?.13*activity:0))
-        if(part.key==='gastro')r.v-=.049*activity*smooth(.45,.68,t)+.024*flex
+        if(part.key==='gastro')r.v-=.049*activity*smooth(.45,peak,t)+.024*flex
         if(part.key==='soleus'&&part.kind==='muscle')r.v-=.035*activity
         if(part.key==='anterior')r.v+=.032*activity
         if(part.kind==='tendon'&&part.key==='achilles'&&Number.isFinite(cover[36])){
@@ -238,5 +218,5 @@ export function createLowerLegAnatomy(body,side,rest){
       }
     }
   }
-  return {map,parts,update}
+  return {map,parts,update,current:leg.current}
 }

@@ -107,11 +107,16 @@ The support reading uses the lowest point. Region checks use skin weights to sel
 
 ## Inspect the lower leg
 
-With the character package installed, open **Feet → Shape**. Under **Lower leg**, turn up **Muscle response** on one or both sides. Play **Heel raise** and **Weight shift** under **Test motion**. Compare the back of the calf and the front of the shin at the same frame with the slider at 0% and 100%. Zero is the default and leaves the surface unchanged.
+With the character package installed, open **Feet → Shape → Lower leg**. The four controls are per side. All start at zero, preserving the original surface.
+
+1. In **Standing**, adjust **Calf contours** to see the two heads at different heights and the sides of the soleus. Use **Shin muscles** for the front and outer side, and **Achilles transition** for the ridge and channels above the heel.
+2. Turn up **Muscle response**. Play **Heel raise** and **Weight shift** under **Test motion**. Compare 0% and 100% at the same frame. This control changes the surface with ankle pitch, knee bend, support and the estimated change in length of the calf paths. The other three controls still work at rest.
 
 Choose **Calf** beside **Test motion** to inspect the fitted structures during playback. Use **Rear**, select a gastrocnemius head and toggle **Isolate**, or hide **Muscles** to trace the Achilles tendon to the heel. **Pivots** marks the native knee and ankle. Close the inspector with **Esc**.
 
-The calf view uses procedural sections fitted to the character, not the optional Footsie 2 package. **Activation** estimates relative drive from ankle pitch, knee bend and support, independent of the surface slider. **Thickness** estimates skin cover along radial sections; the two heel landmarks have no cover reading. These are animation guides, not measured anatomy or muscle forces.
+**Path Δ** estimates how much the selected head’s path to the heel has changed since the fitted rest pose. Negative means shorter. Select the Achilles tendon to see separate heel and forefoot pressure peaks when a plantar field is available. These are relative peaks, not fractions that add up to 100%. Without a pressure field, the response uses the leg load or, if that is unavailable, proximity to the floor.
+
+The calf view uses procedural sections fitted to the character, not the optional Footsie 2 package. **Activation** shows relative drive independent of the surface sliders. **Thickness** estimates skin cover along radial sections; the two heel landmarks have no cover reading. These are animation guides, not measured anatomy, tendon strain or muscle forces.
 
 ## Paint a streak of color
 

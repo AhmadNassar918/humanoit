@@ -9,6 +9,9 @@ export const responseControls=[
   [pads,'padSpread','Sideways bulge'],
   [pads,'padRecovery','Recovery'],
   [pads,'soleFriction','Floor friction'],
+  ['Lower leg','calfDefinition','Calf contours',0,100],
+  ['Lower leg','shinMuscles','Shin muscles',0,100],
+  ['Lower leg','achillesTransition','Achilles transition',0,100],
   ['Lower leg','calfResponse','Muscle response',0,100],
   [spring,'toeSpring','Spring response',0,100],
   [spring,'restCurl','Resting curvature',40,100],
@@ -21,3 +24,4 @@ export const responseControls=[
 }))
 export const responseDefaults=Object.fromEntries(responseControls.map(c=>[c.id,c.default]))
 export const padControls=responseControls.filter(c=>c.group===pads)
+export const lowerLegControls=responseControls.filter(c=>c.group==='Lower leg')
