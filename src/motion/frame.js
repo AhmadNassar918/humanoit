@@ -51,6 +51,7 @@ export function animateIdentity(body,model,s,clip,{bodyTrack=true,faceTrack=true
       const calfMotion=applyLowerLeg(body,model.rest,current,s.digits,result.footLoads,
         result.footPressure,{time,previous:seek?null:frame?.calfMotion,replay:!seek&&time===at,settings:s.dynamics})
       if(calfMotion)current.calfMotion=calfMotion
+      capture?.contact?.(current)
       if(keys.stance!=null)current.stance=keys.stance
       if(keys.pupil!=null)current.pupil=keys.pupil
     }else current=surface?{...model,...surface}:model

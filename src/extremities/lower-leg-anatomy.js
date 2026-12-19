@@ -12,7 +12,7 @@ const shapes=[
   ['bone','Tibia','',[
     [0,-.24,.18,.4,.35],[6,-.23,.18,.4,.4],[25,-.24,.31,.29,.32],
     [57,-.21,.43,.25,.31],[81,-.19,.42,.33,.35],[94,-.045,.175,.503,.42],[97,-.03,.15,.54,.41],[98,-.027,.14,.48,.36]]],
-  ['bone','Fibula','',[
+  ['bone','Fibula','fibula',[
     [0,.63,-.01,.19,.23],[8,.58,0,.155,.18],[34,.51,.06,.095,.114],
     [74,.46,.04,.097,.125],[90,.56,.05,.146,.17],[93,.58,.06,.115,.12],[94,.58,.06,.066,.064]]],
   ['muscle','Tibialis posterior','soleus',[
@@ -177,6 +177,9 @@ export function createLowerLegAnatomy(body,side,rest){
         if(part.layer){r.u=u;r.w=w;r.d=d;continue}
         const bulge=part.kind==='muscle'?activity*(.12-.24*Math.abs(t-part.peak)):0
         r.u=u;r.v=z;r.w=w*(1+bulge)
+        // A deeper posterior muscle belly moves the centre of the
+        // fitted section back, not the fibular shaft with it.
+        if(part.key==='fibula')r.v+=Math.max(0,-cz-.022*length)/rz
         r.d=d*(1+bulge-(part.kind==='pad'?.13*activity:0))
         if(part.key==='soleus'&&part.kind==='muscle')r.v-=.035*activity
         if(part.key==='anterior')r.v+=.032*activity
@@ -219,7 +222,7 @@ export function createLowerLegAnatomy(body,side,rest){
           const bin=(1+Math.atan2(k,h)/tau)*cover.length
           const n=Math.floor(bin),r=mix(cover[n%cover.length],cover[(n+1)%cover.length],bin-n)
           const skin=Number.isFinite(r)?r:Math.min(rx,rz)
-          const limit=Math.max(.002,skin-.002)
+          const limit=Math.max(.002,skin-(frame.kneel?.0035:.002))
           const shrink=part.kind!=='bone'&&radius>limit-.004?(limit-.004*Math.exp(-(radius-limit+.004)/.004))/radius:1
           const j=i===count?p.length-cap:3*(offset+i)
           v.copy(origin).addScaledVector(out,h*shrink).addScaledVector(front,k*shrink).toArray(p,j)
