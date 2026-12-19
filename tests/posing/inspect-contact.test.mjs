@@ -28,9 +28,10 @@ test('clearance measures faces and detects a shallow crossing without editing th
 })
 
 test('region uses the posed mesh, omitting the joint seam and isolated vertices',()=>{
-  const body={jointNames:['foot_l','calf_l'],triangles:[0,1,2,2,3,4]}
+  const body={jointNames:['indextoe_01_l','calf_l'],triangles:[0,1,2,2,3,4]}
   const model={positions:[0,.012,0,1,.02,0,0,.01,1,1,-1,0,1,-2,1],
     skin:{offsets:[0,1,2,3,4,5],jointIds:[0,0,0,1,0]}}
   near(inspectContact(contactPatch(body,model,'foot_l')),.01)
+  assert.equal(contactPatch(body,model,'hand_l'),null)
   assert.equal(contactPatch(body,model,'foot_r'),null)
 })

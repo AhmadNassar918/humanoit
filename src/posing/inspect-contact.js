@@ -5,8 +5,8 @@ import {MeshBVH} from 'three-mesh-bvh'
 // across a joint seam are not evidence that two separate surfaces touch.
 function region(name){
   const side=name.slice(-2)
-  if(/^(hand|thumb|index|middle|ring|pinky|wrist)/.test(name))return 'hand'+side
   if(/toe|^foot|^ball/.test(name))return 'foot'+side
+  if(/^(hand|thumb|index|middle|ring|pinky|wrist)_/.test(name))return 'hand'+side
   if(/^lowerarm/.test(name))return 'forearm'+side
   if(/^thigh/.test(name))return 'thigh'+side
   if(/^(spine|pelvis|clavicle)/.test(name))return 'torso'
