@@ -31,6 +31,7 @@ import {moods,defaultKeyElevation,localLights} from '../studio/rig-light.js'
 import {wardrobeItems} from '../wardrobe/index.js'
 import {digitControls,digitPresets} from '../extremities/index.js'
 import {lookFor,poseChoices,poseLabels} from './models.js'
+import {transferPose} from './transfer-pose.js'
 const hair=['#161618','#352729','#583c35','#7b4731','#975b3d','#ce9c67','#d7c4a7','#d3d1ca']
 const fabric=['#242431','#474e5d','#755a78','#557777','#294a64','#8c374b','#c89e76','#e5dfd7']
 const lipColors=['#be826b','#ae6f62','#af565f','#903b48','#9a2342','#932735','#793641','#744a46']
@@ -388,6 +389,7 @@ export function posePanel(ctx){
     if(epic)stack.append(component(ctx,{id:'amount',label:'Pose strength',unit:'%',min:0,max:100,step:1,default:100},s=>s))
     stack.append(toggle('Pose correctives',s.correctives,v=>ctx.edit(s=>s.correctives=v)))
     panel.append(stack)
+    if(epic&&ctx.model?.skin)panel.append(transferPose(ctx))
   }
   if(ctx.sub==='Skeleton'){
     const tools=div('pad stack')
