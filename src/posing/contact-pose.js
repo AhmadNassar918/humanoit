@@ -9,7 +9,7 @@ const keys=['pose','amount','angles','translations','correctives','poseGround','
 
 function copy(source,target,keys){
   for(const key of keys){
-    if(Object.hasOwn(source,key))target[key]=structuredClone(source[key])
+    if(source&&Object.hasOwn(source,key))target[key]=structuredClone(source[key])
     else delete target[key]
   }
 }
@@ -22,7 +22,7 @@ export function copyPosture(source,target){
   copy(source.digits,target.digits,digitKeys)
   for(const side of ['left','right']){
     const digits=target.digits[side]={...target.digits[side]}
-    copy(source.digits[side],digits,digitKeys)
+    copy(source.digits?.[side],digits,digitKeys)
   }
   return target
 }
@@ -31,7 +31,7 @@ function closestHand(body,model,side,within){
   const {positions,skin}=model,tri=body.triangles
   const tags=body.jointNames.map(name=>{
     if(name.endsWith('_'+side)&&/^(hand|index|middle|ring|pinky|thumb)_/.test(name))return 1
-    if(/^(spine|pelvis|thigh|clavicle)_/.test(name))return 2
+    if(name==='pelvis'||/^(spine|thigh|clavicle)_/.test(name))return 2
     return 0
   })
   const tag=i=>tags[skin.jointIds[skin.offsets[i]]]

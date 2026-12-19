@@ -14,6 +14,8 @@ const mesh=(gap=.003)=>({
 test('contacts travel with the recipient surface and retain the signed skin offset',()=>{
   const m=mesh(),clip=capturePosture(body,m,source)
   assert.deepEqual(clip.anchors.map(a=>a.id),['hand_l','foot_l'])
+  const pelvis={...body,jointNames:['pelvis',...body.jointNames.slice(1)]}
+  assert.equal(capturePosture(pelvis,m,{...source,digits:{}}).anchors[0].id,'hand_l')
   const [hand,foot]=clip.anchors
   assert.ok(contactDelta(m,hand).length()<1e-6)
   // Move a single triangle corner; its weight at the contact is 0.3.
