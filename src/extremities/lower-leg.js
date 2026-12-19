@@ -6,6 +6,7 @@ import {smooth,clamp} from '../math/mesh.js'
 import {bindHeel} from './lower-leg-heel.js'
 import {lowerLegControls} from './foot-response.js'
 import {paths,profile,surfaceModes} from './lower-leg-contours.js'
+import {calfStep} from './lower-leg-motion.js'
 
 const at=(p,i)=>new Vector3().fromArray(p,i*3)
 const unit=x=>clamp(x,0,1)
@@ -17,7 +18,8 @@ function axes({joints,rotations},ids,sign,bind){
   const ankle=at(joints,ids.foot),knee=at(joints,ids.calf)
   const up=knee.clone().sub(ankle),length=up.length()
   up.normalize()
-  const toe=at(joints,ids.ball).sub(ankle),thigh=at(joints,ids.thigh).sub(knee)
+  const hip=at(joints,ids.thigh)
+  const toe=at(joints,ids.ball).sub(ankle),thigh=hip.clone().sub(knee)
   const q=rotations&&new Quaternion().fromArray(rotations,4*ids.calf)
   // Transport the rest heading with the shin, not the turning foot.
   const front=q&&bind?.q ? bind.front.clone().applyQuaternion(q.clone().multiply(bind.q.clone().invert())) : toe.clone()
@@ -26,7 +28,7 @@ function axes({joints,rotations},ids,sign,bind){
   // Turning the foot in the transverse plane must not look like a raise.
   const pitch=Math.atan2(-toe.dot(up),Math.hypot(toe.dot(front),toe.dot(out)))
   const flexion=Math.atan2(-thigh.dot(front),thigh.dot(up))
-  return {ankle,knee,up,front,out,length,q,pitch,flexion}
+  return {hip,ankle,knee,up,front,out,length,q,pitch,flexion}
 }
 
 // Relative visual drivers, not forces or EMG. Only gastrocnemius crosses
@@ -169,7 +171,9 @@ function bindLeg(body,rest,index){
     const size=edge*Math.min(rx,rz)
     const weights=surfaceModes(t,a,b).map(x=>x*size)
     const height=(t-.38)/.24
-    points.push({k,a,b,weights,balance:size*smooth(.82,-.18,b)*(.26+.74*Math.exp(-height*height))})
+    const belly=smooth(.22,-.7,b)*smooth(.24,.54,t)*smooth(.933,.724,t)
+    points.push({k,a,b,weights,belly,fill:size*belly*.03,
+      balance:size*smooth(.82,-.18,b)*(.26+.74*Math.exp(-height*height))})
   }
   // Subtract each mode's first-order volume change in the character's
   // actual mesh, not by vertex count (ankle samples are much denser).
@@ -207,14 +211,17 @@ function bindLeg(body,rest,index){
     if(!Number.isFinite(load)){
       let floor=Infinity
       for(const i of map)if(anchor[3*i+1]<.145)floor=Math.min(floor,frame.positions[3*i+1])
-      load=smooth(.027,.003,floor)
+      load=smooth(.027,.003,floor)*(frame.seated?.18:1)
     }
     const support=contact(pressure,frame.positions)
     const drive=lowerLegDrive(basis,space,load,support)
     const delta=excursion(frame,space)
     const shortening=clamp(-(delta.medial+delta.lateral)/(.14*length),-1,1)
     drive.slide=shortening*(.4+.6*drive.gastro)
-    return {space,drive,delta,support}
+    // A brief external strike is not weight support. An unmarked swing
+    // must never produce a contact simply because the ankle is moving.
+    const impact=frame.footImpacts?.[index]
+    return {space,drive,delta,support,load,impact:Number.isFinite(impact)?unit(impact):0}
   }
   return {ids,basis,map,points,section,sample,heel,current}
 }
@@ -255,28 +262,42 @@ export function motionLegInputs(digits,base){
 export function beforeLegIK(body,rest,frame,digits,scratch){
   if(!rest?.joints||frame.positions===rest.positions||!sides.some(side=>active(digits,side)))return frame.positions
   scratch.set(frame.positions)
-  applyLowerLeg(body,rest,{...frame,positions:scratch},digits,frame.dynamics?.loads??frame.footLoads,undefined,-1)
+  applyLowerLeg(body,rest,{...frame,positions:scratch},digits,frame.dynamics?.loads??frame.footLoads,undefined,{undo:true})
   return scratch
 }
 
-export function applyLowerLeg(body,rest,frame,digits,loads,pressure,scale=1){
+export function applyLowerLeg(body,rest,frame,digits,loads,pressure,motion){
+  const scale=motion?.undo?-1:1
+  let states
   for(let i=0;i<2;i++){
     const side=sides[i]
     if(!active(digits,side)||!rest?.joints||frame.positions===rest.positions)continue
     const leg=lowerLeg(body,rest,i)
     if(!leg)continue
-    const {space:{out,front},drive}=leg.sample(frame,loads,pressure)
+    const sample=leg.sample(frame,loads,pressure)
+    const {space:{out,front,up}}=sample
     const gain=id=>scale*.01*value(digits,side,id)
     const response=gain('calfResponse')
+    let state
+    if(motion?.undo)state=frame.calfMotion?.[i]
+    else if(response&&Number.isFinite(motion?.time)){
+      const previous=motion.previous?.[i]
+      state=motion.replay&&previous?previous:calfStep(previous,motion.time,sample,motion.settings)
+      states??=[]
+      states[i]=state
+    }
+    const drive=state?.drive??sample.drive
+    const travel=response*(state?.glide??0),volume=response*(state?.fullness??0)
     const mix=['gastro','soleus','anterior','lateral','achilles','slide'].map(k=>response*drive[k])
     mix.push(gain('calfDefinition'),gain('shinMuscles'),gain('achillesTransition'))
     const p=frame.positions
-    for(const {k,a,b,weights:w} of leg.points){
-      let r=0
+    for(const {k,a,b,weights:w,belly,fill} of leg.points){
+      let r=volume*fill
       for(let j=0;j<w.length;j++)r+=w[j]*mix[j]
-      p[k]+=r*(out.x*a+front.x*b)
-      p[k+1]+=r*(out.y*a+front.y*b)
-      p[k+2]+=r*(out.z*a+front.z*b)
+      p[k]+=r*(out.x*a+front.x*b)+travel*belly*up.x
+      p[k+1]+=r*(out.y*a+front.y*b)+travel*belly*up.y
+      p[k+2]+=r*(out.z*a+front.z*b)+travel*belly*up.z
     }
   }
+  return states
 }

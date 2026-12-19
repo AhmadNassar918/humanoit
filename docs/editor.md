@@ -112,7 +112,11 @@ With the character package installed, open **Feet → Shape → Lower leg**. The
 1. In **Standing**, adjust **Calf contours** to see the two heads at different heights and the sides of the soleus. Use **Shin muscles** for the front and outer side, and **Achilles transition** for the ridge and channels above the heel.
 2. Turn up **Muscle response**. Play **Heel raise** and **Weight shift** under **Test motion**. Compare 0% and 100% at the same frame. This control changes the surface with ankle pitch, knee bend, support and the estimated change in length of the calf paths. The other three controls still work at rest.
 
-Choose **Calf** beside **Test motion** to inspect the fitted structures during playback. Use **Rear**, select a gastrocnemius head and toggle **Isolate**, or hide **Muscles** to trace the Achilles tendon to the heel. **Pivots** marks the native knee and ankle. Close the inspector with **Esc**.
+During continuous playback, lowering under load and pushing up give different responses at the same knee angle. Try a clip with an airborne phase and a landing. The calf briefly shifts towards the ankle and rebounds as support returns. Fast extension in the air can tense the calf, but a target hit needs a separate contact cue from the sampler (`footImpacts`, left and right, 0–1). This does not detect external targets. A small fullness cue builds with repeated work and fades at rest; it does not simulate circulation.
+
+Seeking in a live solve, crossing a loop cut or skipping more than 120 ms starts a fresh response. Baked previews replay their recorded response rather than integrating while you scrub.
+
+Choose **Calf** beside **Test motion** to inspect the fitted structures during playback. Use **Rear**, select a gastrocnemius head and toggle **Isolate**, or hide **Muscles** to trace the wide aponeurosis into the narrow Achilles tendon at the heel. Both heads and the deeper soleus follow the same curved interface. The fibre markings are illustrative and disappear in scalar views. **Pivots** marks the native knee and ankle. Close the inspector with **Esc**.
 
 **Path Δ** estimates how much the selected head’s path to the heel has changed since the fitted rest pose. Negative means shorter. Select the Achilles tendon to see separate heel and forefoot pressure peaks when a plantar field is available. These are relative peaks, not fractions that add up to 100%. Without a pressure field, the response uses the leg load or, if that is unavailable, proximity to the floor.
 

@@ -392,8 +392,12 @@ export function createDynamics(body,model){
       leg.state.contactSamples=area
     }
     if(s.self&&input?.fingerRoll===true)rollFingerPads(frame,ids,regions,Math.min(softness('hands'),softness('arms')),pressure)
+    // Use the solved contact and joint trajectory, not the pre-IK motion
+    // state that was removed with the source deformation above.
+    const calf=applyLowerLeg(body,model.rest,frame,model.digits,loads,pressure,
+      {time,previous:continuous?history.calf:null,settings:s})
+    if(calf)frame.calfMotion=next.calf=calf
     history=next
-    applyLowerLeg(body,model.rest,frame,model.digits,loads,pressure)
     normals(p,triangles,out.normals)
     const {bands,probe}=solvePressure(frame,{...tools,cuff:s.cuffs?tools.cuff:null,
       damping:s.damping,elasticity:s.elasticity},softness,pressure)

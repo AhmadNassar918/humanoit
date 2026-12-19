@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {Quaternion,Vector3} from 'three'
 import {applyLowerLeg,beforeLegIK,lowerLeg,lowerLegDrive,motionLegInputs} from '../../src/extremities/lower-leg.js'
 import {createLowerLegAnatomy} from '../../src/extremities/lower-leg-anatomy.js'
+import {calfStep} from '../../src/extremities/lower-leg-motion.js'
 
 // Mirrored tapered tubes. No character, foot pack or pose assets.
 function fixture(){
@@ -46,6 +47,87 @@ test('load, knee flexion and ankle pitch drive different compartments',()=>{
   assert.ok(lowerLegDrive(rest,raised,0).achilles<straight.achilles)
   assert.ok(lowerLegDrive(rest,{...rest,pitch:0},1).anterior>straight.anterior)
   assert.equal(lowerLegDrive(rest,rest,1).gastro,0)
+})
+
+function sample(height,load=1,flexion=0,pitch=0){
+  const space={hip:{y:height},ankle:{y:.08},flexion,pitch}
+  return {space,load,drive:lowerLegDrive({pitch:0,flexion:0},space,load)}
+}
+
+test('direction and support distinguish braking from propulsion in the same pose',()=>{
+  const target=sample(.7,1,.8)
+  const down=calfStep(calfStep(null,0,sample(.73,1,.74)),.02,target)
+  const up=calfStep(calfStep(null,0,sample(.67,1,.86)),.02,target)
+  assert.ok(down.brake>0&&down.propel===0)
+  assert.ok(up.propel>0&&up.brake===0)
+  assert.notEqual(down.drive.soleus,up.drive.soleus)
+  assert.ok(down.drive.soleus>down.drive.gastro)
+  const air=calfStep(up,.04,sample(.79,0,.5))
+  assert.equal(air.propel,0)
+  assert.equal(air.glide,0)
+})
+
+test('a drop needs both descent and support, rebounds, settles and resets across a seek',()=>{
+  const fall=calfStep(calfStep(null,0,sample(1,0)),.02,sample(.95,0))
+  const foot=sample(.9)
+  const hit=calfStep(fall,.04,foot)
+  assert.ok(hit.glide<-.001&&hit.glide>=-.005&&hit.brake>0)
+  assert.equal(calfStep(calfStep(null,.02,sample(.9,0)),.04,foot).glide,0)
+  assert.equal(calfStep(fall,.04,sample(.9,0)).glide,0)
+  assert.deepEqual(calfStep(hit,.01,foot),calfStep(null,.01,foot))
+  assert.deepEqual(calfStep(hit,.5,foot),calfStep(null,.5,foot))
+  let last=hit,rebound=0
+  for(let i=1;i<=50;i++){
+    last=calfStep(last,.04+i/50,foot)
+    rebound=Math.max(rebound,last.glide)
+  }
+  assert.ok(rebound>0&&rebound<Math.abs(hit.glide))
+  assert.ok(Math.abs(last.glide)<1e-6&&last.drive.soleus<.001)
+})
+
+test('fast extension braces a free foot without inventing a target or a ground impulse',()=>{
+  const start=calfStep(null,0,sample(.91,0,1,.3))
+  const kick=sample(.91,0,.6,.45)
+  const free=calfStep(start,.04,kick)
+  assert.ok(free.drive.anterior>0)
+  assert.equal(free.glide,0)
+  const contact={...kick,impact:1}
+  const hit=calfStep(start,.04,contact)
+  assert.equal(hit.load,0)
+  assert.equal(hit.propel,0)
+  assert.equal(hit.brake,0)
+  assert.ok(hit.glide<0&&hit.drive.gastro>free.drive.gastro)
+  assert.equal(calfStep(start,.04,contact,{inertia:0}).glide,0)
+  assert.ok(calfStep(start,.1,contact).glide<0)
+})
+
+test('only repeated supported work builds the slow response; holding the end pose lets it fade',()=>{
+  const held=sample(.91,1,.1,.33)
+  let still,active
+  for(let i=0;i<3000;i++){
+    still=calfStep(still,i/25,held)
+    active=calfStep(active,i/25,sample(.87,1,.1,.2+.18*Math.cos(.45*i)))
+  }
+  assert.equal(still.fullness,0)
+  assert.ok(active.fullness>.1&&active.fullness<1)
+  let recovery=calfStep(active,120,held)
+  for(let i=1;i<1500;i++)recovery=calfStep(recovery,120+i/25,held)
+  assert.ok(recovery.fullness<active.fullness)
+})
+
+test('pre-IK removal uses the actual active sample once, not a fresh static estimate',()=>{
+  const {body,rest,frame}=fixture()
+  const previous=calfStep(calfStep(null,0,sample(1,0)),.02,sample(.95,0))
+  const digits={right:{calfResponse:100}}
+  frame.footLoads=[1,1]
+  frame.calfMotion=applyLowerLeg(body,rest,frame,digits,frame.footLoads,null,
+    {time:.04,previous:[,previous]})
+  assert.equal(frame.calfMotion[0],undefined)
+  assert.ok(frame.calfMotion[1].glide<0)
+  const once=frame.positions.slice()
+  const raw=beforeLegIK(body,rest,frame,digits,new Float32Array(once.length))
+  assert.deepEqual(frame.positions,once)
+  assert.ok(raw.every((x,i)=>Math.abs(x-rest.positions[i])<1e-7))
 })
 
 test('heel and forefoot pressure change the drive without moving the joints',()=>{
@@ -180,6 +262,18 @@ test('both inspectors track the same pose without altering it or accumulating st
     model.update(frame)
     assert.equal(model.parts.filter(p=>p.kind==='muscle').length,10)
     const tendon=model.parts.find(p=>p.label.startsWith('Achilles'))
+    const width=t=>{
+      const xs=[]
+      for(let k=0;k<tendon.positions.length;k+=3){
+        if(Math.abs(tendon.positions[k+1]-(.08+.4*t))<.001)xs.push(tendon.positions[k])
+      }
+      return Math.max(...xs)-Math.min(...xs)
+    }
+    assert.ok(width(.16)>0&&width(.5)>3*width(.16))
+    for(const p of model.parts.filter(p=>p.layer)){
+      assert.equal(p.uv.length*3,p.positions.length*2)
+      assert.ok(p.uv.every(x=>x>=0&&x<=1))
+    }
     const heel=model.parts.find(p=>p.label.startsWith('Calcaneus'))
     assert.ok(tendon.activation>0)
     const end=new Vector3().fromArray(tendon.positions,tendon.positions.length-6)
