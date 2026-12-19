@@ -5,6 +5,7 @@ import {updateHelpers} from './bind.js'
 import {fitSections} from '../survey/sections.js'
 import {applySurveyCorrection} from "../survey/correct.js"
 import {createExtremities} from '../extremities/index.js'
+import {applyLowerLeg} from '../extremities/lower-leg.js'
 import {footResidualRevision} from '../extremities/foot-residual.js'
 import {controlsFor} from '../extremities/controls.js'
 import {createRanges,bodyGroups} from './ranges.js'
@@ -132,6 +133,7 @@ export async function loadEpic(options={}){
     const out=digits.finish(pose(rest,poseId,opts),options.digits,{rest,ground:options.ground!==false,footContact:options.footContact})
     if(preview)preview.skin=out.skin
     poseTorso(data,rest,out,preview??options.posePreview)
+    applyLowerLeg(data,rest,out,options.digits,out.footLoads)
     const n=normals(out.positions,data.triangles,normal)
     return {...out,seated:poseId==='sitting'&&(options.amount??1)>.99,digits:options.digits,head:rest.head,normals:n,restPositions:rest.positions,restBodyPositions:contourRest.positions,restJoints:rest.joints,restRotations:rest.rotations,
       shinDefinition:shinGain(options.detail),creatorValues:base.values,creatorSamples:base.samples,values:rest.values,samples:rest.samples,stature:rest.stature,raw:rest.raw,globals:rest.globals,rest}

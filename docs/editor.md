@@ -105,6 +105,14 @@ In **Pose → Skeleton → Contact inspector**, pick a hand, forearm, thigh or f
 
 The support reading uses the lowest point. Region checks use skin weights to select patches, test triangle crossings and sample vertex-to-face distances on both sides. A gap can overestimate edge-to-edge clearance. Overlap is an estimate near the surface, not how far to move a whole limb. A crossing can have no measurable vertex depth. Check the pose from the side too.
 
+## Inspect the lower leg
+
+With the character package installed, open **Feet → Shape**. Under **Lower leg**, turn up **Muscle response** on one or both sides. Play **Heel raise** and **Weight shift** under **Test motion**. Compare the back of the calf and the front of the shin at the same frame with the slider at 0% and 100%. Zero is the default and leaves the surface unchanged.
+
+Choose **Calf** beside **Test motion** to inspect the fitted structures during playback. Use **Rear**, select a gastrocnemius head and toggle **Isolate**, or hide **Muscles** to trace the Achilles tendon to the heel. **Pivots** marks the native knee and ankle. Close the inspector with **Esc**.
+
+The calf view uses procedural sections fitted to the character, not the optional Footsie 2 package. **Activation** estimates relative drive from ankle pitch, knee bend and support, independent of the surface slider. **Thickness** estimates skin cover along radial sections; the two heel landmarks have no cover reading. These are animation guides, not measured anatomy or muscle forces.
+
 ## Paint a streak of color
 
 To try the [two-tone tint](images/hair.webp), choose **Shadow Blonde · Layered Waves** in **Hair → Hairstyle → Library**. Open **Edit hairstyle → Edit** and set **Color** to `#115775`. Choose **Strands → Tint** and set **Accent color** to `#D65BF5`. Start with **Radius** at 52 px and **Strength** at 80%. Click a few neighboring locks. Hold <kbd>Alt</kbd> while dragging to turn the head without painting.

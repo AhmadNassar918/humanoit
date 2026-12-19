@@ -4,12 +4,14 @@ import './foot-tests.css'
 
 export function footTestsPanel(ctx){
   const m=ctx.motion
-  const inspect=button('Anatomy',async()=>{
+  const inspector=(label,leg,icon,hint)=>button(label,async()=>{
     try{
       const {openFootTissue}=await import('./foot-tissue.js')
-      if(ctx.tab==='Feet'&&inspect.isConnected)await openFootTissue(ctx)
+      if(ctx.tab==='Feet'&&panel.isConnected)await openFootTissue(ctx,leg)
     }catch(error){ctx.error(error)}
-  },'Bone','link','Inspect the current foot and its internal structures')
+  },icon,'link',hint)
+  const inspect=inspector('Anatomy',false,'Bone','Inspect the current foot and its internal structures')
+  const calf=inspector('Calf',true,'Activity','Inspect the shin, calf and Achilles tendon without a foot study package')
   const entries=[...Object.entries(footTests),['Footsie',{label:'Footsie 2'}]]
   const buttons=entries.map(([id,clip])=>{
     const pick=button(clip.label,async()=>{
@@ -39,7 +41,7 @@ export function footTestsPanel(ctx){
   const keep=tool('Check','Keep this frame',()=>m.keep())
   const time=span('foot-test-time')
   const bar=div('foot-test-bar',play,pause,range,time,keep,stop)
-  const panel=div('stack',titleRow('Test motion',inspect),
+  const panel=div('stack',titleRow('Test motion',calf,inspect),
     attr(div('chip-grid',buttons),{role:'group','aria-label':'Foot motion tests'}),bar)
   function refresh(){
     const active=m.feet&&(m.active||m.loading)

@@ -73,7 +73,7 @@ export function footTissueScene(viewport,body,state,pick){
     clear()
     anatomy=model
     const suffix=state.side==='left'?'_l':'_r'
-    joints=['foot','ball',...toes.flatMap(id=>[id+'_01',id+'_02'])]
+    joints=(state.leg?['calf','foot']:['foot','ball',...toes.flatMap(id=>[id+'_01',id+'_02'])])
       .map(name=>body.jointNames.indexOf(name+suffix)).filter(i=>i>=0)
 
     skin=inspectionSurface(body,state.side,model.map)
@@ -92,12 +92,12 @@ export function footTissueScene(viewport,body,state,pick){
     draw()
   }
   function focus(view='three'){
-    showCalf=view==='leg'
+    showCalf=state.leg||view==='leg'
     const region=showCalf?bounds:footBounds
     region.getCenter(center)
-    radius=region.getSize(extent).length()*.53
+    radius=region.getSize(extent).length()*(state.leg?.48:.53)
     const sign=state.side==='left'?-1:1
-    const vector={three:[sign,.65,.83],leg:[sign,.2,.8],side:[sign,0,0],sole:[0,-1,.0001],top:[0,1,.0001]}[view]
+    const vector={three:state.leg?[-sign*.52,.12,-1]:[sign,.65,.83],rear:[0,0,-1],front:[0,0,1],leg:[sign,.2,.8],side:[sign,0,0],sole:[0,-1,.0001],top:[0,1,.0001]}[view]
     camera.position.fromArray(vector).normalize().add(center)
     camera.zoom=1
     orbit.target.copy(center)
@@ -166,7 +166,7 @@ export function footTissueScene(viewport,body,state,pick){
       const mat=m.material
       mat.color.setHex(tissueColors[part.kind])
       if(mode==='activation')heat(mat.color,part.kind==='pad'?part.pressure:part.activation)
-      if(mode==='thickness')heat(mat.color,1-part.thickness/25)
+      if(mode==='thickness'&&Number.isFinite(part.thickness))heat(mat.color,1-part.thickness/25)
       mat.emissive.setHex(active?0x38595f:0)
     }
     draw()

@@ -1,5 +1,6 @@
 import {footMotionInputs} from './foot-material.js'
 import {motionPadInputs} from '../dynamics/plantar.js'
+import {motionLegInputs} from '../extremities/lower-leg.js'
 import {motionToeInputs} from '../dynamics/air-toes.js'
 import {surfaceFamily,isPullover} from '../clothing/definitions.js'
 import {packVersion} from '../platform/host.js'
@@ -57,7 +58,8 @@ export function previewInput(ctx,template,faceOnly=false){
     model.digits=state.digits
   }else{
     // Include only active physical controls in the persistent bake key.
-    const digits=motionPadInputs(s.digits,motionToeInputs(s.digits,template!=='Take'))
+    const pads=motionPadInputs(s.digits,motionToeInputs(s.digits,template!=='Take'))
+    const digits=motionLegInputs(s.digits,pads)
     if(digits)state.digits=model.digits=digits
   }
   const fit=root.head.previewState(s.head)

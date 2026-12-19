@@ -9,6 +9,7 @@ export const responseControls=[
   [pads,'padSpread','Sideways bulge'],
   [pads,'padRecovery','Recovery'],
   [pads,'soleFriction','Floor friction'],
+  ['Lower leg','calfResponse','Muscle response',0,100],
   [spring,'toeSpring','Spring response',0,100],
   [spring,'restCurl','Resting curvature',40,100],
   [spring,'springStiffness','Stiffness'],

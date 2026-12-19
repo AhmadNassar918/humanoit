@@ -10,7 +10,7 @@ import {restoreTab,copyDigitValue} from '../../src/app/reset.js'
 test('foot response follows an identity even when keeping the authored toe pose',()=>{
   const src=project('neutral')
   Object.assign(src.digits.left,{toeSpring:90,restCurl:42,indextoeRestCurl:0,springDamping:110,
-    heelSoftness:168,padResponse:80,toeGapScale:-30,footFat:36,footResidual:79})
+    heelSoftness:168,padResponse:80,calfResponse:65,toeGapScale:-30,footFat:36,footResidual:79})
   src.look.footDetail={left:{studySkin:93}}
   const item=captureFeet(src,'left'),s=project('asian')
   const other=structuredClone(s.digits.left)
@@ -23,6 +23,7 @@ test('foot response follows an identity even when keeping the authored toe pose'
   assert.equal(copy.digits.right.bigtoeIp,15)
   assert.equal(copy.digits.right.indextoeRestCurl,0)
   assert.equal(copy.digits.right.heelSoftness,168)
+  assert.equal(copy.digits.right.calfResponse,65)
   assert.equal(copy.look.footDetail.right.studySkin,93)
   assert.ok(usesFootProfile(copy))
 })
@@ -44,11 +45,12 @@ test('old profiles preserve neutral stiffness even with inherited controls and z
 })
 test('soft response can change after rigging while the registered surface stays part of the bind',()=>{
   const base=project('neutral'),s=structuredClone(base)
-  Object.assign(s.digits.left,{toeSpring:100,padResponse:100,springStiffness:156})
+  Object.assign(s.digits.left,{toeSpring:100,padResponse:100,calfResponse:82,springStiffness:156})
   assert.equal(identityKey(s),identityKey(base))
   s.digits.left.footResidual=12
   assert.notEqual(identityKey(s),identityKey(base))
   restoreTab(s,base,'Feet','Shape')
   assert.equal(identityKey(s),identityKey(base))
   assert.equal(s.digits.left.padResponse,undefined)
+  assert.equal(s.digits.left.calfResponse,undefined)
 })
