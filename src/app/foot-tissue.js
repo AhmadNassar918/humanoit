@@ -2,6 +2,8 @@ import {attr,button,choose,div,fmt,h,pressed,select,span,tool} from './ui.js'
 import {createFootAnatomy} from '../extremities/foot-anatomy.js'
 import {createLowerLegAnatomy} from '../extremities/lower-leg-anatomy.js'
 import {footTissueScene,tissueColors} from './foot-tissue-scene.js'
+import {bindLegAtlas} from '../extremities/leg-atlas.js'
+import {legAtlas} from '../platform/leg-atlas.js'
 import './foot-tissue.css'
 
 const layers={bone:'Bones',muscle:'Muscles',tendon:'Tendons',pad:'Pads'}
@@ -91,9 +93,8 @@ export function openFootTissue(ctx,leg=false){
   const scale=span('ft-scale'),description=span(''),readout=span('ft-readout')
   const credit=attr(h('a','','BodyParts3D'),{href:'./licenses/BodyParts3D.txt',target:'_blank',rel:'noopener'})
   const controls=div('ft-controls',div('ft-row',overlay,skin),layerButtons,div('ft-row',axis,cut),div('ft-row',picker,isolate),readout)
-  const footer=div('ft-footer',div('ft-row',scale,description),
-    leg?h('p','','Procedural fit for animation · relative drive, not measured muscle force.'):
-      h('p','','Estimated anatomy for animation · ',credit,' · © The Database Center for Life Science · CC BY 4.0'))
+  const source=h('p','')
+  const footer=div('ft-footer',div('ft-row',scale,description),source)
   viewport.append(cameras,note)
   const panel=attr(h('section','foot-tissue',heading,viewport,controls,footer),{'aria-label':title})
   panel.onkeydown=e=>{
@@ -153,7 +154,7 @@ export function openFootTissue(ctx,leg=false){
     raf=0
     if(!model||closed)return
     const frame=stage.model
-    if(leg&&!model.current(frame.rest))return load(state.side)
+    if(leg&&!model.current(frame.rest))return load(state.side,true)
     const pos=stage.figure.geometry.attributes.position
     version=pos.version
     const displayed=pos.array.length===body.anchor.length?pos.array:frame.positions
@@ -163,21 +164,35 @@ export function openFootTissue(ctx,leg=false){
   function requestFrame(){
     if(!raf&&model&&version!==stage.figure.geometry.attributes.position.version)raf=requestAnimationFrame(render)
   }
-  async function load(id){
+  async function load(id,refit=false){
     const ticket=++revision
-    state.side=id;state.selected=null;state.isolate=false
+    const selected=refit&&state.selected?.label
+    state.side=id;state.selected=null
+    if(!selected)state.isolate=false
     for(const b of side.children)pressed(b,b.dataset.id===id)
-    scene?.clear();model=null
+    if(!refit)scene?.clear()
+    model=null
     pivots.disabled=true
     controls.hidden=cameras.hidden=footer.hidden=true
     note.hidden=false
     note.textContent='Fitting anatomy…'
     try{
-      const result=leg?createLowerLegAnatomy(body,id,stage.model.rest):await createFootAnatomy(body,id)
+      const atlas=leg&&await legAtlas()
+      if(closed||ticket!==revision)return
+      const result=leg?(bindLegAtlas(body,id,stage.model.rest,atlas)||createLowerLegAnatomy(body,id,stage.model.rest)):
+        await createFootAnatomy(body,id)
       if(closed||ticket!==revision){result.dispose?.();return}
       model=result
+      if(leg&&!result.atlas)source.textContent='Schematic fit · install Lower leg anatomy in Settings → Integrations → Packages for the atlas.'
+      else source.replaceChildren(leg?'Fitted atlas · relative drive, not measured force · ':'Estimated anatomy for animation · ',
+        credit,' · © The Database Center for Life Science · CC BY 4.0')
+      for(const b of layerButtons.children)b.hidden=!model.parts.some(p=>p.kind===b.dataset.kind)
       scene??=footTissueScene(viewport,body,state,pick)
-      scene.set(model)
+      scene.set(model,refit)
+      if(selected){
+        state.selected=model.parts.find(p=>p.label===selected)
+        if(!state.selected)state.isolate=false
+      }
       const list=picker.querySelector('select')
       list.replaceChildren(list.options[0])
       for(const [kind,label] of Object.entries(layers)){

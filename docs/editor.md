@@ -123,7 +123,9 @@ Choose **Calf** beside **Test motion** to inspect the fitted structures during p
 
 **Path Δ** estimates how much the selected head’s path to the heel has changed since the fitted rest pose. Negative means shorter. Select the Achilles tendon to see separate heel and forefoot pressure peaks when a plantar field is available. These are relative peaks, not fractions that add up to 100%. Without a pressure field, the response uses the leg load or, if that is unavailable, proximity to the floor.
 
-The calf view uses procedural sections fitted to the character, not the optional Footsie 2 package. **Activation** shows relative drive independent of the surface sliders. **Thickness** estimates skin cover along radial sections; the two heel landmarks have no cover reading. These are animation guides, not measured anatomy, tendon strain or muscle forces.
+The calf view works without Footsie 2. By default it fits procedural sections to the character. For the **BodyParts3D** view, install **Lower leg anatomy** in [Packages](packages.md), then reopen **Calf**. This does not change the character’s surface, controls or saved project.
+
+The atlas fits 45 surfaces to the selected leg: 30 bone surfaces from the distal femur to the toes, 14 muscle surfaces including both gastrocnemius heads, and the Achilles tendon. The right side uses a mirrored source. The Achilles insertion follows the fitted heel bone rather than the overlying skin. Bones are rigid after fitting; superficial tissue follows the moving skin and the calf’s existing load signals. **Activation** shows relative drive independent of the surface sliders. **Thickness** estimates skin cover from radial sections and nearby surface samples where available. These are animation guides, not measurements of individual anatomy, tendon strain or muscle force. Extreme joint angles can still produce overlaps.
 
 ## Paint a streak of color
 

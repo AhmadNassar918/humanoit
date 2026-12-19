@@ -20,11 +20,12 @@ const ids=new Map(Object.keys(managed).map(id=>[modelRoute(id),id]))
 async function install(id,root,download,progress,signal){
   const item=managed[id],target=join(root,item.path)
   if(!item.key)return download(target,item,progress,signal)
-  if(id!=='anatomy')throw Error('Unknown converter.')
-  const {convertAtlas}=await import('./package-convert.mjs')
+  if(id!=='anatomy'&&id!=='lowerLeg')throw Error('Unknown converter.')
+  const {convertAtlas,convertLeg}=await import('./package-convert.mjs')
   const temp=await mkdtemp(join(root,'.prepare-'))
   try{
-    const bytes=await convertAtlas({progress,signal})
+    const convert=id==='lowerLeg'?convertLeg:convertAtlas
+    const bytes=await convert({progress,signal})
     validate(bytes,files[item.key])
     const path=join(temp,item.path)
     await writeFile(path,bytes,{flag:'wx',mode:0o600,signal})

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {Quaternion,Vector3} from 'three'
 import {applyLowerLeg,beforeLegIK,lowerLeg,lowerLegDrive,motionLegInputs} from '../../src/extremities/lower-leg.js'
 import {createLowerLegAnatomy} from '../../src/extremities/lower-leg-anatomy.js'
+import {heelInsertion} from '../../src/extremities/leg-cover.js'
+import {bindLegAtlas} from '../../src/extremities/leg-atlas.js'
 import {calfStep} from '../../src/extremities/lower-leg-motion.js'
 
 // Mirrored tapered tubes. No character, foot pack or pose assets.
@@ -293,4 +295,46 @@ test('both inspectors track the same pose without altering it or accumulating st
     for(let k=0;k<a.positions.length;k++)assert.ok(Math.abs(a.positions[k]-(k%3?1:-1)*b.positions[k])<1e-5)
   }
   assert.deepEqual(frame,before)
+})
+
+test('atlas fitting separates the two legs, preserves bone lengths and resets across seeks',()=>{
+  const {body,rest,frame}=fixture()
+  // A tapered synthetic ladder in atlas millimetres, no packaged geometry.
+  const points=[],indices=[]
+  for(let y=0;y<=400;y+=10){
+    const k=points.length/3
+    points.push(65,y,67,81,y,79)
+    if(k)indices.push(k-2,k-1,k,k,k-1,k+1)
+  }
+  const atlas=new Map([['tibia',{points:Float32Array.from(points),indices:Uint16Array.from(indices)}]])
+  const original=structuredClone(atlas)
+  assert.equal(bindLegAtlas(body,'left',rest,undefined),undefined)
+  const left=bindLegAtlas(body,'left',rest,atlas)
+  const right=bindLegAtlas(body,'right',rest,atlas)
+  left.update(rest);right.update(rest)
+  const a=left.parts[0].positions,b=right.parts[0].positions
+  const initial=a.slice()
+  assert.notEqual(a,b)
+  for(let i=0;i<a.length;i+=3)assert.ok(a[i]>0&&Math.abs(a[i]+b[i])<1e-6)
+  const span=p=>new Vector3().fromArray(p).distanceTo(new Vector3().fromArray(p,p.length-3))
+  new Quaternion().setFromAxisAngle(new Vector3(0,1,0),.42).toArray(frame.rotations,4)
+  left.update(frame)
+  assert.notDeepEqual(a,initial)
+  assert.ok(Math.abs(span(a)-span(initial))<1e-6)
+  left.update(rest)
+  assert.deepEqual(a,initial)
+  assert.deepEqual(atlas,original)
+})
+
+test('the Achilles insertion follows the heel while the free end can slide',()=>{
+  const heel={bind:Float32Array.of(-.02,0,-.02,0,0,.02,.02,0,-.02),
+    part:{id:'calcaneus',indices:Uint16Array.of(0,1,2)}}
+  const positions=Float32Array.of(0,.01,0,0,.04,0)
+  const tendon={bind:Float32Array.of(0,.001,0,0,.035,0),part:{id:'achilles',positions}}
+  const pin=heelInsertion([heel,tendon])
+  const q=new Quaternion().setFromAxisAngle(new Vector3(1,0,0),Math.PI/2)
+  const shift=new Vector3(.08,.05,.01)
+  pin({q,shift})
+  assert.ok(new Vector3().fromArray(positions).distanceTo(new Vector3(.08,.05,.011))<1e-6)
+  assert.ok(new Vector3().fromArray(positions,3).distanceTo(new Vector3(0,.04,0))<1e-6)
 })

@@ -99,7 +99,7 @@ function structure([kind,label,key,rows,peak=peaks[key]],levels,sign){
 // The first positive hit along each ray is the cover, even at a bent knee.
 // This also keeps the insertion on the back of a rotating heel, where the
 // rest-pose ellipse does not approximate the skin well.
-function coverField(body,levels,index){
+export function coverField(body,levels,index){
   const {triangles,anchor}=body,sign=index?-1:1,faces=[],v=new Vector3()
   const rays=Array.from({length:48},(_,i)=>[Math.cos(i*tau/48),Math.sin(i*tau/48)])
   for(const row of levels.values())row.cover=new Float32Array(rays.length)

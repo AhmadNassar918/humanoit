@@ -72,8 +72,10 @@ export function footTissueScene(viewport,body,state,pick){
     anatomy?.dispose?.()
     anatomy=null;ready=false
   }
-  function set(model){
+  function set(model,keepView=false){
+    const follow=ready&&keepView
     clear()
+    ready=follow
     anatomy=model
     const suffix=state.side==='left'?'_l':'_r'
     joints=(state.leg?['calf','foot']:['foot','ball',...toes.flatMap(id=>[id+'_01',id+'_02'])])
@@ -98,9 +100,10 @@ export function footTissueScene(viewport,body,state,pick){
     showCalf=state.leg||view==='leg'
     const region=showCalf?bounds:footBounds
     region.getCenter(center)
-    radius=region.getSize(extent).length()*(state.leg?.48:.53)
+    radius=region.getSize(extent).length()*(state.leg ? .48 : .53)
     const sign=state.side==='left'?-1:1
-    const vector={three:state.leg?[-sign*.52,.12,-1]:[sign,.65,.83],rear:[0,0,-1],front:[0,0,1],leg:[sign,.2,.8],side:[sign,0,0],sole:[0,-1,.0001],top:[0,1,.0001]}[view]
+    const vector={three:state.leg?[-sign*.52,.12,-1]:[sign,.65,.83],rear:[0,0,-1],front:[0,0,1],
+      leg:[sign,.2,.8],side:[sign,0,0],sole:[0,-1,.0001],top:[0,1,.0001]}[view]
     camera.position.fromArray(vector).normalize().add(center)
     camera.zoom=1
     orbit.target.copy(center)
