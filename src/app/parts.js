@@ -19,6 +19,7 @@ import {copyDigitValue,restoreKeys,restoreNailPolish} from './reset.js'
 import {lashPanel} from './dental-panel.js'
 import {makeupPanel} from './makeup-panel.js'
 import {measurePanel} from './digit-measure.js'
+import {contactInspector} from './contact-inspector.js'
 import {texturePanel} from './texture-panel.js'
 import {qualityPanel} from './quality-panel.js'
 import {closeLightPanel} from './close-light-panel.js'
@@ -397,6 +398,7 @@ export function posePanel(ctx){
     ctx.watch(()=>{if(field.value!==(ctx.joint||''))field.value=ctx.joint||''})
     tools.append(picker)
     panel.append(tools)
+    if(epic&&ctx.model?.skin)panel.append(contactInspector(ctx))
   }
   if(epic){
     const groups={'Spine & neck':choices.slice(0,5),'Left side':choices.slice(5,13),'Right side':choices.slice(13)}

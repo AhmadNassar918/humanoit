@@ -93,6 +93,12 @@ On a character using the installed character package, open **Hands → Shape →
 
 **Save current** in the hand library stores a reusable identity on this site. Use **Save project** to keep the arms, camera, light rig and complexion with the hands. The optional Soft Porcelain skin is installed separately through **Settings → Integrations → Packages**.
 
+## Check a pose for contact
+
+In **Pose → Skeleton → Contact inspector**, pick a hand, forearm, thigh or foot. Check against a horizontal support (height in millimetres above the floor) or another region. Enable **Recheck after pose edits** to repeat the check on release. It measures the posed skin, not clothing or a motion preview, and never moves the character.
+
+The support reading uses the lowest point. Region checks use skin weights to select patches, test triangle crossings and sample vertex-to-face distances on both sides. A gap can overestimate edge-to-edge clearance. Overlap is an estimate near the surface, not how far to move a whole limb. A crossing can have no measurable vertex depth. Check the pose from the side too.
+
 ## Paint a streak of color
 
 To try the [two-tone tint](images/hair.webp), choose **Shadow Blonde · Layered Waves** in **Hair → Hairstyle → Library**. Open **Edit hairstyle → Edit** and set **Color** to `#115775`. Choose **Strands → Tint** and set **Accent color** to `#D65BF5`. Start with **Radius** at 52 px and **Strength** at 80%. Click a few neighboring locks. Hold <kbd>Alt</kbd> while dragging to turn the head without painting.
