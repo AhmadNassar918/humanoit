@@ -5,6 +5,8 @@ import {readFile,realpath} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {build} from 'vite'
+import {stageLocalCompanion} from './local-companion.mjs'
+import {indexLocalLibrary} from './local-library.mjs'
 import {webServer} from '../deploy/web.mjs'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
@@ -51,6 +53,8 @@ export async function startEditor(args){
   // Use the web asset allowlist and verified downloads. Never mount public/
   // or serve the checkout, and remove stale files from the generated site.
   await build({mode:'web',build:{outDir:'output/web',emptyOutDir:true,copyPublicDir:false}})
+  await stageLocalCompanion('output/web')
+  await indexLocalLibrary()
   await serveEditor(port)
   console.log('Humanoit Editor at http://localhost:'+port+'/editor')
 }

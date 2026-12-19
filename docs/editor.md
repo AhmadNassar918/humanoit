@@ -36,6 +36,31 @@ Choose a tool on the left. Use the viewport to inspect the result and the **Prop
 | Reset one control | Double-click its label or use the reset arrow |
 | Undo, save, save a copy | <kbd>Ctrl</kbd> + <kbd>Z</kbd>, <kbd>Ctrl</kbd> + <kbd>S</kbd>, <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd>. Use <kbd>⌘</kbd> on macOS |
 
+## Start with Anime
+
+Choose **Explore Templates → Anime** at launch or **Presets → Browse → Anime** in the editor. The character opens in **Full** with the Anime renderer, an illustrated face, a fitted body, a plaid dress, boots and jewelry. The hair uses **Shadow Blonde · Layered Waves** when installed. Otherwise it uses the built-in **Waves** cut. Install the optional style through [Packages](packages.md#humanoit-content-library) and select it in Hair to change an existing project.
+
+| What you want to edit | Where to start |
+| --- | --- |
+| Body only | On the Anime card, open **⋯ → Apply body only**. This keeps the current head, pose, gesture, hair and outfit. The same menu can apply the head alone or the head and body together. |
+| Face only | Open **Face → Shape → Face presets → Anime**. Try **Face → Expression** for blinks, gaze, smiles and jaw motion. Choose **Neutral** for the standard head. |
+| Overall shape | In **Body → Params → Proportions**, change lengths, widths, depths and joint positions. Inspect the profile as well as the front view. |
+| Local shape | In **Body → Params → Local contours**, edit specific cross sections. **Back & shoulders** controls the transition from the nape through the shoulder blades, rib cage and lower back. Use **Hands** and **Feet** for finer adjustments. |
+
+### Fit drawings
+
+1. Open **References** and set **Reference type** to **Drawings**. Load the front, side and back views. Use **Set height** to mark the crown and floor as needed.
+2. Turn off **Show clothing** and **Show hair** to inspect the figure. Choose **Body + pose** and **Auto Align**. **Calibrate drawing views** lets the fit refine image placement. Turn it off to keep the registered images fixed.
+3. Inspect all three overlays. **Side arm pose** lets you check a profile with lowered arms while keeping the front and back gesture. If views disagree, inspect fingers, hands, the neck and the back individually. The result is one editable 3D body, so incompatible poses can leave local differences.
+
+### Change the renderer
+
+Choose **Full** below the viewport. Open **Viewport settings → Advanced → Fill render pipeline** and choose **Realistic** or **Anime**. The adjacent settings button opens that renderer’s controls. In Anime, adjust shadow bands, line weight, highlights and fabric texture. Clothing uses its existing colors and patterns. Hair Studio previews the groom as groups of tapered locks. Switching back restores the detailed materials and strands.
+
+The editor applies a preset’s recommended fill when you choose it. Change it at any time. Saved projects reopen with your choice. **Face → Shape → Save current** remembers the current fill with a personal face. **Clay**, **Wireframe** and **Rig** keep separate settings and remember the last fill for **Full**.
+
+Use **Anime face rig** in the viewport settings to switch between the illustrated and standard head within Anime. The illustrated head and grouped hair are preview effects. **Export → Viewport image** captures the visible style. Mesh exports use the underlying character geometry and native head.
+
 ## Shape a face in three views
 
 Choose **Hair → Hairstyle → Shadow Blonde · Layered Waves** and preview **Smile** in **Face → Expression**. Open **Face → Precision → Points → Contour**. Select **Upper cheek · L** with **Mirror** on, then drag the point. Hold <kbd>Shift</kbd> to adjust depth. Keep the camera still and switch shading below the viewport.
@@ -46,7 +71,15 @@ Choose **Hair → Hairstyle → Shadow Blonde · Layered Waves** and preview **S
 <a href="images/wire.webp"><img src="images/wire.webp" width="32%" alt="Wire view showing the mesh around the cheek and smile"></a>
 </p>
 
-**Studio** shows the expression with hair and skin. **Clay** makes it easier to judge cheek volume without color. **Wire** shows how the mesh bends around the mouth. For broader changes, switch to **Face → Sculpt** and <kbd>Alt</kbd>-click a landmark to pin it while moving its neighbors.
+**Full** shows the expression with hair and skin. **Clay** makes it easier to judge cheek volume without color. **Wireframe** shows how the mesh bends around the mouth. For broader changes, switch to **Face → Sculpt** and <kbd>Alt</kbd>-click a landmark to pin it while moving its neighbors.
+
+## Smooth a bump on the face
+
+Open **Face → Shape → Surface smoothing** or **Face → Precision → Smooth**. Start with the 12 mm brush at 40% strength. Press on exposed skin for a small correction, hold to let it settle, or drag to cover a larger area. Release and press again for another pass. Turn on **Mirror** to treat both sides independently. Hold <kbd>Alt</kbd> and drag to rotate.
+
+Each stroke is one **Undo** step. Press <kbd>Esc</kbd> during a stroke to cancel it. **Restore** brings back the underlying surface in one spot. **Clear local smoothing** removes all local strokes and keeps regional sliders and paint. **Reset all smoothing** clears both.
+
+The brush edits the neutral face beneath expressions. It respects pinned points and protects the lip opening, eyelids and neck attachment. The edits travel with the project and face preset. Save normally after checking the surface in **Clay** and **Studio**.
 
 ## Fit a pair of hands
 
@@ -55,7 +88,7 @@ On a character using the installed character package, open **Hands → Shape →
 1. Set the bend locations and lengths under the individual finger names. Reduce **Shaft width** to narrow the spaces between joints. Adjust **PIP width** at the middle joint and **DIP width** at the last one. The thumb has one IP joint.
 2. Open **Hands → Measure** to compare the joint and shaft widths on the neutral mesh. A ratio of 1.14 means the joint is 14% wider. Selecting a measurement draws its guide on the posed hand. The CSV uses millimetres for widths.
 3. Under **Nails**, enable **Raised fingernails**. Set the overall free edge, taper, curvature and finish, then refine each digit separately. **Plate width adjustment** changes the shell without resizing the fingertip. Tilting the plate rolls its sides around the growth axis.
-4. In **Hand surface**, enable **Detailed skin** and adjust knuckle contours, tendon response, veins and local warmth. Check the result in Studio light, then turn the hand and flex the fingers to distinguish silhouette changes from reflections.
+4. In **Hand surface**, enable **Detailed skin** and adjust knuckle contours, tendon response, veins and local warmth. Check the result in Full, then turn the hand and flex the fingers to distinguish silhouette changes from reflections.
 5. After changing the pose or free edge, use **Hands → Measure → Check nail overlap**. This checks raised plates against one another and the character's skin, excluding each plate's own finger. It reports intersections in the current pose and leaves the geometry unchanged.
 
 **Save current** in the hand library stores a reusable identity on this site. Use **Save project** to keep the arms, camera, light rig and complexion with the hands. The optional Soft Porcelain skin is installed separately through **Settings → Integrations → Packages**.

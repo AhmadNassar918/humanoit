@@ -35,6 +35,7 @@ const shot=name=>dialog.screenshot({path:out+name+'.png'})
 const state=()=>page.evaluate(()=>{
   const c=humanoit
   return {units:c.units,limits:c.showEnds,ruler:c.ruler,joints:c.allBones,texture:c.resolution,
+    fill:c.s.look.renderStyle??'realistic',face:!!c.s.look.animeFace,
     routine:c.motion.template,full:c.motion.fullTake,camera:c.s.camera,ranges:c.s.ranges,undo:c.undo.length,
     tint:c.stage.figure.surface.uniforms.studioFabric.value.getHexString()}
 })
@@ -49,7 +50,14 @@ try{
   await click('General')
   assert(await button('Save').isDisabled())
   await search.fill('viewport')
-  assert.equal(await dialog.locator('.settings-item:visible').count(),5)
+  // Other categories can refer to viewport features, too.
+  const viewport=dialog.locator('.settings-list').filter({has:button('Advanced',page)})
+  assert.deepEqual(await viewport.locator('.settings-item:visible').allTextContents(),
+    ['Advanced','Overlays','Camera','Studio one-piece','Playback'])
+  await click('Advanced')
+  await label('Fill render pipeline').selectOption('anime')
+  await toggle('Anime face rig')
+  assert.equal((await state()).fill,original.fill)
   await search.fill('viewport joints')
   assert.deepEqual(await dialog.locator('.settings-item:visible').allTextContents(),['Overlays'])
   await toggle('Height ruler')
@@ -141,6 +149,9 @@ try{
   await click('Body ranges')
   await toggle('Unlock body ranges')
   await label('Range multiplier').fill('4')
+  await click('Advanced')
+  await label('Fill render pipeline').selectOption('anime')
+  await label('Anime face rig').check()
   await click('Camera')
   await label('Navigation speed').fill('2.5')
   await page.keyboard.press('Control+s')
@@ -148,6 +159,8 @@ try{
   const project=await state()
   assert.equal(project.ranges.multiplier,4)
   assert.equal(project.camera.speed,2.5)
+  assert.equal(project.fill,'anime')
+  assert.equal(project.face,true)
   assert.equal(project.undo,1)
   await button('Undo (⌘Z)',page).click()
   await ready()
@@ -161,6 +174,8 @@ try{
   const restored=await state()
   assert.deepEqual(restored.camera,project.camera)
   assert.deepEqual(restored.ranges,project.ranges)
+  assert.equal(restored.fill,project.fill)
+  assert.equal(restored.face,project.face)
   assert.equal(restored.units,'mm')
   await button('Export',page).click()
   await button('Texture settings',page).click()

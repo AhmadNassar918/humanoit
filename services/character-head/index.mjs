@@ -3,10 +3,10 @@
 import {execFile} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {promisify} from 'node:util'
-import {homedir} from 'node:os'
 import {isAbsolute,join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {lstat,writeFile} from 'node:fs/promises'
+import {humanoitPaths} from '../humanoit-home.mjs'
 import files from '../pack-files.json' with {type:'json'}
 import pins from '../character-pins.json' with {type:'json'}
 import {SetupError} from '../character-download.mjs'
@@ -40,7 +40,7 @@ export async function checkPython({signal,modules=['numpy','scipy']}={}){
   const explicit=process.env.HUMANOIT_CHARACTER_PYTHON
   if(explicit&&!isAbsolute(explicit))
     return {available:false,reason:'HUMANOIT_CHARACTER_PYTHON requires an absolute path.'}
-  const momentum=process.env.MHR_ASSETS_DEST||join(homedir(),'Humanoit','PrivateAssets','Models','Momentum')
+  const momentum=process.env.MHR_ASSETS_DEST||join(humanoitPaths().sourceModels,'Momentum')
   const candidates=explicit?[explicit]:[
     join(momentum,'venv',windows?'Scripts/python.exe':'bin/python'),windows?'python.exe':'python3'
   ]

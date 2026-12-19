@@ -37,6 +37,21 @@ test('two independent procedural arches have stable crown and gum ranges',()=>{
   }
 })
 
+test('lower incisor gum roots clear a shallow chin fold on a tight smile',()=>{
+  const {positions,arches}=buildDentition()
+  const {gums,wall}=arches[1]
+  // Synthetic curved skin patch in mandibular space (mm). The margin
+  // and crowns sit above this patch and should retain their fullness.
+  let checked=0
+  for(let i=gums;i<wall;i++){
+    const x=1000*positions[3*i],y=1000*positions[3*i+1]-1536,z=1000*positions[3*i+2]-92
+    if(Math.abs(x)>10||y>-11)continue
+    assert.ok(z<22.3-.019*x*x,'gum root reaches the surface of the chin')
+    checked++
+  }
+  assert.ok(checked>100)
+})
+
 test('throat wall covers the rear opening without extending below the jaw at the sides',()=>{
   const {positions,arches}=buildDentition()
   const {wall,end}=arches[0]

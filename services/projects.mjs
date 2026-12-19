@@ -1,8 +1,8 @@
 import {createHash,randomUUID} from 'node:crypto'
 import {constants} from 'node:fs'
 import {link,lstat,mkdir,open,readdir,rename,unlink,writeFile} from 'node:fs/promises'
-import {homedir} from 'node:os'
 import {join} from 'node:path'
+import {humanoitPaths} from './humanoit-home.mjs'
 import {unzipSync} from 'fflate'
 
 import {validateGlb,validAsset,valid,validate,thumbnail,limit,extensions,problem,conflict} from '../src/platform/project-file.js'
@@ -121,7 +121,7 @@ async function save(dir,file,expected,bytes){
   }finally{await unlink(tmp).catch(()=>{})}
 }
 
-export function projectMiddleware(dir=join(homedir(),'Humanoit','Projects')){
+export function projectMiddleware(dir=humanoitPaths().projects){
   return async(req,res)=>{
     res.setHeader('Cache-Control','no-store')
     res.setHeader('X-Content-Type-Options','nosniff')

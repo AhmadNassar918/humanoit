@@ -7,6 +7,7 @@ import {Reader,Writer,assemble,descriptor,directory,equalBytes,fileBytes,require
 import {polygonNormals,transfer} from './geometry.js'
 import {displayName,settings,hash} from './state.js'
 import {fitEyes} from './face-eyes.js'
+import {checkSmoothing} from '../head/smoothing.js'
 
 const key='forma.face.v1',bones=870
 const active=['head','teeth',null,'eyeLeft','eyeRight',null,'eyelashes']
@@ -223,7 +224,28 @@ function readSkeleton(t,data){
   return {joints:Float32Array.from(joints),translations,rotation}
 }
 function valid(value){
-  return !!value&&typeof value==='object'&&!Array.isArray(value)&&settings(value)
+  if(!value||typeof value!=='object'||Array.isArray(value)||!settings(value))return false
+  try{checkSmoothing(value.smoothing,value.localSmoothing)}catch{return false}
+  return true
+}
+// The ordinary editor record keeps its original limit. Only validated
+// per-vertex offsets can use the remaining space in a DNA descriptor field.
+// The writer's settings and digests contain only ASCII.
+const editorLimit=65536,fieldLimit=1024*1024
+function withinBudget(record,text){
+  if(text.length<=editorLimit)return true
+  const {localSmoothing,...head}=record.head
+  return !!localSmoothing&&text.length<=fieldLimit&&JSON.stringify({...record,head}).length<=editorLimit
+}
+export async function faceMetadata(rig,state,source,layers){
+  const metadata=new Map()
+  if(!valid(state))return metadata
+  const hashes=await Promise.all(['geom','defn'].map(k=>hash(layers[k])))
+  const head=await portableState(rig,state,source,metadata)
+  const record={head,hashes},text=JSON.stringify(record)
+  if(withinBudget(record,text))metadata.set(key,text)
+  else metadata.clear()
+  return metadata
 }
 function fits(fit,snapshot){
   for(const key of snapshotFields){
@@ -233,12 +255,12 @@ function fits(fit,snapshot){
   }
   return true
 }
-async function restore(desc,layers,rig,snapshot,t){
+export async function restoreFaceMetadata(desc,layers,rig,snapshot,t){
   const text=desc.meta.get(key)
-  if(!text||text.length>65536)return null
+  if(!text||text.length>fieldLimit)return null
   try{
-    const {head,hashes}=JSON.parse(text)
-    if(!valid(head))return null
+    const record=JSON.parse(text),{head,hashes}=record
+    if(!valid(head)||!withinBudget(record,text))return null
     const actual=await Promise.all(['geom','defn'].map(k=>hash(layers.get(k).payload)))
     if(!actual.every((h,i)=>h===hashes?.[i]))return null
     const resolved=await resolveState(rig,head,desc,snapshot,layers,t)
@@ -259,14 +281,7 @@ export async function exportFaceDNA(b,{head={},name='MetaHuman Face',includeMeta
     const fit=rig.neutral(state)
     const source=originalLayers(rig,state.preset,fit)
     const layers={...t,...(source??{defn:definition(t,fit),geom:geometry(t,fit)})}
-    const metadata=new Map()
-    if(includeMetadata&&valid(state)){
-      const hashes=await Promise.all(['geom','defn'].map(k=>hash(layers[k])))
-      const portable=await portableState(rig,state,source,metadata)
-      const text=JSON.stringify({head:portable,hashes})
-      if(text.length<=65536)metadata.set(key,text)
-      else metadata.clear()
-    }
+    const metadata=includeMetadata?await faceMetadata(rig,state,source,layers):new Map()
     const display=displayName(name)
     layers.desc=source?.desc&&!metadata.size&&display===descriptor(source.desc,8).name?
       source.desc:writeDescriptor(t.desc,display,metadata,8)
@@ -291,7 +306,7 @@ export async function importFaceDNA(b,file,{headOptions,inspect=false}={}){
     let head=null,identity=null,hasState=false
     if(!inspect){
       const rig=await model(b,headOptions)
-      head=await restore(desc,layers,rig,snapshot,t)
+      head=await restoreFaceMetadata(desc,layers,rig,snapshot,t)
       hasState=!!head
       if(head?.preset?.startsWith('dna:'))identity=head.preset
       if(!head&&rig.registerNeutral){

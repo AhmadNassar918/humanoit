@@ -23,6 +23,8 @@ export async function run(ctx,name,args,{signal,progress}){
       return {file:current()}
     }
     case 'humanoit_save_project':{
+      if(args.expectedFile!==undefined&&current()!==args.expectedFile)
+        throw new CommandError('The active project changed. Nothing was saved. Verify the working copy with humanoit_list_projects.')
       if(!args.name&&(!current()?.endsWith('.humanoit')||!ctx.origin.version))
         throw new CommandError('Supply a new name to save this document as a .humanoit project.')
       progress('Saving project…')

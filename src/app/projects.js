@@ -1,9 +1,10 @@
 import {launcher,saveAs,unsavedChanges} from './nixie/project-dialogs.js'
 import {bundle,readProject,listProjects,rememberSavedProject,normalizeProject,saveOutfit,forkProjectHistory} from './storage.js'
-import {engineFor,stateFor} from './runtime.js'
+import {engineFor,openPreset} from './runtime.js'
 import {resetPoint} from './reset.js'
 import {thumbnail} from './photo.js'
 import {projectStore,recordVisit} from './project-catalog.js'
+import {assistantRecovery} from './assistant-recovery.js'
 const selection='humanoit.workspace'
 
 export function previousWorkspace(){
@@ -14,12 +15,15 @@ export function previousWorkspace(){
     return value
   }catch{return null}
 }
-function select(value){
+function select(value,recoveryKey){
   try{
     if(value)localStorage.setItem(selection,JSON.stringify(value))
     else localStorage.removeItem(selection)
   }catch{}
-  history.replaceState(value?{workspace:value}:null,'')
+  const entry=value?{workspace:value}:null
+  if(entry&&!value.closed&&history.state?.wizardOpen)entry.wizardOpen=true
+  if(entry&&recoveryKey)entry.assistantRecovery=recoveryKey
+  history.replaceState(entry,'')
 }
 
 export async function readWorkspaceProject(file,library,folderId=projectStore.id){
@@ -29,8 +33,8 @@ export async function readWorkspaceProject(file,library,folderId=projectStore.id
   return {state,origin:{...resetPoint(state),file,version,updated,folderId,folder}}
 }
 
-// Compare only on project transitions. Solver output is derived when targets
-// are pinned, and live camera navigation does not count as a character edit.
+// Compare at project transitions and committed assistant edits. Solver output
+// is derived when targets are pinned. Camera navigation is not a character edit.
 function fingerprint(state){
   const {solved,...doc}=state
   if(!Object.keys(state.targets).length)doc.solved=solved
@@ -38,17 +42,27 @@ function fingerprint(state){
 }
 export function projectWorkspace(ctx){
   const clean=new WeakMap()
-  const mark=()=>clean.set(ctx.origin,fingerprint(ctx.s))
   const dirty=()=>clean.has(ctx.origin)&&fingerprint(ctx.s)!==clean.get(ctx.origin)
-  function remember(){
-    recordVisit(ctx.origin)
+  const recovery=assistantRecovery(ctx,workspace,dirty)
+  function mark(base=ctx.s){
+    clean.set(ctx.origin,fingerprint(base))
+    recovery.discard(ctx.origin)
+  }
+  function workspace(){
     const {file,version,updated,folderId,fresh=false}=ctx.origin
     const {engine,preset}=ctx.s
     // Only restore the generated title. A rename is an unsaved edit, and an
     // imported file's name must never be applied to a reconstructed preset.
     const name=fresh?ctx.origin.state.name:undefined
-    select(file?{file,version,updated,engine,folderId}:ctx.saveId?{id:ctx.saveId}:{draft:true,engine,preset,fresh,name})
+    const draft={draft:true,engine,preset,fresh,name}
+    if(ctx.origin.study==='footsie')draft.study='footsie'
+    return file?{file,version,updated,engine,folderId}:ctx.saveId?{id:ctx.saveId}:draft
+  }
+  function remember(){
+    recordVisit(ctx.origin)
+    select(workspace(),recovery.key)
     if(ctx.saveId)rememberSavedProject(ctx.saveId)
+    return ctx.assistant?.rememberProject?.()
   }
 
   async function write(file,version,name,folderId,signal){
@@ -77,7 +91,9 @@ export function projectWorkspace(ctx){
         ctx.s.name=snapshot.name
         Object.assign(ctx.origin,resetPoint(snapshot,saved),{file,version:saved.version,folder,folderId})
         mark()
-        remember()
+        // A reload immediately after the save acknowledgement must reconnect
+        // against the new version, even when the filename stayed the same.
+        await remember()
         if(ctx.motion.dynamic)ctx.motion.rememberRoutine()
         ctx.repaint();ctx.dom.library()
         ctx.notify(historyError?'Project saved. Could not copy recent hairstyles and outfits.':'Saved '+file,historyError)
@@ -178,8 +194,10 @@ export function projectWorkspace(ctx){
       await mount(current,assistantSignal)
       throw error
     }
-    if(closing)sessions.splice(sessions.indexOf(active),1)
-    else active.parked=current
+    if(closing){
+      recovery.discard(current.origin)
+      sessions.splice(sessions.indexOf(active),1)
+    }else active.parked=current
     if(!sessions.includes(session))sessions.push(session)
     active=session
     active.parked=null
@@ -213,7 +231,7 @@ export function projectWorkspace(ctx){
         return activate({state,id})
       }
       const engine=row.engine||ctx.s.engine
-      const state=stateFor(preset,engine,(await engineFor(engine)).library)
+      const state=await openPreset(preset,engine,(await engineFor(engine)).library,{onWarning:message=>ctx.notify(message,true)})
       if(fresh){
         const used=new Set(projects().map(p=>p.name))
         state.name='Untitled'
@@ -229,6 +247,7 @@ export function projectWorkspace(ctx){
       const placeholder=active
       const opened=await open(row)
       if(opened&&closed&&active!==placeholder)await close(placeholder)
+      if(opened&&row.wizard)ctx.newHuman()
       return opened
     }})
   }
@@ -247,6 +266,7 @@ export function projectWorkspace(ctx){
     const neighbor=sessions[index+1]||sessions[index-1]
     if(neighbor)return ctx.task('Closing project…',()=>switchSession(neighbor,true))
     ctx.motion.stop()
+    recovery.discard(ctx.origin)
     select({closed:true})
     leaving=true
     location.replace('./')
@@ -262,5 +282,5 @@ export function projectWorkspace(ctx){
     const renaming=input?.matches('.project-name')&&input.value.trim()&&input.value.trim()!==ctx.s.name
     if(dirty()||renaming||ctx.hairPreview||ctx.clothing.hasDraft()||sessions.some(s=>s.parked?.modified)){e.preventDefault();e.returnValue=true}
   })
-  return {show,close,save,saveProject,guard,fresh,mark,remember,dirty,projects,switchTo,open,activate,forget}
+  return {get folderId(){return projectStore.id},show,close,save,saveProject,guard,fresh,mark,remember,dirty,recovery,projects,switchTo,open,activate,forget}
 }

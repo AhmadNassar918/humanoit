@@ -73,7 +73,7 @@ export function seatedSolver(body,model,s,rig,convert,sample){
       result.joints[body.jointNames.indexOf('thigh_r')*3+1]+.029+feet.right.correction
     angles.lowerarm_r=[0,0,-rise*169]
     result=solve()
-    contact.apply(result.positions,{left:(digits.left.padCompression??70)*.01,right:(digits.right.padCompression??70)*.01})
+    contact.apply(result.positions,{digits,left:(digits.left.padCompression??70)*.01,right:(digits.right.padCompression??70)*.01})
     return {...result,seated:true,digits,footPressure:contact.pressure}
   }
 }

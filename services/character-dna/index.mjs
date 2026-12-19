@@ -3,9 +3,10 @@
 import {execFile} from 'node:child_process'
 import {existsSync} from 'node:fs'
 import {lstat,mkdtemp,open,readFile,rm,unlink} from 'node:fs/promises'
-import {homedir,tmpdir} from 'node:os'
+import {tmpdir} from 'node:os'
 import {basename,isAbsolute,join} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {humanoitPaths} from '../humanoit-home.mjs'
 import {conversionEnv,verifiedPython} from '../character-tools/python.mjs'
 import {pythonFailure,verifiedOutput} from '../character-tools/results.mjs'
 import pins from '../character-pins.json' with {type:'json'}
@@ -18,7 +19,7 @@ function runDna(args,{cwd,signal,input}){
   const configured=verifiedPython()||process.env.HUMANOIT_CHARACTER_PYTHON
   if(configured&&!isAbsolute(configured))throw Error('HUMANOIT_CHARACTER_PYTHON requires an absolute path.')
   const win=process.platform==='win32'
-  const venv=join(homedir(),'Humanoit','PrivateAssets','Models','Momentum','venv',win?'Scripts/python.exe':'bin/python')
+  const venv=join(humanoitPaths().sourceModels,'Momentum','venv',win?'Scripts/python.exe':'bin/python')
   const python=configured||(existsSync(venv)?venv:win?'python.exe':'python3')
   const env={PATH:process.env.PATH,HOME:cwd,TMPDIR:cwd,LANG:'en_US.UTF-8'}
   if(win)Object.assign(env,{SystemRoot:process.env.SystemRoot,USERPROFILE:cwd,TEMP:cwd,TMP:cwd})

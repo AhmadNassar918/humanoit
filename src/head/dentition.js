@@ -388,6 +388,10 @@ function gingiva(layout,upper,opt){
       const depression=(.53*root+.31*bell((rise-.30)*.65))*crest
       z=cuff[u][1]*(radius+.11*front+root*.296-depression)
       z-=.28*opt.recession*bell((rise-.22)*.93)*cuff[u][1]
+      // Smile pulls the chin fold back over the lower incisor roots.
+      // Taper the buried labial cuff below the sulcus while leaving
+      // its rim, the crowns and the posterior bite unchanged.
+      if(!upper)z-=.76*front*smooth(1.58,4.98,rise)*cuff[u][1]
       z+=.019*sin(s*2.7+rise*1.8)*cos(s*3.2-rise*1.35)*cuff[u][1]
     }else{
       rise=4.26+4.94*sin(angle)

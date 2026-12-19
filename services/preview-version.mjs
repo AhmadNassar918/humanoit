@@ -35,7 +35,7 @@ async function versions(root,watch,files,privateInputs=new Map()){
   return {hash:hash.digest('hex'),bodyVersion:body.digest('hex')}
 }
 
-const garmentSources=['garment.py','garment_portable.py']
+const garmentSources=['garment.py','garment_portable.py','garment_cuda.py']
 
 async function clothVersions(root,watch){
   const version=async files=>(await versions(root,watch,['setup.sh',...files].map(f=>'scripts/cloth-bake/'+f))).hash

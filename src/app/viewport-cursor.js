@@ -17,6 +17,10 @@ function shortcuts(ctx,canvas){
   ]
   const orbit=['Alt + drag','Rotate']
   if(ctx.dom.finder.active)return [['Click','Hold controls'],orbit,['Esc','Exit']]
+  if(ctx.adding&&ctx.tab==='Face'&&ctx.sub==='Precision'&&ctx.precision?.mode==='Smooth'){
+    const mode=ctx.precision.brush.mode
+    return [[mode==='Smooth'||mode==='Restore'?'Hold / drag':'Drag',mode],orbit,['Esc','Cancel']]
+  }
   if(ctx.adding)return [['Click','Add point']]
   if(!ctx.s.rig){
     if(ctx.tab==='Face'&&ctx.sub==='Sculpt')
@@ -52,7 +56,7 @@ export function viewportCursor(controls,ctx=null){
     const mode=drag?.mode||gesture(e,!!ctx)
     const ctrl=e.ctrlKey||e.metaKey
     const placing=ctx?.adding||canvas.classList.contains('pinning')
-    if(mode==='rotate'&&(drag||!placing||(!ctx&&e.altKey)))canvas.dataset.navigation='rotate'
+    if(mode==='rotate'&&(drag||!placing||e.altKey&&(!ctx||ctx.sub==='Precision'&&ctx.precision?.mode==='Smooth')))canvas.dataset.navigation='rotate'
     else if(!drag&&ctrl&&ctx?.tab==='Face'&&ctx.sub==='Sculpt'&&ctx.body.head?.picker&&!ctx.s.rig)canvas.dataset.navigation='point'
     else if(drag&&mode==='pan')canvas.dataset.navigation='pan'
     else if(!ctx&&mode==='pan')canvas.dataset.navigation='grab'

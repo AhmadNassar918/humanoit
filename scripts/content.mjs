@@ -1,5 +1,5 @@
 // Maintainer tools. Read the exact approved files, never a directory or archive.
-import {companionPaths} from '../services/companion-install.mjs'
+import {companionPaths} from '../services/humanoit-home.mjs'
 import {contentItems,contentManifest,manifestRecord,objectName} from '../services/content-catalog.mjs'
 import {importContent,libraryStore} from '../services/content-store.mjs'
 import {readPackFile,validate} from '../services/package-store.mjs'

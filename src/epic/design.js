@@ -1,8 +1,15 @@
 import asian from '../survey/asian.identity.json' with {type:'json'}
+import {builtInBodies} from '../content/body-presets.js'
+
+// Fitted cards keep a stable project ID but share their base solver inputs.
+// Never duplicate or reinterpret the raw coefficients as a new identity.
+export function designInputs(inputs){
+  return Object.fromEntries(builtInBodies.map(({id,base=id})=>[id,inputs[base]]))
+}
 
 // A studio design may carry named symmetric channels in addition
 // to tape inputs. Both operations finish before the next measurement edit.
-export const designControls={asian}
+export const designControls=designInputs({asian})
 export function solveDesign(native,presets,key){
   const base=native.evaluate(undefined,presets[key]??{})
   const channels=designControls[key]

@@ -5,6 +5,7 @@ import {companionPage} from './companion.js'
 import {mcpPage} from './mcp.js'
 import {web} from '../../platform/host.js'
 import {cameraPanel} from '../camera-panel.js'
+import {pipelinePicker} from '../pipeline-dialog.js'
 import {bindColors} from '../nixie/color.js'
 import {routines} from '../../motion/routines.js'
 import {defaultTint} from '../../studio/base-layer.js'
@@ -94,7 +95,7 @@ function fabric(ctx,draft,change,studio){
     button(studio?'Reset tint':'Reset color',()=>apply(null),'RotateCcw','link')),
     div('split',span('',studio?'Tint color':'Top and shorts'),div('swatches',h('label','add-color',color),hex)),
     studio&&div('split tint-opacity',span('','Tint opacity'),opacity,percent),
-    info(studio?'Turn off Show clothing in Studio to see the tint over the opaque fabric.':
+    info(studio?'Turn off Show clothing in Full to see the tint over the opaque fabric.':
       'Applies to the fitted layer in texture exports. Reset to follow each character’s skin color.'))
   bindColors(panel)
   return panel
@@ -133,7 +134,11 @@ export function settingsPages(ctx,session,integrations,changed){
       epic&&{id:'ranges',title:'Body ranges',fields:['ranges'],project:true,aliases:'pins bounds',
         content:bodyRanges(draft,change)}
     ]},
-    {title:'Viewport',icon:'Monitor',pages:viewportPages(ctx,draft,change)},
+    {title:'Viewport',icon:'Monitor',pages:[
+      {id:'advanced',title:'Advanced',fields:['fill'],project:true,aliases:'preview full fill render pipeline realistic anime face rig shader',
+        content:pipelinePicker(ctx,fn=>fn(),{draft,change})},
+      ...viewportPages(ctx,draft,change)
+    ]},
     {title:'Export',icon:'Download',pages:[
       {id:'usage',title:'Asset use',fields:['hideResearchHair'],aliases:'license terms commercial SAFE-Hair research',
         content:div('',flag('hideResearchHair','Hide research-only hair',
@@ -147,6 +152,6 @@ export function settingsPages(ctx,session,integrations,changed){
       {id:'textures',title:'Textures',fields:['textureSize','baseLayerColor'],aliases:'resolution maps glb colour',
         content:div('',option('Texture size per tile',size('textureSize','Texture size',textureSizes)),fabric(ctx,draft,change,false))}
     ]},
-    {title:'Integrations',icon:'LockKeyhole',pages:[packagesPage(),web&&companionPage(session,change),mcpPage(ctx.assistant),...integrations.pages]}
+    {title:'Integrations',icon:'LockKeyhole',pages:[packagesPage(),web&&companionPage(session,change),mcpPage(ctx.assistant,ctx.wizardHandoff),...integrations.pages]}
   ].map(group=>({...group,pages:group.pages.filter(Boolean)}))
 }

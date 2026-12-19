@@ -74,8 +74,10 @@ test('control, viewport capture and project permissions are independent of read-
   t.after(()=>{if(original)globalThis.document=original;else delete globalThis.document})
   const ctx={s:{engine:'epic',look:{}},tab:'Body'}
   const call=(name,options={},args={},access='control')=>runEditorCommand(ctx,access,'humanoit_'+name,args,options)
-  for(const name of ['list_controls','measurements','capture','list_projects'])
+  assert.throws(()=>call('set_preview',{},{renderStyle:'anime'},'inspect'),/Inspect only/)
+  for(const name of ['get_preview','list_controls','measurements','capture','list_projects'])
     assert.throws(()=>call(name,{files:true,capture:true},{},'inspect'),/Inspect only/)
+  assert.throws(()=>call('measure_extremity',{files:true,capture:true},{area:'hands',side:'left'},'inspect'),/Inspect only/)
   assert.throws(()=>call('capture',{files:true}),/allow viewport captures/)
   assert.throws(()=>call('list_projects',{capture:true}),/allow project files/)
   assert.throws(()=>call('fit_mesh',{}, {file:'test.obj'}),/allow project files/)
@@ -83,6 +85,7 @@ test('control, viewport capture and project permissions are independent of read-
   assert.throws(()=>call('export',{files:true},{preset:'game',path:'/tmp/other'}),/Invalid/)
   modal={matches:()=>true}
   assert.match(call('inspect').busyReason,/Close Settings/)
+  assert.throws(()=>call('set_preview',{},{renderStyle:'anime'}),/Close Settings/)
   assert.throws(()=>call('measurements'),/Close Settings/)
   assert.throws(()=>call('list_projects',{files:true}),/Close Settings/)
   assert.equal(call('inspect',{files:true}).files,true)

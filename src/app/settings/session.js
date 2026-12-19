@@ -1,6 +1,7 @@
 import {currentCompanion} from '../../platform/companion.js'
 import {pref,preference,savePreferences} from '../preferences.js'
 import {baseColor,studioTint,previewLayers} from '../../studio/base-layer.js'
+import {fillPipeline} from '../../studio/preview-pipelines.js'
 
 // Keep the scope boundary explicit. Credentials never enter either snapshot.
 export function settingsSession(ctx){
@@ -14,7 +15,9 @@ export function settingsSession(ctx){
     captureSize:preference('captureSize'),transparentPNG:preference('transparentPNG')
   }
   const companion=currentCompanion()
-  const initial={...browser,rememberCompanion:companion?.remember,camera:ctx.s.camera,ranges:ctx.s.ranges}
+  const look=ctx.s.look??{}
+  const fill={renderStyle:fillPipeline(look).id,animeFace:look.animeFace,pipelineSettings:look.pipelineSettings}
+  const initial={...browser,rememberCompanion:companion?.remember,camera:ctx.s.camera,ranges:ctx.s.ranges,fill}
   const draft=structuredClone(initial)
   const dirty=key=>JSON.stringify(draft[key])!==JSON.stringify(initial[key])
   let previewed=false
@@ -51,7 +54,7 @@ export function settingsSession(ctx){
     })
     previewed=false
     // Only project edits participate in character Undo and Save project.
-    const ranges=dirty('ranges'),camera=dirty('camera')
+    const ranges=dirty('ranges'),camera=dirty('camera'),renderer=dirty('fill')
     for(const key of ['units','showEnds','allBones','ruler'])if(dirty(key))ctx[key]=draft[key]
     if(dirty('toolsCollapsed'))ctx.dom.gallery.classList.toggle('collapsed',draft.toolsCollapsed)
     if(dirty('toolsleftWidth'))ctx.dom.root.style.removeProperty('--left-width')
@@ -59,12 +62,17 @@ export function settingsSession(ctx){
     if(dirty('textureSize'))ctx.resolution=draft.textureSize
     if(dirty('routine'))ctx.motion.setRoutine(draft.routine,false)
     if(dirty('sitting.fullBake'))ctx.motion.setFullTake(draft['sitting.fullBake'])
-    const panel=ranges||dirty('units')||dirty('showEnds')||(dirty('hideResearchHair')&&ctx.tab==='Hair')
-    if(camera||ranges){
+    const panel=renderer||ranges||dirty('units')||dirty('showEnds')||(dirty('hideResearchHair')&&ctx.tab==='Hair')
+    if(camera||ranges||renderer){
       ctx.edit(state=>{
         if(ranges)state.ranges=draft.ranges
         if(camera)state.camera=draft.camera
-      },'commit',{scene:false,range:ranges,panel})
+        if(renderer)for(const key of Object.keys(fill)){
+          const value=draft.fill[key]
+          if(value===undefined)delete state.look[key]
+          else state.look[key]=value
+        }
+      },'commit',{scene:renderer,range:ranges,panel})
       if(camera){
         ctx.view.stop()
         ctx.stage.setOptics(ctx.s.camera)

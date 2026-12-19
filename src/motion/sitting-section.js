@@ -67,7 +67,7 @@ export async function sittingSection(input){
       const t=Math.min(clip.length,i<0?(take?0:clip.length+i/fps):i/fps)
       const {frame,meshes}=dress(t,i===first)
       if(i<start)continue
-      const sample=encode({...frame,dynamics:frame.dynamics??{loads:[0,0]}},meshes)
+      const sample=encode({...frame,dynamics:frame.dynamics??{loads:frame.footLoads??[0,0]}},meshes)
       if(bakeFace&&samples.length){
         const prev=samples.at(-1)
         bakeFace(prev,sample,(i-1)*stride)

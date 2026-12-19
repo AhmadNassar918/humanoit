@@ -307,6 +307,7 @@ export function garmentMaterials(){
       if(!m.normalMap&&u.g_weaveNormalStrength.value)m.normalMap=weave.normal()
     }
     if(u.g_roughnessMapSet.value)m.roughnessMap=m.metalnessMap=tiled(packMaps(null,u.g_roughnessMap.value,true))
+    if(u.g_occlusionMapSet.value)m.aoMap=tiled(u.g_occlusionMap.value.clone())
     if(u.g_emissionMapSet.value){
       m.emissiveMap=tiled(u.g_emissionMap.value.clone(),u.g_emissionTiling.value)
       m.emissive.copy(u.g_emissionColor.value)

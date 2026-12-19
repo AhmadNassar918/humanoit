@@ -1,27 +1,101 @@
 import {sculptOffsets} from '../app/sculpt-offsets.js'
+import {proportions,editProportions} from '../epic/proportions.js'
+import {contourControls} from '../epic/contour.js'
 import {localControls} from '../epic/sculpt.js'
 import {designControls,identityBase} from '../epic/design.js'
 import {breastControls,physicsControls,physicsSettings,regionSettings} from '../epic/breasts.js'
 import {gluteControls} from '../epic/glutes.js'
 import {digitControls} from '../extremities/controls.js'
+import {handFields,sourceHandDetail} from '../extremities/hand-detail.js'
 import {footFields,sourceFootDetail} from '../extremities/foot-detail.js'
+import {neckFitControls} from '../survey/neck.js'
+import {smoothRegions} from '../head/smoothing.js'
 import {anatomy} from '../head/anatomy.js'
 import {allPresets} from '../head/catalog.js'
 import {crownControls,smileControls} from '../head/dental-identity.js'
+import {Color} from 'three'
 import {appearanceControls} from '../portrait/complexion.js'
+import {creatorEyesOn,editedPair,eyeLimits,eyeSide} from '../portrait/creator-eyes.js'
+import {eyeFields,eyeLook,paintEye} from '../portrait/eye-settings.js'
 import {skinGroups} from '../skin/parameters.js'
 import {isRigged} from '../rig/modes.js'
 import {CommandError} from './errors.js'
 
 const sides=['left','right']
+const surfaces=[
+  ['hand','Hand surface',handFields,sourceHandDetail],
+  ['foot','Foot surface',footFields,sourceFootDetail]
+]
 const headFields=[
   ['scale','Head scale',.8,1.3],['detailScale','Global delta',0,1],
   ['neckInfluence','Face influence on neck',0,1],['globalDelta','Identity strength',0,2]
 ].map(([id,label,min,max])=>({id,label,min,max,step:.01,default:1}))
 
+// Use the same sRGB values as the color pickers. The temporary hex string
+// belongs to this batch so one channel cannot overwrite an earlier edit.
+function materialColors(add,look,face){
+  function rgb(prefix,group,label,hex,paint){
+    if(!/^#[0-9a-f]{6}$/i.test(hex))return
+    for(const [index,name] of ['red','green','blue'].entries()){
+      const start=1+2*index
+      const field={id:name[0],label:label+' · '+name,min:0,max:255,unit:'sRGB'}
+      add(prefix,group,field,parseInt(hex.slice(start,start+2),16),value=>{
+        hex=hex.slice(0,start)+value.toString(16).padStart(2,'0')+hex.slice(start+2)
+        paint(hex,index)
+        look.shade='studio'
+      },false)
+    }
+  }
+  rgb('skin.baseColor','Skin','Base color',look.skin,hex=>look.skin=hex)
+  if(!face)return
+  for(const {id,label,group,type,default:initial} of appearanceControls){
+    if(type==='color'&&(group==='Brows'||group==='Lips'))
+      rgb('appearance.'+id,group,label,look[id]??initial,hex=>look[id]=hex)
+  }
+  for(const side of sides){
+    const prefix='iris.'+side
+    if(!creatorEyesOn(look)){
+      const group='Procedural iris · '+side,eye=eyeLook(look,side)
+      for(const [id,key] of [['color','eyeColor'],['innerColor','eyeInnerColor']]){
+        const field=eyeFields[key]
+        rgb(prefix+'.'+id,group,field.label,eye[key]??field.default,hex=>paintEye(look,side,key,hex))
+      }
+      const mix=eyeFields.eyeInnerMix
+      add(prefix,group,{...mix,id:'innerMix',unit:'%'},eye.eyeInnerMix??mix.default,value=>{
+        paintEye(look,side,'eyeInnerMix',value)
+        look.shade='studio'
+      },false)
+      continue
+    }
+
+    // Creator colors live in its existing palette and linear tint vectors.
+    // Keep the active pattern, independent eye settings and prepared maps.
+    const group='Creator iris · '+side
+    const iris=()=>look.creatorEyes[eyeSide(side)].Iris
+    function set(key,value){
+      look.creatorEyes=editedPair(look.creatorEyes,side,'Iris',{[key]:value})
+      look.shade='studio'
+    }
+    for(const id of ['PrimaryColorU','PrimaryColorV','SecondaryColorU','SecondaryColorV',
+      'ColorBlend','ColorBlendSoftness','GlobalSaturation']){
+      const [min,max]=eyeLimits.Iris[id]
+      const label=id.replace(/([a-z])([A-Z])/g,'$1 $2')
+      add(prefix,group,{id,label,min,max,step:.001},iris()[id],value=>set(id,value),false)
+    }
+    for(const [id,key,label] of [['tint','GlobalTint','Iris tint'],['ringColor','LimbalRingColor','Ring color']]){
+      const hex='#'+new Color().fromArray(iris()[key]).getHexString()
+      rgb(prefix+'.'+id,group,label,hex,(color,index)=>{
+        const vector=[...iris()[key]]
+        vector[index]=new Color(color).toArray()[index]
+        set(key,vector)
+      })
+    }
+  }
+}
+
 // Only editor-owned keys and writers enter this registry. The requested ID
 // is an opaque Map key, never a user-supplied path into a project.
-export function controlCatalog(ctx){
+export function controlCatalog(ctx,changes=[]){
   const {s,body:b,model:m,bounds}=ctx,locked=isRigged(s)
   const entries=new Map()
   function add(prefix,group,c,value,write,readOnly=locked){
@@ -40,6 +114,14 @@ export function controlCatalog(ctx){
       s.targets[id]??(m.creatorValues||m.values)[id],v=>s.targets[id]=v,!!(locked||ctx.fixed||c.diagnostic))
   }
   if(s.engine==='epic'){
+    if(!ctx.fixed){
+      for(const [prefix,key,items] of [['proportion','proportions',proportions],['contour','localContours',contourControls]]){
+        for(const c of items)add(prefix,c.group??'Proportions',c,s.detail[key]?.[c.id]??0,v=>{
+          const values=key==='proportions'?editProportions(s.detail):(s.detail[key]??={})
+          values[c.id]=v
+        })
+      }
+    }
     if(!ctx.fixed&&ctx.runtime?.athletic)fields('bodyDetail','Definition',[
       {id:'muscleDefinition',label:'Muscle definition',min:0,max:100,unit:'%'}
     ],s.detail)
@@ -84,23 +166,41 @@ export function controlCatalog(ctx){
         })
     }
     for(const side of sides){
+      const get=(id,initial=0)=>s.digits[side][id]??s.digits[id]??initial
+      // Validate one atomic batch against its final switch, independent of
+      // order. Keep the original values for stale-read checks and undo.
+      const enabled=id=>changes.find(c=>c.id==='digits.'+side+'.'+id)?.value??get(id)
+      const fingerPlates=enabled('fingerPlates'),toePlates=enabled('toePlates')
       for(const c of digitControls){
-        if(c.id==='toePlates')continue
-        const get=id=>s.digits[side][id]??s.digits[id]??0
-        add('digits.'+side,c.area+' '+side+' · '+c.group,c,get(c.id),v=>s.digits[side][c.id]=v,
-          !!((locked&&c.kind!=='pose')||(c.plate&&!get('toePlates'))))
+        const plateOff=(c.plate&&c.id!=='toePlates'&&!toePlates)||(c.fingerPlate&&c.id!=='fingerPlates'&&!fingerPlates)
+        add('digits.'+side,c.area+' '+side+' · '+c.group,c,get(c.id,c.default),v=>s.digits[side][c.id]=v,
+          !!((locked&&c.kind==='shape')||plateOff))
       }
-      for(const c of footFields)add('foot.'+side,'Foot surface '+side,c,
-        s.look.footDetail?.[side]?.[c.id]??sourceFootDetail[side][c.id],v=>{
-          const detail=s.look.footDetail??={}
-          const values=detail[side]??={...sourceFootDetail[side]}
-          values[c.id]=v
-        },false)
+      for(const [part,label,items,source] of surfaces){
+        const key=part+'Detail'
+        for(const c of items)add(part+'.'+side,label+' '+side,c,
+          s.look[key]?.[side]?.[c.id]??source[side][c.id],v=>{
+            const detail=s.look[key]??={}
+            const values=detail[side]??={...source[side]}
+            values[c.id]=v
+          },false)
+      }
     }
   }
   if(b.head){
     const h=s.head
     fields('head','Head parameters',headFields,h)
+    for(const c of neckFitControls)add('neckFit','Neck fit',c,h.neckFit?.[c.id]??0,v=>{
+      if(v)(h.neckFit??={})[c.id]=v
+      else if(h.neckFit){
+        delete h.neckFit[c.id]
+        if(!Object.keys(h.neckFit).length)delete h.neckFit
+      }
+    })
+    for(const id of smoothRegions){
+      const c={id,label:id[0].toUpperCase()+id.slice(1),min:0,max:100,unit:'%'}
+      add('smoothing','Regional smoothing',c,h.smoothing?.[id]??0,v=>(h.smoothing??={})[id]=v)
+    }
     for(const c of b.head.controls)add('face',c.group,c,h.values[c.id]??allPresets[h.preset]?.values?.[c.id]??0,v=>h.values[c.id]=v)
     for(const [group,items] of Object.entries(anatomy))for(const c of items){
       const read=side=>h.anatomy?.[side]?.[c.id]??0
@@ -129,6 +229,7 @@ export function controlCatalog(ctx){
   }
   for(const {name,controls} of skinGroups)fields('skin',name,controls,s.look,false)
   fields('appearance','',appearanceControls.filter(c=>c.type==='range'&&c.group!=='Skin'),s.look,false)
+  materialColors(add,s.look,s.engine==='epic'&&b.head)
   return entries
 }
 
@@ -143,8 +244,8 @@ function lookup(catalog,id){
   if(!entry)throw new CommandError('Unknown slider. List the current controls first.')
   return entry
 }
-export function setControls(ctx,catalog,changes){
-  const seen=new Set(),writers=[]
+export function setControls(ctx,changes){
+  const catalog=controlCatalog(ctx,changes),seen=new Set(),writers=[]
   for(const {id,value,expected} of changes){
     const {info,write}=lookup(catalog,id)
     if(seen.has(id))throw new CommandError('Duplicate slider ID in batch.')
@@ -154,6 +255,8 @@ export function setControls(ctx,catalog,changes){
     if(info.readOnly)throw new CommandError('Slider is currently locked: '+id)
     if(!Number.isFinite(value)||value<info.min||value>info.max)
       throw new CommandError('Value outside slider range: '+id)
+    if((id.endsWith('.fingerPlates')||id.endsWith('.toePlates'))&&value!==0&&value!==100)
+      throw new CommandError('Expected 0 or 100 for '+id)
     if(info.step===1&&!Number.isInteger(value))throw new CommandError('Expected a whole number: '+id)
     writers.push(()=>write(value))
   }

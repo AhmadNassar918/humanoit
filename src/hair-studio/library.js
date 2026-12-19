@@ -21,6 +21,23 @@ export async function readHairFile(file){
   return readHairBytes(file.name,await file.arrayBuffer())
 }
 
+// A package supplies the initial recipe. Project edits and exports use a
+// local copy of the solved curves, just like a manually opened .hair file.
+export async function readPackageHair(item,signal){
+  const bytes=await readLibraryFile(item.keys[1],signal)
+  if(signal?.aborted)return
+  const style=await readHairBytes(item.title+'.hair',bytes)
+  if(!signal?.aborted)return {...style,id:'library:'+item.id}
+}
+
+export function setHairStyle(state,{groom,color,item,name,id,recentId}){
+  validateGroom(groom,!!item)
+  Object.assign(state.look,{hair:'studio',groom:{...structuredClone(groom),title:name,libraryId:id||'',recentId:id?'':recentId||''},
+    hairColor:color,showHair:true,head:'none',shade:'studio'})
+  if(item)state.attachments.groom=item
+  else delete state.attachments.groom
+}
+
 // Capture the finished preview while its strand mesh is still mounted.
 // Color changes update that same row. A refit gets its own row on completion.
 export function rememberPreview(ctx,draft){
@@ -38,13 +55,8 @@ export function applyStyle(ctx,entry){
     const state=ctx.s
     const style=entry.load?await entry.load():entry
     if(!style||state!==ctx.s)return
-    const {groom,color,item,name,id,recentId}=style
-    validateGroom(groom,!!item)
     const next=ctx.snapshot()
-    Object.assign(next.look,{hair:'studio',groom:{...structuredClone(groom),title:name,libraryId:id||'',recentId:id?'':recentId||''},
-      hairColor:color,showHair:true,head:'none',shade:'studio'})
-    if(item)next.attachments.groom=item
-    else delete next.attachments.groom
+    setHairStyle(next,style)
     await ctx.replace(next,{fit:false,id:ctx.saveId})
     ctx.focus('head')
   })
@@ -166,18 +178,13 @@ export function libraryPanel(ctx,{open,generate,edit,remove,forget,signal}){
       if(!signal.aborted)offers.append(button(item.title+' · Packages',()=>ctx.preferences('packages'),'Download','secondary fill'))
       return
     }
-    const [preview,archive]=item.keys
+    const [preview]=item.keys
     const bytes=await readLibraryFile(preview,signal)
     if(signal.aborted)return
     const thumb=URL.createObjectURL(new Blob([bytes],{type:'image/jpeg'}))
     signal.addEventListener('abort',()=>URL.revokeObjectURL(thumb),{once:true})
     const id='library:'+item.id
-    grid.prepend(card({name:item.title,id,thumb,builtIn:true,async load(){
-      const bytes=await readLibraryFile(archive,signal)
-      if(signal.aborted)return
-      const style=await readHairBytes(item.title+'.hair',bytes)
-      if(!signal.aborted)return {...style,id}
-    }}))
+    grid.prepend(card({name:item.title,id,thumb,builtIn:true,load:()=>readPackageHair(item,signal)}))
   })().catch(e=>{if(!signal.aborted)ctx.error(e)})
   const available=row=>!retiredCut(row.groom?.cut)&&(!hideResearch||!researchHair(row.groom,undefined,row.item?.id))
   listHairstyles().then(rows=>{

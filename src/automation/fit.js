@@ -1,4 +1,5 @@
 import {CommandError} from './errors.js'
+import {availablePins,readPins} from '../conform/scan-pins.js'
 import {commands} from './fit-protocol.js'
 
 const previews=new WeakMap()
@@ -17,10 +18,15 @@ async function fit(ctx,args,store,signal,progress){
   const {file,axis='auto',units='auto',heightCm=0,turn=0,variant='combined',fitFace=variant==='combined'}=args
   if(variant==='body'&&fitFace)throw new CommandError('Choose combined to fit the face.')
   const item={origin:ctx.origin,folder:store.id,state:ctx.s,snapshot:JSON.stringify(ctx.snapshot())}
-  const [{readScan,measureScan},{registrationDefaults,buildTarget},{fitCustom,releaseCustomFit}]=await Promise.all([
+  const [{readScan,measureScan},{registrationDefaults,buildTarget},{fitCustom,releaseCustomFit,customKeypoints}]=await Promise.all([
     import('../conform/read-scan.js'),import('../conform/custom-target.js'),import('../conform/custom/index.js')
   ])
   signal.throwIfAborted()
+  let keypoints
+  if(args.keypoints){
+    try{keypoints=readPins(args.keypoints,availablePins(customKeypoints,variant))}
+    catch{throw new CommandError('Use unique template points from Custom mesh → Points for the selected layout. Body excludes head landmarks.')}
+  }
   const source=await store.readMesh(file,item.folder).catch(()=>{
     throw new CommandError('Choose an existing OBJ or GLB up to 256 MB in the authorized Projects folder.')
   })
@@ -30,24 +36,27 @@ async function fit(ctx,args,store,signal,progress){
   const target=buildTarget(b,mesh,null,{...registrationDefaults(),variant,up:axis,units,height:heightCm,turn})
   try{
     item.fit=await fitCustom(b,target.positionsCm,target.triangles,{
-      signal,variant,fitFace,onProgress:({stage,iteration,total})=>progress(stage+' · '+iteration+' / '+total)
+      signal,variant,fitFace,keypoints,onProgress:({stage,iteration,total})=>progress(stage+' · '+iteration+' / '+total)
     })
   }finally{await releaseCustomFit(b)}
   const result=item.fit,d=result.diagnostics
   if(!result.reconstructedPositionsCm.every(Number.isFinite)||!result.positions.every(Number.isFinite))
     throw new CommandError('Invalid fit. Check the input coordinates and pose.')
   progress('Checking surface distances…')
-  const q=await measureScan(result.reconstructedPositionsCm,target,signal)
+  const q=await measureScan(result.reconstructedPositionsCm,target,signal,b.triangles)
   check(ctx,item,store,signal)
   const report=commands.humanoit_fit_mesh.outputSchema.parse({
     fitId:crypto.randomUUID(),axis:target.up,units:mesh.format==='GLB'?'m':({1:'cm',100:'m',0.1:'mm'})[target.unit],
     heightCm:target.cm,faceFitted:!!result.face,
     initialRmsMm:d.initial.rmsMm,fittedRmsMm:d.fit.rmsMm,finalRmsMm:d.reconstructed.rmsMm,
-    gaps:{rmsMm:q.rms,p95Mm:q.p95,maxMm:q.mm[q.worst],over5mm:q.above5,samples:q.count}
+    ...(keypoints&&{keypointCount:d.keypoints,pinRmsMm:d.reconstructed.pinRmsMm}),
+    gaps:{rmsMm:q.rms,p95Mm:q.p95,maxMm:q.mm[q.worst],over5mm:q.above5,samples:q.count},
+    ...(q.reverseGaps&&{reverseGaps:q.reverseGaps})
   })
   item.fitId=report.fitId
   previews.set(ctx,item)
-  ctx.notify('Mesh preview · RMS '+report.finalRmsMm.toFixed(2)+' mm · Largest gap '+report.gaps.maxMm.toFixed(2)+' mm · No changes applied.')
+  ctx.notify('Mesh preview · RMS '+report.finalRmsMm.toFixed(2)+' mm · Fit → scan max '+report.gaps.maxMm.toFixed(2)+' mm'+
+    (q.reverseGaps?' · Scan → fit sample max '+q.reverseGaps.maxMm.toFixed(2)+' mm':'')+' · No changes applied.')
   return report
 }
 

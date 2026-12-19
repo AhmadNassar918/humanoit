@@ -22,8 +22,9 @@ export function readScan(file,{signal,onProgress}={}){
   return request(worker,file,signal,onProgress)
 }
 
-export function measureScan(positionsCm,{positionsCm:surface,triangles,head,variant},signal){
+export function measureScan(positionsCm,{positionsCm:surface,triangles,head,variant},signal,fitTriangles){
   signal?.throwIfAborted()
   const worker=new Worker(new URL('./scan-error-worker.js',import.meta.url),{type:'module',name:'Surface distances'})
-  return request(worker,{positionsCm,target:{positionsCm:surface,triangles,head,variant}},signal)
+  return request(worker,{positionsCm,target:{positionsCm:surface,triangles,head,variant},
+    fitTriangles:variant==='combined'?fitTriangles:undefined},signal)
 }

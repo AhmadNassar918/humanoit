@@ -1,8 +1,10 @@
 import {attr,button,choose,div,h,info,pressed,span,titleRow,toggle,tool} from './ui.js'
 import {stateFor} from './runtime.js'
-import {captureFace,useFace,sameFace,presetCards,selectedFace} from './face-recipe.js'
+import {captureFace,useFace,sameFace,presetCards,selectedFace,setFaceIdentity} from './face-recipe.js'
+import {faceCards} from '../head/catalog.js'
+import {activePipeline} from '../studio/preview-pipelines.js'
 import {checkedFace,checkedRecipe,listFaces,saveFace,removeFace,readProject,projectTypes} from './storage.js'
-import {facePackages,faceRecipe,installed,readLibraryFile} from '../content/character-library.js'
+import {facePackages,localFacePackages,faceRecipe,installed,readLibraryFile} from '../content/character-library.js'
 import {createPortraitSampler} from './auto-align/portrait-sampler.js'
 import {cameraDefaults} from './reference-data.js'
 import {hasRegions} from '../head/regions.js'
@@ -22,7 +24,8 @@ async function portrait(ctx,recipe){
   const l=s.look
   Object.assign(l,{shade:'studio',hair:'none',showHair:false,clothing:false})
   delete l.groom
-  s.attachments={faceReferenceFront:{height:.234,x:0,y:.005,rotation:0,camera:{...cameraDefaults,pivot:0}}}
+  const height=l.animeFace&&activePipeline(l).id==='anime' ? .314 : .234
+  s.attachments={faceReferenceFront:{height,x:0,y:.005,rotation:0,camera:{...cameraDefaults,pivot:0}}}
   if(hasRegions(s.head))await ctx.body.head.enableCreator()
   await Promise.all([prepareEyeSurfaces(l),prepareLookEyes(l),prepareMakeup(l.creatorMakeup)])
   const sampler=await createPortraitSampler(ctx,s,{photo:{width:size,height:size,ratio:1}})
@@ -43,7 +46,9 @@ const faceThumb=id=>'./thumbs/faces/'+id+'.webp'
 const recipes=new Map()
 async function packageFace(item){
   const bytes=await readLibraryFile(item.keys[0])
-  return {name:item.title,packageId:item.id,thumb:faceThumb(item.id),...checkedRecipe(faceRecipe(item,bytes))}
+  const {thumb,...data}=faceRecipe(item,bytes)
+  const recipe=checkedRecipe({...data,recommendedFill:item.recommendedFill})
+  return {name:item.title,packageId:item.id,thumb:thumb??faceThumb(item.id),...recipe}
 }
 
 export function faceLibrary(ctx){
@@ -51,10 +56,10 @@ export function faceLibrary(ctx){
   const rows=ctx.s.faceLibrary||[]
   // Use the same starter appearance that supplies the Neutral portrait.
   const defaults=stateFor('asian','epic')
-  const builtins=Object.entries(ctx.body.head.presets).map(([id,face])=>{
-    const recipe=captureFace(defaults)
-    recipe.head.preset=id
-    return {...recipe,name:face.label,thumb:faceThumb(id)}
+  const builtins=Object.entries(faceCards).map(([id,face])=>{
+    const s={...defaults,look:{...defaults.look}}
+    setFaceIdentity(s,id)
+    return {...captureFace(s),name:face.label,thumb:faceThumb(id)}
   })
   const light=toggle('Include saved lighting',!!ctx.faceLight,v=>{ctx.faceLight=v;ctx.refresh()})
   function projectEdit(items){
@@ -98,7 +103,7 @@ export function faceLibrary(ctx){
     input.select()
   }
   function apply(row){
-    if(sameFace(ctx.s,row,ctx.faceLight))return
+    if(sameFace(ctx.s,row,ctx.faceLight)&&(!row.recommendedFill||activePipeline(ctx.s.look).id===row.recommendedFill))return
     ctx.task('Applying '+row.name+'…',async()=>{
       const s=ctx.snapshot()
       useFace(s,row,ctx.faceLight)
@@ -164,10 +169,10 @@ export function faceLibrary(ctx){
   }
   fill()
   listFaces().then(items=>{if(list.isConnected){personal=items;fill()}}).catch(e=>ctx.error(e))
-  for(const item of facePackages)(async()=>{
+  for(const item of [...facePackages,...localFacePackages])(async()=>{
     if(!await installed(item)){
       recipes.delete(item.revision)
-      if(list.isConnected)offers.append(button(item.title+' · Packages',()=>ctx.preferences('packages'),'Download','secondary fill'))
+      if(item.distributable&&list.isConnected)offers.append(button(item.title+' · Packages',()=>ctx.preferences('packages'),'Download','secondary fill'))
       return
     }
     if(!list.isConnected)return

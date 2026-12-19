@@ -1,4 +1,4 @@
-// Share one array sampler between chest and garment maps.
+// Share one array sampler between chest, garment and foot maps.
 import * as T from 'three'
 export const chestKeys=['BaseColor','Normal','Cavity']
 export const fabricKeys=['BaseColor','Normal','Mask']
@@ -24,32 +24,75 @@ export function buildLayers(items,maxSize){
     pixels.set(g.getImageData(0,0,size,size).data,i*size*size*4)
   }
   canvas.width=canvas.height=1
+  return {map:layerMap(pixels,size,depth),indices,size}
+}
+function layerMap(pixels,size,depth){
   const map=new T.DataArrayTexture(pixels,size,size,depth)
-  map.name='Chest and garment maps'
+  map.name='Regional surface maps'
   map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter
   map.generateMipmaps=true
   map.needsUpdate=true
-  return {map,indices,size}
+  return map
+}
+// Extra samplers can exceed the WebGL minimum on a fully mapped figure.
+// Keep the fitted texture in a separate slice of the existing array. Its
+// alpha is height data, so avoid canvas premultiplication when resampling.
+function appendField(base,field){
+  const source=Math.sqrt(field.length/4)
+  const size=base?.image.width??source
+  if(!base)return layerMap(field,size,1)
+  const {depth,data}=base.image
+  // A mapped project may already have eight 2K layers. Keep one backing
+  // store for those bytes. Switching back reuses the original slice.
+  const length=size*size*4*(depth+1)
+  let pixels
+  if(!data.byteOffset&&data.buffer.byteLength===length)pixels=new Uint8Array(data.buffer)
+  else{
+    pixels=new Uint8Array(length)
+    pixels.set(data)
+    base.image.data=pixels.subarray(0,data.length)
+  }
+  base.dispose()
+  if(size===source)pixels.set(field,data.length)
+  else{
+    const input=new Uint32Array(field.buffer,field.byteOffset,field.length/4)
+    const output=new Uint32Array(pixels.buffer,data.length)
+    const at=Uint32Array.from({length:size},(_,i)=>Math.floor((i+.5)*source/size))
+    for(let y=0,k=0;y<size;y++){
+      const row=source*at[y]
+      for(let x=0;x<size;x++)output[k++]=input[row+at[x]]
+    }
+  }
+  return layerMap(pixels,size,depth+1)
 }
 export function createLayers(){
   const uniforms={
-    customLayers:{value:null},
+    customLayers:{value:null},footLayer:{value:-1},
     customChest:{value:new T.Vector3(-1,-1,-1)},customKnit:{value:new T.Vector3(-1,-1,-1)},
     customCollar:{value:new T.Vector2(-1,-1)},customBlend:{value:0}
   }
-  let current={}
+  let current={},extra,combined
+  function bind(field){
+    combined?.dispose()
+    extra=field
+    combined=field?appendField(current.map,field):null
+    uniforms.customLayers.value=combined??current.map??null
+    uniforms.footLayer.value=combined?combined.image.depth-1:-1
+  }
   function use(next={}){
     if(current.map!==next.map)current.map?.dispose()
     current=next
-    uniforms.customLayers.value=current.map??null
+    bind(extra)
     const ids=layerSlots.map(k=>current.indices?.[k]??-1)
     for(const [i,k] of ['customChest','customKnit','customCollar'].entries())
       uniforms[k].value.fromArray(ids,i*3)
   }
-  function update(strength){
+  function update(strength,field){
+    if(field!==extra)bind(field)
     uniforms.customBlend.value=current.map?strength:0
   }
-  return {uniforms,use,update}
+  function dispose(){extra=undefined;use()}
+  return {uniforms,use,update,dispose}
 }
 
 export const layerGLSL=`

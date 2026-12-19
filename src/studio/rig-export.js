@@ -48,7 +48,11 @@ export function skinSurface(g,b,m){
   g.setAttribute('skinIndex',new T.BufferAttribute(skinIndices,4))
   g.setAttribute('skinWeight',new T.BufferAttribute(skinWeights,4))
 }
-function prepare(stage,title,resolution,rigged,assembly,shapes,items=[]){
+function prepare(stage,...args){
+  const collect=()=>prepareSource(stage,...args)
+  return stage.figure.withSourcePortrait?stage.figure.withSourcePortrait(collect):collect()
+}
+function prepareSource(stage,title,resolution,rigged,assembly,shapes,items=[]){
   const figure=stage.figure,b=figure.body,m=stage.model
   const out=new T.Group()
   out.name=title

@@ -1,3 +1,4 @@
+import {activePipeline} from '../studio/preview-pipelines.js'
 import {paletteUrl} from '../portrait/iris-palette.js'
 import {irisPreview} from '../portrait/iris-fibres.js'
 import {eyeFields,eyeLook,paintEye,materialPreset,readMaterialPreset,applyMaterialPreset,opticalKeys} from '../portrait/eye-settings.js'
@@ -14,6 +15,8 @@ const proceduralPairs=[
   materialPreset({eyeColor:'#597d66',eyeInnerColor:'#b4b77d',eyeInnerMix:46,eyeSeed:230,eyeFurrows:74,eyeRing:69,eyeRelief:64},'Jade'),
   materialPreset({eyeColor:'#684522',eyeInnerColor:'#e0a053',eyeInnerMix:49,eyeSeed:419,eyeFibres:82,eyeCrypts:59,eyeWetness:76},'Chestnut')
 ]
+// The illustrated eye responds to these channels in portrait/anime.js.
+const illustratedMotion=new Set(['blink','blinkL','blinkR','squint','lookX','lookY'])
 const key='ultrahuman.eye-presets.v1'
 const selected=s=>pairFor(s.look,s.preset)
 const hex=c=>'#'+new Color(...c).getHexString()
@@ -27,6 +30,14 @@ function store(ctx,all){
 const label=(name,id=0)=>name+' '+String(id).padStart(3,'0')
 export function eyePanel(ctx){
   const panel=div('param-body creator-eye-panel')
+  const illustrated=ctx.s.look.animeFace&&activePipeline(ctx.s.look).id==='anime'
+  if(illustrated){
+    const note=ctx.sub==='Motion'?'The illustrated eyes support gaze, blinks and squint. The native face has more lid controls.':
+      'These controls edit the native eyes. The illustrated face has its own eye shape and colors.'
+    panel.append(div('pad stack',info(note),button('Show native face',()=>ctx.edit(s=>{
+      s.look.animeFace=false
+    },'commit',{panel:true}),'Eye','secondary fill','Turn off Anime face rig and keep the Anime fill')))
+  }
   const current=()=>selected(ctx.s)
   const side=ctx.eyeSelection??='both'
   const active=side==='both'?['left','right']:[side]
@@ -41,7 +52,8 @@ export function eyePanel(ctx){
   if(ctx.sub==='Motion'){
     const target=gazePad(()=>ctx.s.head.expression,(x,y,p)=>ctx.edit(s=>setGaze(s.head,x,y),p))
     ctx.watch(target.refresh)
-    const pose=ctx.body.head.expressions.filter(c=>c.group==='Eyes').map(c=>component(ctx,c,s=>s.head.expression))
+    const pose=ctx.body.head.expressions.filter(c=>c.group==='Eyes'&&(!illustrated||illustratedMotion.has(c.id)))
+      .map(c=>component(ctx,c,s=>s.head.expression))
     panel.append(div('pad stack',ctx.eyes.control,target.root),section(ctx,'Eye pose',pose,true))
     return panel
   }

@@ -19,7 +19,7 @@ async function sandbox(t){
 }
 
 test('character tools pin CPython 3.12 binary wheels and never request CUDA or the optional hair environment',async()=>{
-  const platforms={'darwin-arm64':'arm64','darwin-x64':'x86_64','win32-x64':'win_amd64','linux-x64':'x86_64'}
+  const platforms={'darwin-arm64':'arm64','darwin-x64':'x86_64','win32-x64':'win_amd64','linux-x64':'x86_64','linux-arm64':'aarch64'}
   for(const [platform,suffix] of Object.entries(platforms)){
     const target=pythonTargets[platform]
     assert.match(target.sha256,/^[a-f0-9]{64}$/)

@@ -5,7 +5,8 @@ import {Matrix4} from 'three'
 import './custom-mesh.css'
 import {commitConform,commitCustomBody} from '../conform/apply.js'
 import {readScan,measureScan} from '../conform/read-scan.js'
-import {buildTarget,registrationDefaults,demoScan,readPins,movePins} from '../conform/custom-target.js'
+import {availablePins,readPins} from '../conform/scan-pins.js'
+import {buildTarget,registrationDefaults,demoScan,movePins} from '../conform/custom-target.js'
 import {fitCustom,alignCustomHead,refineCustom,releaseCustomFit,customKeypoints,customDefaults,refinementDefaults,faceDefaults} from '../conform/custom/index.js'
 import {customPreview} from './custom-preview.js'
 import {line,range,numeric,fold,manualFields,faceFields,refinementFields,pointFields,viewFields} from './custom-fields.js'
@@ -37,6 +38,8 @@ export async function customDialog(ctx,modal,first,example=false){
   const hasHead=()=>s.target&&(s.target.variant!=='body'||s.target.head)
   const needsPoints=()=>onlyHead()&&!s.align.aligned&&s.pins.size<3&&cameraSummary(s.viewports).unique<3
   let operation=null,closed=false,measurement=null,tab='Input',history=[]
+  // Preserve the coordinate frame across invalid intermediate inputs.
+  let registration=null
   const message=attr(div('scan-status'),{role:'status','aria-live':'polite'})
   const bar=h('progress','scan-progress')
   const area=div('scan-canvas')
@@ -94,7 +97,7 @@ export async function customDialog(ctx,modal,first,example=false){
     blank.querySelector('.hint').textContent=onlyHead()?'Drop a separate head here. Use matched points to align it.':'Drop an upright body here. A matching polygon layout isn’t required.'
     for(const el of views.querySelectorAll('button')){
       const id=el.dataset.id
-      pressed(el,s.mode===id)
+      pressed(el,(s.mode==='coverage'?'overlay':s.mode)===id)
       el.disabled=(!s.fit&&['neutral','error','result'].includes(id))||(id==='error'&&!s.distances)
     }
     for(const el of nav.querySelectorAll('button')){
@@ -144,22 +147,21 @@ export async function customDialog(ctx,modal,first,example=false){
     }
   }
   function resetPins(){
-    history=[];s.pins.clear();cameras.reset()
+    registration=null;history=[];s.pins.clear();cameras.reset()
   }
   function rebuild(preserve=true){
-    const old=s.target
     clearFit()
     s.target=null
     try{
       if(s.file){
         const value=buildTarget(b,s.file,s.align.variant==='body'?s.head:null,s.align)
-        if(old&&preserve){
-          cameras.rebase(old.matrix,value.matrix)
-          const pins=movePins(pinList(s),old.matrix,value.matrix)
+        if(registration&&preserve){
+          cameras.rebase(registration,value.matrix)
+          const pins=movePins(pinList(s),registration,value.matrix)
           s.pins=new Map(pins.map(p=>[p.index,p.position]))
           history=[]
         }
-        s.target=value
+        registration=value.matrix;s.target=value
         if(!listPoints().some(k=>k.index===s.selected))s.selected=listPoints()[0].index
         say(needsPoints()?'Open Points and pair three or more landmarks to align the head.':'Inspect alignment, add optional point pairs, then run the fit.')
       }else say('Local processing. Your original file stays on this device.')
@@ -220,8 +222,7 @@ export async function customDialog(ctx,modal,first,example=false){
     })
   }
   function listPoints(){
-    if(onlyHead())return customKeypoints.filter(p=>p.region==='head')
-    return s.target?.variant==='body'&&!s.target?.head?customKeypoints.filter(p=>p.region!=='head'):customKeypoints
+    return availablePins(customKeypoints,s.align.variant,!!s.target?.head)
   }
   function selectPoint(id){
     s.selected=id;redraw()
@@ -359,21 +360,31 @@ export async function customDialog(ctx,modal,first,example=false){
       const {mm,...errors}=q||{}
       const data={file:s.file.fileName||s.file.name,alignment:s.align,
         keypoints:pinList(s),...viewOptions(s),inputPoints:s.file.originalPoints,workingPoints:s.file.positions.length/3,
-        diagnostics:d,distances:q?{...errors,worstMm:mm[errors.worst]}:null}
+        ...(onlyHead()?{}:{bodyDelta:s.delta}),
+        diagnostics:d,distances:q?{...errors,worstMm:mm[errors.worst],...(onlyHead()?{}:{bodyDelta:1})}:null}
       download(JSON.stringify(data,null,2),slug(ctx.s.name)+'-custom-fit.json','application/json')
     },'Download','link')
+    report.disabled=!!s.pending
+    if(s.pending)report.title='Update the fit before downloading a report.'
     const row=(name,value)=>line(name,span('scan-measure',fmt(value,2)+' mm'))
-    const showErrors=()=>{changeMode('error');preview.focusIndex(q.worst)}
+    const showErrors=()=>{changeMode('error');preview.focusGap(result.reconstructedPositionsCm,q.worst)}
+    const showCoverage=()=>{changeMode('coverage');preview.focusGap(s.target.positionsCm,q.worstScanIndex)}
     const stats=div('scan-stats',row('Initial RMS',d.initial.rmsMm),row('Fitted RMS',d.fit.rmsMm),
       row('Final RMS',d.reconstructed.rmsMm),d.keypoints?row('Landmark RMS',d.reconstructed.pinRmsMm):null)
+    const reverse=q?.reverseGaps
     const pointSection=q?div('scan-stack',h('h3','','Independent distance check'),
       div('scan-stats',row('95th percentile',q.p95),row('Maximum',q.mm[q.worst]),
         line('Over 5 mm',span('scan-measure',count(q.above5)+' / '+count(q.count)))),
-      button('Frame largest gap',showErrors,'Focus','link'),
-      info('Unsigned distance to the closest scan triangle at full detail. Internal surfaces can be far away even when the outline fits.')):null
+      button('Frame largest fit → scan gap',showErrors,'Focus','link'),
+      info('Unsigned gaps from the reconstructed fit to the nearest scan triangle. Internal surfaces can be far away even when the outline fits.'),
+      reverse&&div('scan-stats',row('Scan → fit · 95th percentile',reverse.p95Mm),row('Sample maximum',reverse.maxMm),
+        line('Over 5 mm',span('scan-measure',count(reverse.over5mm)+' / '+count(reverse.samples)))),
+      reverse&&button('Frame largest scan → fit gap',showCoverage,'Focus','link'),
+      reverse&&info('Sampled scan vertices can reveal missed limbs. Dense regions weigh more. Both gap checks use 100% Body delta. Apply keeps your slider value.')):null
     const field=range('Body delta',s.delta,v=>{
       s.delta=v
-      if(!['overlay','result','neutral'].includes(s.mode))changeMode('result')
+      if(s.mode==='coverage')changeMode('overlay')
+      else if(!['overlay','result','neutral'].includes(s.mode))changeMode('result')
       else invalidate()
     })
     return [line(onlyHead()?'Head fit':'Body fit',span('scan-meta',d.iterations+' iterations · '+fmt(d.elapsedMs/1000,2)+' s')),
@@ -394,7 +405,7 @@ export async function customDialog(ctx,modal,first,example=false){
     measurement?.abort()
     const task=measurement=new AbortController(),result=s.fit
     let q=null
-    try{q=await measureScan(result.reconstructedPositionsCm,s.target,task.signal)}catch{}
+    try{q=await measureScan(result.reconstructedPositionsCm,s.target,task.signal,b.triangles)}catch{}
     if(measurement!==task||closed||result!==s.fit)return
     measurement=null;s.distances=q
     if(!q)say('The fit is ready. The independent distance check could not run.',true)

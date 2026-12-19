@@ -19,6 +19,9 @@ import {paintSelection} from './paint-selection.js'
 import {refineLocks} from './lock-refine-panel.js'
 import {resetEdits} from './reset-edits.js'
 import {referenceTools} from './reference.js'
+import {blendTools} from './blend-panel.js'
+import {silhouetteTools} from './silhouette-panel.js'
+import {fitTools} from './fit-panel.js'
 import './studio.css'
 
 const sessions=new WeakMap()
@@ -100,6 +103,13 @@ export function hairPanel(ctx,colors){
   }
   async function load(file,key,generated=false){
     if(!file||!alive())return
+    if(/\.locks\.json$/i.test(file.name)){
+      if(file.size>1e6)throw Error('Choose a lock recipe under 1 MB.')
+      const {authorHair}=await import('./author.js')
+      const {data,groom,color,name}=authorHair(JSON.parse(await file.text()))
+      if(alive())await preview(groom,data,name,color,false)
+      return
+    }
     if(/\.hair$/i.test(file.name)){
       const entry=await readHairFile(file)
       if(alive())await applyStyle(ctx,entry)
@@ -147,7 +157,7 @@ export function hairPanel(ctx,colors){
     actions.append(reset)
     return div('stack',amount,variation,actions)
   }
-  const open=button('Import',guard(ctx,async()=>load(await readFile('.glb,.obj,.hair'))),'Upload','link','Open a .hair style or a hair-only OBJ or GLB')
+  const open=button('Import',guard(ctx,async()=>load(await readFile('.glb,.obj,.hair,.locks.json'))),'Upload','link','Open a .hair style, .locks.json recipe or hair-only OBJ or GLB')
   const remove=()=>ctx.edit(st=>{
     Object.assign(st.look,{hair:'none',showHair:true})
     delete st.look.groom;delete st.attachments.groom
@@ -381,6 +391,8 @@ export function hairPanel(ctx,colors){
     }
     area.append(choose('Display hair',modes,studio.mode,show,'groom-display'),status,rebuild)
     const disposeReference=referenceTools(ctx,ui,area)
+    silhouetteTools(ctx,ui,area,abort.signal)
+    fitTools(ctx,ui,area,abort.signal)
     area.append(titleRow('Brush'),choose('Hair brush',[['Orbit','Pan'],'Select','Sculpt','Shape','Grab','Comb','Puff','Smooth','Scissors','Cut','Grow','Part','Pin','Tint','Untint','Roots'],ui.tool,tool,'dense'),
       row('Section',select('Hair section',regions.map((r,i)=>[i,r]),ui.zone,k=>{ui.zone=+k;ctx.panel(true)})))
     const groups=lockGroups(ctx,ui,area)
@@ -438,6 +450,7 @@ export function hairPanel(ctx,colors){
       else cleanup=tracing?shapeTool(ctx,ui):brush(ctx,ui,selecting?groups.select:undefined)
     }
     refineLocks(ctx,ui,area)
+    blendTools(ctx,ui,area)
     const detailed=toggle('Detailed strands',s.strandDetail,value=>redraw(g=>g.strandDetail=value,'commit'))
     const adaptive=toggle('Adaptive viewport',adaptiveStrands(s),value=>redraw(g=>g.adaptiveStrands=value,'commit'))
     const preview=div('stack',adaptive,info('Uses fewer triangles while you work. Turn off to inspect every strand at full detail. Photos and exports keep full detail.'))

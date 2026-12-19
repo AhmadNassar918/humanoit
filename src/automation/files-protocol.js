@@ -20,8 +20,8 @@ export const commands={
     inputSchema:z.strictObject({name:project}),outputSchema:fileResult
   },
   humanoit_save_project:{
-    description:'Save the active .humanoit project in place, or supply a new name without extension for Save As. Requires project access. Existing copies are never replaced by Save As.',
-    inputSchema:z.strictObject({name:basename.optional()}),outputSchema:fileResult
+    description:'Save the active .humanoit project in place, or supply a new name without extension for Save As. Set expectedFile to the exact current filename to guard against a project switch. Requires project access. Existing copies are never replaced by Save As.',
+    inputSchema:z.strictObject({name:basename.optional(),expectedFile:project.optional()}),outputSchema:fileResult
   },
   humanoit_export:{
     description:'Export a new GLB to the authorized Projects folder. Supply a name without extension. Animation requires a built rig. Review any terms in the editor. Uses current editor texture size unless specified.',

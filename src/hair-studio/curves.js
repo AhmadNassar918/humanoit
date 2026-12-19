@@ -62,6 +62,10 @@ export function validateGroom(g,hasWig,{project=false}={}){
   check(g.strandChroma===undefined||num(g.strandChroma,0,100))
   check(g.tipFullness===undefined||num(g.tipFullness,0,100))
   check(g.rootFade===undefined||num(g.rootFade,0,24))
+  if(g.curlGuides!==undefined){
+    check(Array.isArray(g.curlGuides)&&g.curlGuides.length<=guides&&new Set(g.curlGuides).size===g.curlGuides.length)
+    for(const id of g.curlGuides)check(Number.isInteger(id)&&num(id,0,guides-1))
+  }
   if(g.lockGroups!==undefined){
     check(Array.isArray(g.lockGroups)&&g.lockGroups.length<=128)
     const names=new Set()

@@ -24,8 +24,11 @@ export async function streamSitting(input){
   const tracks={}
   if(!take)tracks.Sitting=await fetchBytes(base,'Sitting.bin')
   const digest=async data=>data&&Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)))
-  const {raw,motion,bytes,...spec}=take??sitting
+  const {raw,motion,bytes,feet,support,...spec}=take??sitting
   const hashes=await Promise.all([raw,motion,bytes,tracks.Sitting,input.model.skinMatrices].map(digest))
+  // Keep typed arrays out of the JSON key. The Footsie revision also
+  // identifies the verified support file and its baked spring curves.
+  if(feet)hashes.push(await digest(feet))
   const routine=[spec,span,stride,hashes,await faceKey(input)]
   const rig=input.groom?.rig
   const fitHair=rig&&streamHair(input,fps/stride,take?.length??sitting.length)
@@ -42,7 +45,7 @@ export async function streamSitting(input){
   }
   function fallback(){
     if(!fullTake)return
-    if(take)throw Error('The whole animation could not be cached. Free browser storage or choose a shorter take.')
+    if(take&&!feet)throw Error('The whole animation could not be cached. Free browser storage or choose a shorter take.')
     fullTake=false
     self.postMessage({uncached:true})
   }
@@ -63,7 +66,7 @@ export async function streamSitting(input){
       lane.worker=null
     }
     active=true
-    self.postMessage({ready:true,streamed:true,seated:!take,restored,count,fps,length:take?.length??sitting.length,layouts:header,coverage:coverage(),
+    self.postMessage({ready:true,streamed:true,seated:!take,footsie:!!feet,restored,count,fps,length:take?.length??sitting.length,layouts:header,coverage:coverage(),
       hairKey:input.groom?(rig?input.groom.lockKey:'strands'):undefined,
       stats:{device:'CPU',stream:true,cached:restored,...coverage()}})
   }

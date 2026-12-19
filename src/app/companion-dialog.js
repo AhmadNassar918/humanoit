@@ -245,3 +245,25 @@ export function showCompanion({feature,platform,install,connect,watch,signal,rem
     if(done)stop?.()
   })
 }
+
+// Existing installations without the update endpoint can still use the
+// library protocol. Let the user finish an active job before restarting.
+export function showUpdate(install,reason){
+  return new Promise(resolve=>{
+    const title='Update Humanoit Companion'
+    const dialog=attr(h('dialog','window companion-window'),{'aria-label':title})
+    dialog.append(div('modal-top',h('h2','',icon('Monitor'),title)),
+      div('modal-main',info(reason),
+        info('Finish any running jobs. Press Ctrl+C in the terminal running Companion, then run the update command in '+install.terminal+'. Your projects and downloaded packages stay on this computer.'),
+        commandPanel(install,{update:true}),
+        info('Leave the new terminal open and choose Check again. Reconnect if prompted.')),
+      div('modal-bottom',button('Continue for now',()=>dialog.close(),'','secondary'),
+        button('Check again',()=>dialog.close('retry'),'RefreshCw','primary')))
+    dialog.onclose=()=>{
+      dialog.remove()
+      resolve(dialog.returnValue==='retry')
+    }
+    document.body.append(dialog)
+    dialog.showModal()
+  })
+}

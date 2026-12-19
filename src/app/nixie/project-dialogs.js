@@ -3,6 +3,7 @@
 import {languageButton} from '../i18n/editor-locale.js'
 import {catalog,chooseFolder,projectStore} from '../project-catalog.js'
 import {h,span,div,icon,tool,button,attr,readFile} from '../ui.js'
+import {versionLabel} from './brand.js'
 import {showAbout} from '../about.js'
 import './projects.css'
 
@@ -167,6 +168,8 @@ export function launcher({closed=false,open}){
     browser:['Browser saves','Library'],
     folder:[importLabel,'FolderOpen']
   }
+  const wizard=start('Open wizard','Build from reference images','Waypoints',()=>run(()=>open({fresh:true,wizard:true})))
+  wizard.classList.add('pg-open-wizard')
   const recent=start('Recent Projects','Local files and browser saves','Clock',()=>refresh('recent'))
   const templates=start('Explore Templates','Start from a character template','Image',()=>refresh('templates'))
   const directory=start(importLabel,'Open copies from another folder','FolderOpen',()=>refresh('folder'))
@@ -174,11 +177,11 @@ export function launcher({closed=false,open}){
   const actions={recent,templates,browser:library,folder:directory}
   const aside=h('aside','pg-welcome-aside',
     div('pg-welcome-brand',attr(h('img'),{src:'./humanoit.png',alt:'',width:44,height:44}),
-      span('pg-welcome-brand-text',span('pg-welcome-brand-name','Humanoit'),span('pg-welcome-brand-sub','Character editor'))),
+      span('pg-welcome-brand-text',span('pg-welcome-brand-name','Humanoit',versionLabel()),span('pg-welcome-brand-sub','Character editor'))),
     button('About Humanoit',showAbout,'Info','link about-link'),
     div('pg-welcome-start',span('pg-welcome-section-label','Start'),
       start('New Project','Start with a fresh character','FilePlus2',()=>run(create),true),
-      directory,templates,recent),
+      wizard,directory,templates,recent),
     div('pg-welcome-more',button('Import file',()=>run(importFile),'FileUp','link'),library),
     div('pg-welcome-foot',span('pg-welcome-foot-dot'),status))
   const folder=folderControls(dialog,error,()=>{

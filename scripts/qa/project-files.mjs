@@ -1,6 +1,6 @@
 // node scripts/qa/project-files.mjs [optional-project-archive ...]
 // A fresh Playwright context and temporary home keep tests out of the real workspace.
-import {epicRoot,resolveAsset} from '../../services/epic-paths.mjs'
+import {epicRoot} from '../../services/epic-paths.mjs'
 import {chromium} from 'playwright-core'
 import {mkdtemp,mkdir,readFile,writeFile,rm} from 'node:fs/promises'
 import {tmpdir,homedir} from 'node:os'
@@ -42,6 +42,7 @@ try{
   // Vite still needs the installed read-only assets when projects use a temporary home.
   process.env.HUMANOIT_EPIC_ROOT=epicRoot
   process.env.HOME=process.env.USERPROFILE=home
+  delete process.env.HUMANOIT_HOME
   assert.equal(homedir(),home)
   const projects=join(home,'Humanoit','Projects')
   await mkdir(projects,{recursive:true})
@@ -106,7 +107,7 @@ try{
   }
   await resetLauncher()
   await button('Explore Templates',launcher).click()
-  await rows.filter({hasText:'Momentum'}).first().waitFor()
+  await rows.filter({hasText:'MetaHuman'}).first().waitFor()
   await button('Recent Projects',launcher).click()
   await launcher.getByText('No projects yet').waitFor()
   await page.goto(origin+'/?qa=1&preset=asian&motion=off')
@@ -114,7 +115,8 @@ try{
   const ref=page.waitForEvent('filechooser')
   await page.locator('.ref-toggle').click()
   await page.locator('.ref-image[data-angle=Front] .ref-add').click()
-  await (await ref).setFiles(resolveAsset('public/thumbs/epic-asian.jpg'))
+  const reference=await page.evaluate(()=>document.createElement('canvas').toDataURL().split(',')[1])
+  await (await ref).setFiles({name:'Reference.png',mimeType:'image/png',buffer:Buffer.from(reference,'base64')})
   await page.waitForFunction(()=>humanoit.s.attachments.referenceFront&&!humanoit.loading)
   await page.locator('.ref-toggle').click()
 

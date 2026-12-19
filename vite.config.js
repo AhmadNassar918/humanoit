@@ -2,6 +2,7 @@ import {packageService} from './services/package-service.mjs'
 import {epicLocal} from './services/epic-local.mjs'
 import {localMotion} from './services/motion-local.mjs'
 import {projects} from './services/projects.mjs'
+import {wizardService} from './services/wizard.mjs'
 import {apiKeys} from './services/api-keys.mjs'
 import {voiceService} from './services/speech.mjs'
 import {clothService} from './services/cloth-bake.mjs'
@@ -21,10 +22,14 @@ const cacheKey=/^\d{1,5}$/.test(port)?port:String(devPort)
 function coffeeServer(server){
   server.middlewares.use(coffeeRoutes())
 }
-export default defineConfig(({mode})=>{
+export default defineConfig(({mode,command})=>{
   const web=mode==='web'
-  const plugins=web?[webAssets()]:[epicLocal,packageService,apiKeys,projects,localMotion,hairService,clothService,lipService,voiceService]
+  const plugins=web?[webAssets()]:[epicLocal,packageService,apiKeys,wizardService,projects,localMotion,hairService,clothService,lipService,voiceService]
   return {
+    // A local assistant must use the bridge belonging to this dev checkout.
+    // Never emit workstation paths in distributions.
+    define:{__HUMANOIT_DEV_MCP__:JSON.stringify(!web&&command==='serve'?
+      {command:process.execPath,args:[fileURLToPath(new URL('./mcp/server.mjs',import.meta.url))]}:null)},
     // Resolve the original NixieFX ColorPicker imports within this project.
     resolve:{alias:{'@/editor':fileURLToPath(new URL('./src/app/nixie/vfx-editor/editor',import.meta.url)),
       '@/lib':fileURLToPath(new URL('./src/app/nixie/vfx-editor/lib',import.meta.url))}},
@@ -33,7 +38,9 @@ export default defineConfig(({mode})=>{
     base:web?'/':'./',worker:{format:'es',plugins:()=>[previewVersionPlugin(web)]},
     plugins:[previewVersionPlugin(web),...plugins,...(!web?[webAssets(false)]:[]),
       {name:'humanoit-coffee',configureServer:coffeeServer,configurePreviewServer:coffeeServer}],
-    optimizeDeps:{include:['react','react-dom','react-dom/client','react/jsx-runtime','lucide-react','clsx','tailwind-merge','three','three/addons/loaders/GLTFLoader.js','three/addons/loaders/OBJLoader.js','three/addons/loaders/DRACOLoader.js','three/addons/libs/meshopt_decoder.module.js','three/addons/controls/OrbitControls.js','three/addons/exporters/GLTFExporter.js','three/addons/exporters/OBJExporter.js','fflate','lucide','meshoptimizer/meshopt_simplifier.module.js','three-mesh-bvh']},
+    // Prebundle the lazy wizard’s development JSX runtime so the first open
+    // cannot trigger a second Vite optimization and reload the active editor.
+    optimizeDeps:{include:['react','react-dom','react-dom/client','react/jsx-runtime','react/jsx-dev-runtime','lucide-react','clsx','tailwind-merge','three','three/addons/loaders/GLTFLoader.js','three/addons/loaders/OBJLoader.js','three/addons/loaders/DRACOLoader.js','three/addons/libs/meshopt_decoder.module.js','three/addons/controls/OrbitControls.js','three/addons/exporters/GLTFExporter.js','three/addons/exporters/OBJExporter.js','fflate','lucide','meshoptimizer/meshopt_simplifier.module.js','three-mesh-bvh']},
     server:{hmr:false,host:'127.0.0.1',port:devPort,strictPort:true,
       watch:{ignored:['**/output/**','**/tmp/hair-research/**']},
       // Local model assets, portraits and research output are never editor resources.

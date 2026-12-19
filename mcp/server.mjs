@@ -2,14 +2,42 @@ import {readFile} from 'node:fs/promises'
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js'
 import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js'
 import {commands,pairInput,state} from '../src/automation/protocol.js'
+import {hairBrief} from '../src/automation/hair-guidance.js'
 import {createBridge} from './bridge.mjs'
+import {pairedEditor} from './paired-editor.mjs'
 
 const bridge=createBridge(process.argv[2])
 const guide=await readFile(new URL('./SKILL.md',import.meta.url),'utf8')
-const server=new McpServer({name:'humanoit',version:'0.1.0'},{instructions:guide})
+const {version}=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8'))
+const server=new McpServer({name:'humanoit',version},{instructions:guide})
+// A copied profile identifies this editor's configuration across restarts.
+// Existing hosts configured with only an origin retain their own client name.
+server.server.oninitialized=()=>{
+  const profile=process.argv[3]
+  const client=profile&&/^--profile=[0-9a-f-]{36}$/.test(profile)?profile:server.server.getClientVersion()?.name
+  if(client)bridge.restore(pairedEditor(process.argv[2],client))?.catch(()=>{})
+}
+server.registerPrompt('hair',{description:'Fit an editable hairstyle from approved views'},()=>({
+  messages:[{role:'user',content:{type:'text',text:hairBrief}}]
+}))
+server.registerResource('hair','humanoit://hair',{mimeType:'text/markdown'},async uri=>({
+  contents:[{uri:uri.href,mimeType:'text/markdown',text:await readFile(new URL('../skills/humanoit-hair/references/photo.md',import.meta.url),'utf8')}]
+}))
 server.registerResource('guide','humanoit://guide',{mimeType:'text/markdown'},async uri=>({
   contents:[{uri:uri.href,mimeType:'text/markdown',text:guide}]
 }))
+// Use the guides shipped with this editor, including in an offline Companion.
+for(const [name,path] of Object.entries({
+  clothing:'humanoit-clothing/SKILL.md','clothing-materials':'humanoit-clothing/references/materials.md',
+  wizard:'humanoit-wizard/SKILL.md',fitting:'humanoit-fitting/SKILL.md',face:'humanoit-face/SKILL.md',
+  stylization:'humanoit-stylization/SKILL.md',anime:'humanoit-anime/SKILL.md',
+  tripo:'humanoit-tripo/SKILL.md',smoothing:'humanoit-smoothing/SKILL.md',
+  'first-pass':'humanoit-fitting/references/first-pass.md',portrait:'humanoit-face/references/style.md'
+})){
+  server.registerResource(name,'humanoit://'+name,{mimeType:'text/markdown'},async uri=>({
+    contents:[{uri:uri.href,mimeType:'text/markdown',text:await readFile(new URL('../skills/'+path,import.meta.url),'utf8')}]
+  }))
+}
 server.registerPrompt('humanoit',{description:'How to work with a paired editor'},()=>({
   messages:[{role:'user',content:{type:'text',text:guide}}]
 }))
@@ -32,11 +60,20 @@ function register(name,config,run){
   })
 }
 register('humanoit_pair',{description:'Pair this MCP client with one enabled Humanoit tab using its short-lived code.',inputSchema:pairInput},
-  async({code,port},signal)=>{await bridge.pair(code,signal,port);return {connected:true}})
+  async({code,port},signal)=>{
+    await bridge.pair(code,signal,port)
+    return {connected:true,...(bridge.sessionOnly&&{
+      warning:'The local MCP server could not save this pairing. Keep this process running and check that Humanoit can write to its application data folder.'
+    })}
+  })
 for(const [name,{description,inputSchema,outputSchema=state,readOnly=false}] of Object.entries(commands)){
-  // Return PNG bytes once as native MCP image content, separate from metadata.
-  const schema=name==='humanoit_capture'?outputSchema.omit({image:true}):outputSchema
-  const annotations={readOnlyHint:readOnly,destructiveHint:name==='humanoit_save_project',openWorldHint:false}
+  // Return image bytes once as native MCP image content, separate from metadata.
+  const schema=outputSchema.shape?.image?outputSchema.omit({image:true}):outputSchema
+  const annotations={
+    readOnlyHint:readOnly,
+    destructiveHint:['humanoit_save_project','humanoit_remove_garment','humanoit_wizard_update'].includes(name),
+    openWorldHint:name==='humanoit_wizard_update'
+  }
   register(name,{description,inputSchema,outputSchema:schema,annotations},
     (args,signal,notify)=>bridge.call(name,args,signal,notify))
 }

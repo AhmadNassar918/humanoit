@@ -1,5 +1,5 @@
 import {hasClothing} from '../clothing/visibility.js'
-import {presetPreview} from '../epic/package-reader.js'
+import {presetThumbnail as thumbnail} from './project-catalog.js'
 import {viewportProperties} from './viewport-properties.js'
 import {editorFrame,sections,tabs} from './frame.js'
 import {projectBar} from './nixie/project-bar.js'
@@ -35,7 +35,7 @@ export function pages(ctx){
     Pose:epic?['Preview','Posture','Motion','Skeleton','Rigging']:['Preview','Skeleton']
   }
 }
-export const thumbnail=(id,engine)=>engine==='epic'?presetPreview('epic-'+id):'./thumbs/'+engine+'-'+id+'.jpg'
+export {thumbnail}
 export const libraryOverlay=()=>matchMedia('(max-width:760px) and (orientation:landscape)').matches
 export function shell(ctx){
   const {root,nav,header,stage,editor,presets,presetPane,gallery,inspector,shade,layout}=editorFrame(ctx)

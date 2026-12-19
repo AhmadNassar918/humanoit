@@ -1,5 +1,4 @@
 import {dentalFrames,jawMatrix} from './dental-frame.js'
-import {pinnedVertices} from './sculpt.js'
 import {createCoupling} from './coupling.js'
 import {createWeld} from './weld.js'
 import {headFrame as frame} from './projection.js'
@@ -15,7 +14,7 @@ import {enableHandleMath} from './handle-math.js'
 import {makeStrokeTool} from './strokes.js'
 import {ocularFit} from './ocular.js'
 import {precisionLayer,lidClosure} from './precision.js'
-import {smoothingLayer} from './smoothing.js'
+import {smoothingLayer,smoothingPins} from './smoothing.js'
 import {createAnatomy} from './anatomy.js'
 import {readHead,HEAD,JOINTS,LEFT,RIGHT,LIDS} from './archive.js'
 import {readLibrary,registerNeutral as storeNeutral,nativeIdentity,importedNeutral} from './library.js'
@@ -174,7 +173,7 @@ export async function loadHead(data,options={}){
     return Object.hasOwn(allPresets,id)||!!nativeIdentity(db,id)
   }
   function fit(settings,preview){
-    const {expression,rawExpression,tissue,smileCompression,smileStyle,teeth,lashes,precision:points,smoothing,anatomy,hfVariant,hfStrength,hfRegions,hfIterations,neckFit,...shape}=settings
+    const {expression,rawExpression,tissue,smileCompression,smileStyle,teeth,lashes,precision:points,smoothing,localSmoothing,anatomy,hfVariant,hfStrength,hfRegions,hfIterations,neckFit,...shape}=settings
     const key=JSON.stringify(shape)
     if(key!==shapeKey){
       const entry=importedNeutral(db,shape)
@@ -191,18 +190,14 @@ export async function loadHead(data,options={}){
       smoothingKey=undefined
       identityKey=id
     }
-    const finish=JSON.stringify([smoothing,!!preview])
+    const finish=JSON.stringify([smoothing,localSmoothing,!!preview])
     if(finish!==smoothingKey){
       imported=importedNeutral(db,shape)
       delta=unfiltered
       fieldState=preview??{}
-      if(smoothing){
+      if(smoothing||localSmoothing){
         relax??=smoothingLayer(db,anchor,data.triangles)
-        const pins=settings.pins?.length?pinnedVertices(listing.markers(settings),settings):new Set()
-        if(points?.strength!==0)for(const [i,v] of Object.entries(points?.points??{})){
-          if(v?.[0]===0&&v[1]===0&&v[2]===0)pins.add(+i)
-        }
-        delta=relax(delta,smoothing,pins,fieldState)
+        delta=relax(delta,smoothing,smoothingPins(listing,settings),fieldState,localSmoothing)
       }
       if(imported&&delta!==projected)imported.clean=false
       smoothingKey=finish

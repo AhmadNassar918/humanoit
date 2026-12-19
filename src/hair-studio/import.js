@@ -43,7 +43,9 @@ export async function readWig(file){
       }
       indices[f++]=v+id
     }
-    for(let j=0;j<a.count;j++)p.fromBufferAttribute(a,j).applyMatrix4(o.matrixWorld).toArray(positions,3*v++)
+    // A rigged wig is drawn where its joints put it. That pose can differ
+    // from the node transform in rotation and scale.
+    for(let j=0;j<a.count;j++)o.getVertexPosition(j,p).applyMatrix4(o.matrixWorld).toArray(positions,3*v++)
     o.geometry.dispose()
     for(const mat of [o.material].flat()){for(const map of Object.values(mat))if(map?.isTexture)map.dispose();mat.dispose()}
   })

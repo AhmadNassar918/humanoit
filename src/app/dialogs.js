@@ -8,7 +8,7 @@ import {isRigged} from '../rig/schema.js'
 import {$,all,div,h,span,attr,icon,button,tool,select,info,titleRow,download,slug,readFile} from './ui.js'
 import {engines,faceSettings} from './models.js'
 import {stateFor} from './runtime.js'
-import {sharedKey,draftKey,parseFace,applyFace,faceDocument} from '../precision/document.js'
+import {sharedKey,draftKey,parseFace,applyFace,faceDocument,faceJSON} from '../precision/document.js'
 
 import {presetChoices} from './preset-parts.js'
 let popup
@@ -106,6 +106,7 @@ export function bindDialogs(ctx){
     ['Save project','Save',()=>ctx.files.save(),'⌘S'],
     ['Save as…','Copy',()=>ctx.files.save(true),'⇧⌘S'],
     ['Download project','FileDown',()=>ctx.downloadProject()],
+    ...(ctx.files.recovery.copy?[['Download recovered copy','History',()=>ctx.downloadProject(ctx.files.recovery.copy)]]:[]),
     ['Close project','X',()=>ctx.files.close()],
     ...(legacyDraft()?[['Open old draft as copy','History',()=>ctx.recoverDraft()]]:[]),
     null,
@@ -166,7 +167,7 @@ export function bindDialogs(ctx){
       if(doc?.head)main.append(action(label,doc.name,'ScanFace',()=>{close();ctx.task('Applying face…',()=>ctx.importPrecision(doc))}))
     }
     main.append(action('Download face','Editable precision points, shape and color','Download',()=>{
-      close();download(JSON.stringify(faceDocument(ctx.s.head,ctx.s.look,ctx.s.name),null,2),slug(ctx.s.name)+'.face.json','application/json')
+      close();download(faceJSON(faceDocument(ctx.s.head,ctx.s.look,ctx.s.name)),slug(ctx.s.name)+'.face.json','application/json')
     }))
     main.append(info('Face edits are saved with the character. Use Import to load a .face.json file.'))
   }
@@ -225,7 +226,7 @@ export function bindDialogs(ctx){
     }
     main.append(titleRow('Reference'))
     if(ctx.s.engine==='epic')save('Editable face','Humanoit face settings and precision points','FileJson2',()=>{
-      download(JSON.stringify(faceDocument(ctx.s.head,ctx.s.look,ctx.s.name),null,2),slug(ctx.s.name)+'.face.json','application/json')
+      download(faceJSON(faceDocument(ctx.s.head,ctx.s.look,ctx.s.name)),slug(ctx.s.name)+'.face.json','application/json')
     })
     save('Measurements','CSV with active pins, targets, fits and slider bounds','FileSpreadsheet',send('csv'))
     save('Viewport image','PNG of the current camera view','Camera',()=>ctx.capture())
@@ -234,6 +235,17 @@ export function bindDialogs(ctx){
   ctx.events=()=>{
     window.addEventListener('pointerdown',e=>{if(popup&&!popup.contains(e.target))dismiss()},true)
     window.addEventListener('resize',dismiss)
+    // Graph controls and dialogs handle their own keys first. Keep them out
+    // of the viewport, clothing and other workspace shortcuts on window.
+    document.addEventListener('keydown',e=>{
+      if(!ctx.closeWizard)return
+      e.stopPropagation()
+      if((e.ctrlKey||e.metaKey)&&['s','o'].includes(e.key.toLowerCase()))e.preventDefault()
+      if(e.key!=='Escape'||e.defaultPrevented||e.isComposing||e.repeat||ctx.loading)return
+      if($('dialog[open],.pg-floating-panel:popover-open'))return
+      if(popup)dismiss()
+      else ctx.closeWizard()
+    })
     window.addEventListener('keydown',e=>{
       const cmd=e.ctrlKey||e.metaKey,k=e.key.toLowerCase()
       if(ctx.loading||$('dialog[open],.pg-floating-panel:popover-open')){
@@ -267,7 +279,7 @@ export function bindDialogs(ctx){
     window.addEventListener('drop',e=>{
       if(!e.dataTransfer.files.length)return
       e.preventDefault()
-      if(!$('dialog[open]'))ctx.importAny(e.dataTransfer.files[0])
+      if(!ctx.closeWizard&&!$('dialog[open]'))ctx.importAny(e.dataTransfer.files[0])
     })
   }
 }

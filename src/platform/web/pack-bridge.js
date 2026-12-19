@@ -2,21 +2,31 @@ import {characterBase,requiredKeys} from '../../../services/character-catalog.mj
 import {expectedHash,fileRoute,packageBase} from '../../../services/package-catalog.mjs'
 import files from '../../../services/pack-files.json' with {type:'json'}
 import {companion} from './companion.js'
+import {workspaceLibrary} from '../library-sync.js'
 import {requestContentFile} from '../content.js'
 import {contentFiles} from '../../../services/content-catalog.mjs'
 
 // The active workspace tab owns the grant. The worker can request only
 // catalogued, read-only files. It never receives a token or an arbitrary URL.
-export async function nativeFiles(){
+export async function nativeFiles(report){
   if(!await companion.ensure('packages',{startup:true}))return
+  if(report){
+    report('Checking Companion for updates…')
+    while(await companion.update(report)){
+      await companion.checkNative(new AbortController().signal,['packages'])
+      if(!await companion.ensure('packages',{startup:true}))return
+    }
+    if(!await companion.ensure('packages',{startup:true}))return
+    report('Checking local packages…')
+  }
   const [result,check]=await Promise.all([packageBase,characterBase].map(route=>companion.request('packages',route,{})))
   const known=key=>Object.hasOwn(files,key)
-  if(result.ok&&check.status===404)return (await result.json()).present.filter(known)
+  if(result.ok&&check.status===404)return workspaceLibrary((await result.json()).present.filter(known))
   if(!result.ok||!check.ok)throw Error('Update Companion to read local packages.')
   // The full inventory includes optional files. Require a verified hash for
   // every startup file so same-size corruption offers setup before boot.
   const verified=new Set((await check.json()).present)
-  return (await result.json()).present.filter(key=>known(key)&&(!requiredKeys.includes(key)||verified.has(key)))
+  return workspaceLibrary((await result.json()).present.filter(key=>known(key)&&(!requiredKeys.includes(key)||verified.has(key))))
 }
 export function packClientId(){
   const {port1,port2}=new MessageChannel()

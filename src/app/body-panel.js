@@ -1,3 +1,6 @@
+import {contourGroups} from '../epic/contour.js'
+import {proportions,editProportions} from '../epic/proportions.js'
+import {isRigged} from '../rig/modes.js'
 import {sculptOffsets} from './sculpt-offsets.js'
 export {sculptOffsets}
 import {pinned,estimated,forgetEstimate,fitBounds} from './fit-targets.js'
@@ -5,6 +8,7 @@ import {profileOffsets} from '../survey/profile.js'
 import {neckSections} from '../survey/neck.js'
 import {torsoPanel} from './breast-panel.js'
 import {applyPetiteFit} from '../survey/petite-fit.js'
+import {bodyPreset} from './studio-presets.js'
 import {rangeDialog} from './range-report.js'
 import {bodyDelta} from './body-delta.js'
 import {nativeBlendPanel} from './blend.js'
@@ -45,6 +49,51 @@ function regionalIdentity(ctx){
       {tip:k,aria:k,places:3,saved:read})
   })
   return section(ctx,'Regional identity',[info('Advanced Humanoit controls for Creator’s local shape modes. The ±3 editing interval is a studio setting. Paired limbs change together.'),selectRegion,...rows])
+}
+
+function contourPanel(ctx){
+  const groups=Object.keys(contourGroups)
+  const selected=ctx.contourRegion??groups[0]
+  const location=select('Contour section',groups,selected,key=>{
+    ctx.contourRegion=key
+    ctx.open.set([ctx.tab,ctx.sub,'','Local contours'].join('.'),true)
+    ctx.panel(true)
+  })
+  const rows=contourGroups[selected].map(field=>{
+    const read=s=>s.detail.localContours?.[field.id]??0
+    return slider(ctx,field,()=>read(ctx.s),(value,phase)=>ctx.edit(s=>{
+      (s.detail.localContours??={})[field.id]=value
+    },phase),{saved:read,aria:selected+' '+field.label})
+  })
+  const clear=button('Reset section',()=>ctx.edit(s=>{
+    if(s.detail.localContours)for(const {id} of contourGroups[selected])delete s.detail.localContours[id]
+  },'commit',{panel:true}),'RotateCcw','secondary fill')
+  return section(ctx,'Local contours',[location,...rows,clear,
+    info('The surface curves between sections on both sides of the body. Positive values extend the chosen edge.')])
+}
+
+function shapeControls(ctx){
+  const panel=div('pad')
+  const controls=proportions.map(field=>{
+    const read=s=>s.detail.proportions?.[field.id]??0
+    return slider(ctx,field,()=>read(ctx.s),(value,phase)=>ctx.edit(s=>{
+      editProportions(s.detail)[field.id]=value
+    },phase),{saved:read,aria:'Proportions '+field.label})
+  })
+  const {proportions:values,proportionVersion}=ctx.s.detail
+  if(!isRigged(ctx.s)&&!proportionVersion&&values&&Object.keys(values).length){
+    controls.unshift(button('Separate hands and hips',()=>ctx.edit(s=>{
+      s.detail.proportionVersion=2
+    },'commit',{panel:true}),'','secondary fill'),
+    info('This fit uses the original arm mapping. Separating it can move the fingers and hips. Undo restores the original fit.'))
+  }
+  controls.unshift(button('Reset proportions',()=>ctx.edit(s=>{
+    delete s.detail.proportions
+    delete s.detail.proportionVersion
+    delete s.detail.localContours
+  },'commit',{panel:true}),'RotateCcw','secondary fill'))
+  panel.append(section(ctx,'Proportions',controls),contourPanel(ctx))
+  return panel
 }
 
 function muscleControl(ctx){
@@ -156,12 +205,13 @@ export function bodyParams(ctx){
       count.textContent=n+' pinned'+(ids.length>n?' · '+(ids.length-n)+' auto':'')
       clear.disabled=n===0
     })
+    if(!ctx.fixed)panel.append(shapeControls(ctx))
     panel.append(div('section-tools',count,clear,gear))
     if(!ctx.fixed)panel.append(ctx.runtime.athletic?muscleControl(ctx):section(ctx,'Definition',[
       info('Muscle definition needs the optional Athletic shape package.'),
       button('Open Packages',()=>ctx.preferences('packages'),'Package','secondary fill')
     ]))
-    if(ctx.s.preset==='asian'&&!ctx.file&&!ctx.s.detail.sections){
+    if(bodyPreset(ctx.s.preset)?.fit==='petite'&&!ctx.file&&!ctx.s.detail.sections){
       const apply=button('Apply '+labelOf(ctx.s.preset)+' fit',()=>{
         ctx.gluteTab='shape'
         ctx.edit(applyPetiteFit,'commit',{panel:true})
@@ -170,7 +220,7 @@ export function bodyParams(ctx){
       ctx.watch(()=>{row.hidden=!!(ctx.s.detail.glutes&&ctx.s.detail.breasts)})
       panel.append(row)
     }
-    if(ctx.s.custom||Object.keys(ctx.s.detail||{}).some(key=>!['breasts','glutes','muscleDefinition'].includes(key))){
+    if(ctx.s.custom||Object.keys(ctx.s.detail||{}).some(key=>!['breasts','glutes','muscleDefinition','proportions','proportionVersion','localContours'].includes(key))){
       panel.append(div('section-tools',toggle('Apply Humanoit sculpt',!!ctx.s.custom,v=>ctx.edit(s=>s.custom=v,'commit',{panel:true})),
         tool('Info','Additional shaping after the Creator fit',()=>ctx.notify('Switches the Sculpt panel edits on or off. Measurements and torso controls stay active.'))))
     }

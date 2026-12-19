@@ -1,3 +1,4 @@
+import {footMotionInputs} from '../motion/foot-material.js'
 import {attachPack} from '../platform/pack-reader.js'
 import {motionOutfit} from '../motion/preview-outfit.js'
 import {captureTake} from '../motion/take.js'
@@ -20,11 +21,12 @@ import {attr,div,span,h} from './ui.js'
 function inputs(ctx,template){
   const {s,model}=ctx
   const {look}=s
+  const digits=template==='Footsie'?footMotionInputs(s.digits):s.digits
   const outfit=previewOutfit(s,ctx.clothing.previewSnapshot())
   const custom=outfit.items.some(i=>i.type==='custom'||i.type==='sunveil')
   const surface=fitKey(model.restPositions,ctx.runtime.root,{type:custom?'custom':'body'})
   const studio=ctx.stage.figure.studio
-  return JSON.stringify([template,s.pose,s.amount,s.angles,s.translations,s.poseOffsets,s.poseGround,model.raw,surface,model.head.scale,s.detail,s.custom,s.digits,s.correctives,s.dynamics,
+  return JSON.stringify([template,s.pose,s.amount,s.angles,s.translations,s.poseOffsets,s.poseGround,s.fittedArms,model.raw,surface,model.head.scale,s.detail,s.custom,digits,s.correctives,s.dynamics,
     s.attachments.body?.id,s.layers,s.preset,s.targets,s.blend,s.bodyDelta,s.clean,
     look.hair==='studio'&&look.groom&&!look.groom.pending?
       [motionSettings(look.groom),studio.assetId,fullFitKey(model.head.anchor),
@@ -111,14 +113,15 @@ export function previewBake(ctx,swap,failed,live=liveRoutine){
     const {keys,override,ring,probe}=take?ctx.dynamics.tools():{}
     const controls=take?{keys,override,ring,probe}:undefined
     const settings=take?ctx.dynamics.settings():undefined
-    const keyForView=()=>inputs(ctx,template)+(timeline?JSON.stringify([settings,controls,take?.id,take?.body,take?.face,take?.clip.planted,ctx.dynamics.enabled,bodyOnly,fullTake,identity()]):'')
+    const keyForView=()=>inputs(ctx,template)+(timeline?JSON.stringify([settings,controls,take?.id,take?.clip.revision,take?.body,take?.face,take?.clip.planted,ctx.dynamics.enabled,bodyOnly,fullTake,identity()]):'')
     const key=keyForView()
     // Keep even a paused or rebuilding player and its future stream layouts
     // on the latest appearance while their physical inputs are unchanged.
     const reuse=!rebuild&&key===current&&matches(activeStats)
     if(reuse)player.updateOutfit(previewOutfit(ctx.s,ctx.clothing.previewSnapshot()).items)
     if(!rebuild&&key===pending)return
-    detach()
+    // Superseded anatomy edits should not queue full offline bakes.
+    detach(template==='Footsie'&&!!pending)
     if(reuse)return refreshFace(template)
     pending=key
     const token=generation
@@ -138,7 +141,7 @@ export function previewBake(ctx,swap,failed,live=liveRoutine){
         async function startLive(){
           // Clothing picks the decoded, posed surface. Keep the fitting pose
           // during a cache miss instead of solving the full outfit twice.
-          if(token!==generation||timeline||ctx.motion.clothing||starting||info||key===current||liveTemplate===template)return
+          if(token!==generation||!direction||timeline||ctx.motion.clothing||starting||info||key===current||liveTemplate===template)return
           starting=true
           try{
             const result=await live(ctx,template)

@@ -1,3 +1,4 @@
+import {editorName} from '../../app/nixie/brand.js'
 import {packFetch,usePageReader} from '../pack-reader.js'
 import {attr,button,div,h,icon,span} from '../../app/ui.js'
 import {editorFrame,sections} from '../../app/frame.js'
@@ -19,7 +20,7 @@ function showFrame(entry){
     const {root,header,nav,editor,presetPane,stage,layout}=editorFrame()
     root.classList.add('opening')
     const brand=div('brand',attr(h('img'),{src:'./humanoit.png',alt:'',width:24,height:24}),
-      h('strong','pg-brand-name','Humanoit',span('',' Editor')))
+      editorName())
     const open=button('Open',()=>location.assign('./'),'FolderOpen','pg-app-btn','Open project')
     header.append(div('pg-app-tabs',brand,div('pg-app-actions',open)))
     sections(nav,'epic')
@@ -53,8 +54,8 @@ function showFrame(entry){
   }
 }
 
-async function characterFiles(){
-  let present=await nativeFiles()
+async function characterFiles(report){
+  let present=await nativeFiles(report)
   if(!present)return
   if(missingCharacter(present).length){
     const {characterSetup}=await import('../../app/character-setup.js')
@@ -106,7 +107,7 @@ function activate(view){
     navigator.locks.request(workspaceLock,{ifAvailable:true},async lock=>{
       if(!lock)throw Error('Another Humanoit tab is using the editor. Close it and try again.')
       const sw=await controlPack()
-      const present=await characterFiles()
+      const present=await characterFiles(view.status)
       if(!present)return resolve(false)
       view.status('Loading character files…')
       const release=await mount(present,sw)

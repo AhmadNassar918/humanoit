@@ -17,14 +17,16 @@ function thread(kind,x,y){
 function bake(kind,u,source,size){
   const color=new Uint8Array(size*size*4),normal=new Uint8Array(color.length)
   const wool=kind==='wool',contrast=u.g_weaveContrast.value,relief=u.g_weaveNormalStrength.value
+  const textile=u.g_textile.value
   for(let y=0,k=0;y<size;y++)for(let x=0;x<size;x++,k+=4){
     let value,dx,dy
     if(source){
       // The studio tiles encode tangent slopes in RG, yarn height in B
       // and mottled dye in A. Convert them to glTF base and normal maps.
       const tile=source.image.data
-      value=wool?1.59*(tile[k+2]/255-.725):2.64*(tile[k+2]/255-.5)+2.23*(tile[k+3]/255-.5)
-      const factor=(wool?2.24:.86)*relief
+      const pick=tile[k+2]/255-.5,dye=tile[k+3]/255-.5
+      value=textile?2.1*pick+.64*dye:wool?1.59*(tile[k+2]/255-.725):2.64*pick+2.23*dye
+      const factor=textile?2*relief*u.g_normalStrength.value:(wool?2.24:.86)*relief
       dx=(tile[k]/255-.5)*factor
       dy=(tile[k+1]/255-.5)*factor
     }else{
@@ -45,12 +47,15 @@ function bake(kind,u,source,size){
 }
 
 export function weaveMaps(kind,u,defines,tiles,maps){
-  const wool=u.g_woolLoops.value,source=wool||u.g_twill.value
-  const size=source?.image.width||128,tiling=u.g_weaveTiling.value
-  const key=[kind,source?.uuid,u.g_weaveContrast.value,u.g_weaveNormalStrength.value].join('/')
+  const wool=u.g_woolLoops.value,textile=u.g_textile.value,source=wool||textile||u.g_twill.value
+  const size=source?.image.width||128
+  // Native profile tiles carry 12 knit wales or 32 threads across.
+  // weaveTiling controls only an explicitly supplied weave normal map.
+  const tiling=textile?1000/(u.g_yarnPitch.value*(kind==='brushedKnit'?12:32)):u.g_weaveTiling.value
+  const key=[kind,source?.uuid,u.g_weaveContrast.value,u.g_weaveNormalStrength.value,textile&&u.g_normalStrength.value].join('/')
   if(!tiles.has(key))tiles.set(key,bake(kind,u,source,size))
   const {color,normal}=tiles.get(key)
-  const [x,y]=wool?[1000/(12*u.g_woolRepeat.value),1000/(96*u.g_woolCourse.value)]:
+  const [x,y]=textile?[1,1]:wool?[1000/(12*u.g_woolRepeat.value),1000/(96*u.g_woolCourse.value)]:
     defines.CLOTH_TWILL?[2,2.4]:defines.CLOTH_INTERLOCK?[1.7,4.4]:source?[1.84,1.52]:[50/8,61/8]
   function map(data){
     const texture=new DataTexture(data,size,size)

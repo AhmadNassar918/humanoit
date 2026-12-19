@@ -1,15 +1,15 @@
 import {studio} from './material-mode.mjs'
 import {chromium} from 'playwright-core'
 import {mkdir,writeFile} from 'node:fs/promises'
-import {homedir} from 'node:os'
 import {join} from 'node:path'
 import {createHash} from 'node:crypto'
+import {humanoitPaths} from '../../services/humanoit-home.mjs'
 import {unzipSync} from 'fflate'
 import assert from 'node:assert/strict'
 import {makeupTypes,maskList,skinLinear,shiftFoundation,makeupFor,makeupDefaults} from '../../src/portrait/makeup.js'
 
 const port=process.env.PORT||5848
-const out=process.env.HUMANOIT_QA_MAKEUP_OUT||join(homedir(),'Humanoit','PrivateAssets','Review','makeup-'+port)
+const out=process.env.HUMANOIT_QA_MAKEUP_OUT||join(humanoitPaths().privateAssets,'Review','makeup-'+port)
 const url='http://127.0.0.1:'+port+'/editor?qa=1&preset=asian&tab=Style&tool=Makeup&motion=off'
 await mkdir(out,{recursive:true,mode:0o700})
 const browser=await chromium.launch({channel:'chrome',headless:true})
