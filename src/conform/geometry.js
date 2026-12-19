@@ -1,6 +1,6 @@
 // Read geometry only. Materials, external resources, scripts and animation
 // tracks in an artist's file are never needed for point correspondence.
-import {Matrix4,Vector3,Quaternion} from 'three'
+import {Matrix4,Vector3,Quaternion,ShapeUtils,Vector2} from 'three'
 const maxPoints=800000,maxCorners=4800000
 function valid(ok,text){if(!ok)throw Error(text)}
 function check(mesh,pointLimit=maxPoints,cornerLimit=maxCorners){
@@ -16,9 +16,50 @@ function index(str,n,allowEmpty=false){
   valid(Number.isInteger(i)&&i!==0&&Math.abs(i)<=n,'Invalid OBJ index')
   return i<0?n+i:i-1
 }
+// Project along the dominant component of the polygon normal. Keep the
+// original fan for convex faces, including the template's existing diagonals.
+function concaveFaces(points,ids){
+  let x=0,y=0,z=0,scale=0
+  for(let j=0,k=ids.length-1;j<ids.length;k=j++){
+    const a=ids[k]*3,b=ids[j]*3
+    const dx=points[a]-points[b],dy=points[a+1]-points[b+1],dz=points[a+2]-points[b+2]
+    scale=Math.max(scale,dx*dx+dy*dy+dz*dz)
+    x+=(points[a+1]-points[b+1])*(points[a+2]+points[b+2])
+    y+=(points[a+2]-points[b+2])*(points[a]+points[b])
+    z+=(points[a]-points[b])*(points[a+1]+points[b+1])
+  }
+  // Near-collinear template vertices have no stable projection. Preserve
+  // the original diagonal for those and for folded, non-planar faces.
+  const normal=[x,y,z],length=Math.hypot(x,y,z)
+  if(!(length>scale*1e-6))return null
+  const magnitude=normal.map(Math.abs)
+  const axis=magnitude.indexOf(Math.max(...magnitude))
+  const a=(axis+1)%3,b=(axis+2)%3
+  const sign=Math.sign(normal[axis])
+  const n=ids.length
+  for(let j=0;j<n;j++){
+    const i0=ids[(j+n-1)%n]*3,i1=ids[j]*3,i2=ids[(j+1)%n]*3
+    const turn=(points[i1+a]-points[i0+a])*(points[i2+b]-points[i1+b])-
+      (points[i1+b]-points[i0+b])*(points[i2+a]-points[i1+a])
+    if(turn*sign>=0)continue
+    const first=ids[0]*3,tolerance=1e-5*Math.sqrt(scale)*length
+    for(const id of ids){
+      const k=id*3
+      const distance=x*(points[k]-points[first])+y*(points[k+1]-points[first+1])+z*(points[k+2]-points[first+2])
+      if(Math.abs(distance)>tolerance)return null
+    }
+    const contour=ids.map(i=>new Vector2(points[i*3+a],points[i*3+b]))
+    const triangles=ShapeUtils.triangulateShape(contour,[])
+    if(triangles.length!==n-2)return null
+    // Earcut emits counter-clockwise corners on the projected plane.
+    if(sign<0)for(const tri of triangles)tri.reverse()
+    return triangles
+  }
+  return null
+}
 export function readOBJ(input){
   const s=typeof input==='string'?input:new TextDecoder().decode(input)
-  const p=[],uv=[],faces=[],tex=[]
+  const p=[],uv=[],faces=[],tex=[],ids=[],coords=[]
   let name='',start=0,first=-1
   // Single-pass line scanner avoids allocating a second list of all strings.
   while(start<s.length){
@@ -41,14 +82,23 @@ export function readOBJ(input){
       if(first===0&&name==='Fitted body'&&faces.length)break
       if(first<0)first=p.length
     }else if(row[0]==='f'){
-      valid(row.length>=4&&row.length<4096&&faces.length<maxCorners,'Invalid or oversized OBJ polygon.')
-      let a,b,u,v
+      const n=row.length-1
+      valid(n>=3&&row.length<4096&&faces.length+3*(n-2)<=maxCorners,'Invalid or oversized OBJ polygon.')
+      ids.length=coords.length=0
       for(let j=1;j<row.length;j++){
         const [pos,coord]=row[j].split('/')
-        const id=index(pos,p.length/3),tx=index(coord,uv.length/2,true)
-        if(j===1){a=id;u=tx}
-        if(j>=3){faces.push(a,b,id);tex.push(u,v,tx)}
-        b=id;v=tx
+        ids.push(index(pos,p.length/3))
+        coords.push(index(coord,uv.length/2,true))
+      }
+      const tris=n>3&&concaveFaces(p,ids)
+      if(tris){
+        for(const tri of tris)for(const j of tri){
+          faces.push(ids[j])
+          tex.push(coords[j])
+        }
+      }else for(let j=2;j<n;j++){
+        faces.push(ids[0],ids[j-1],ids[j])
+        tex.push(coords[0],coords[j-1],coords[j])
       }
     }
   }
