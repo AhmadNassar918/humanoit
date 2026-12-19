@@ -2,6 +2,7 @@ import {Euler,Quaternion,Vector3} from 'three'
 import {bindKneel} from '../dynamics/kneel-contact.js'
 import {applyLowerLeg,lowerLeg} from '../extremities/lower-leg.js'
 import {ankleBridge} from '../extremities/ankle-bridge.js'
+import {seatedCrease} from '../extremities/knee-fold.js'
 import {configure} from '../posing/poses.js'
 
 const rad=Math.PI/180,axis=new Vector3(1,0,0)
@@ -42,6 +43,7 @@ export function heelSitSolver(body,model,s,rig,clip={}){
   const setup=configure(body)
   const legs=['l','r'].map(tag=>legChain(body,model.rest,tag))
   const contacts=['l','r'].map(tag=>bindKneel(body,model.rest,tag))
+  const crease=seatedCrease(body)
   const ankles=[0,1].map(i=>ankleBridge(lowerLeg(body,model.rest,i),model.rest))
   // The top of the foot faces the floor. Do not report plantar pressure
   // to the standing leg solver or to the preview recorder.
@@ -102,6 +104,7 @@ export function heelSitSolver(body,model,s,rig,clip={}){
     const patches=contacts.map(contact=>contact(frame,compliance,true,braced))
     const calf=patches[0].calf+patches[1].calf,heel=patches[0].heel+patches[1].heel
     Object.assign(frame.kneel,{calf,heel,remaining:Math.max(0,weight-calf-heel)})
+    crease(frame)
   }
   return capture
 }

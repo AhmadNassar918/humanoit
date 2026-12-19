@@ -11,7 +11,7 @@ import {createPoser} from '../posing/index.js'
 import {normals} from '../math/mesh.js'
 import {facePlayer} from './face-player.js'
 import {digitControls} from '../extremities/controls.js'
-import {applyLowerLeg} from '../extremities/lower-leg.js'
+import {applyLowerLeg,finishKnees} from '../extremities/lower-leg.js'
 import {createRetargeter} from './retarget.js'
 
 export function animateIdentity(body,model,s,clip,{bodyTrack=true,faceTrack=true,captureLocal=false,ground=!clip.external,retargeter=createRetargeter}={}){
@@ -52,6 +52,7 @@ export function animateIdentity(body,model,s,clip,{bodyTrack=true,faceTrack=true
         result.footPressure,{time,previous:seek?null:frame?.calfMotion,replay:!seek&&time===at,settings:s.dynamics})
       if(calfMotion)current.calfMotion=calfMotion
       capture?.contact?.(current)
+      current.kneeFold=finishKnees(body,model.rest,current,s.digits)
       if(keys.stance!=null)current.stance=keys.stance
       if(keys.pupil!=null)current.pupil=keys.pupil
     }else current=surface?{...model,...surface}:model

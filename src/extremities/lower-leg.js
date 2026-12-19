@@ -7,6 +7,8 @@ import {bindHeel} from './lower-leg-heel.js'
 import {lowerLegControls} from './foot-response.js'
 import {paths,profile,surfaceModes} from './lower-leg-contours.js'
 import {calfStep} from './lower-leg-motion.js'
+import {calfFibres} from './calf-fibres.js'
+import {kneeFold} from './knee-fold.js'
 
 const at=(p,i)=>new Vector3().fromArray(p,i*3)
 const unit=x=>clamp(x,0,1)
@@ -132,8 +134,9 @@ function bindLeg(body,rest,index){
   const points=[],map=[],samples=[],region=[],v=new Vector3()
   const {anchor}=body,p=rest.positions
   for(let k=0;k<anchor.length;k+=3){
-    if(anchor[k]*sign<=0||anchor[k+1]>.6)continue
+    if(anchor[k]*sign<=0||anchor[k+1]>.67)continue
     region.push(k/3)
+    if(anchor[k+1]>.6)continue
     v.fromArray(p,k).sub(ankle)
     const t=v.dot(up)/length
     if(t>1.03)continue
@@ -172,7 +175,7 @@ function bindLeg(body,rest,index){
     const weights=surfaceModes(t,a,b).map(x=>x*size)
     const height=(t-.38)/.24
     const belly=smooth(.22,-.7,b)*smooth(.24,.54,t)*smooth(.933,.724,t)
-    points.push({k,a,b,weights,belly,fill:size*belly*.03,
+    points.push({k,t,a,b,weights,belly,flux:0,fill:size*belly*.03,
       balance:size*smooth(.82,-.18,b)*(.26+.74*Math.exp(-height*height))})
   }
   // Subtract each mode's first-order volume change in the character's
@@ -192,6 +195,7 @@ function bindLeg(body,rest,index){
       const pt=fields.get(k)
       if(!pt)continue
       const weight=nx*pt.a+nz*pt.b
+      pt.flux+=weight
       area+=weight*pt.balance
       for(let j=0;j<sum.length;j++)sum[j]+=weight*pt.weights[j]
     }
@@ -223,7 +227,24 @@ function bindLeg(body,rest,index){
     const impact=frame.footImpacts?.[index]
     return {space,drive,delta,support,load,impact:Number.isFinite(impact)?unit(impact):0}
   }
-  return {ids,basis,map,points,section,sample,heel,current}
+  const fibres=calfFibres(section,length,points,area)
+  function skinLift(frame,digits,indices,values){
+    const gain=.01*value(digits,sides[index],'calfResponse')
+    const state=frame.calfMotion?.[index]
+    const drive=state?.drive??sample(frame,frame.dynamics?.loads??frame.footLoads).drive
+    fibres.push(drive,state?.glide??0)
+    let peak=0
+    values.fill(0)
+    for(const p of points){
+      const i=indices[p.k/3]
+      if(i<0)continue
+      const mm=1000*gain*Math.abs(p.lift)
+      values[i]=mm/4
+      peak=Math.max(peak,mm)
+    }
+    return {peak,gain}
+  }
+  return {ids,basis,map,points,section,sample,heel,current,fibres,skinLift}
 }
 
 export function lowerLeg(body,rest,index){
@@ -256,12 +277,35 @@ export function motionLegInputs(digits,base){
   return result
 }
 
+// Run *after* the preview's thigh/calf contact, including the leg whose
+// controls are off. On other clips only the opted-in leg is affected.
+export function finishKnees(body,rest,frame,digits){
+  if(!rest?.joints||frame.positions===rest.positions)return
+  let corrections
+  for(let i=0;i<2;i++){
+    const gain=frame.kneel?1:.01*value(digits,sides[i],'calfResponse')
+    if(!gain)continue
+    const leg=lowerLeg(body,rest,i)
+    if(!leg)continue
+    leg.fold??=kneeFold(body,rest,leg,i)
+    const delta=leg.fold(frame,gain)
+    if(delta)(corrections??=[]).push(delta)
+  }
+  return corrections
+}
+
 // Dynamics skins a second time. Remove the posed response before blending
 // joint matrices, then evaluate it once in the solved frame. Never mutate
 // a stored pose or copy the skin for characters with the response off.
 export function beforeLegIK(body,rest,frame,digits,scratch){
   if(!rest?.joints||frame.positions===rest.positions||!sides.some(side=>active(digits,side)))return frame.positions
   scratch.set(frame.positions)
+  if(frame.kneeFold)for(const delta of frame.kneeFold){
+    for(let i=0;i<delta.length;i+=4){
+      const k=delta[i]
+      for(let d=0;d<3;d++)scratch[k+d]+=delta[i+1+d]
+    }
+  }
   applyLowerLeg(body,rest,{...frame,positions:scratch},digits,frame.dynamics?.loads??frame.footLoads,undefined,{undo:true})
   return scratch
 }
@@ -288,11 +332,12 @@ export function applyLowerLeg(body,rest,frame,digits,loads,pressure,motion){
     }
     const drive=state?.drive??sample.drive
     const travel=response*(state?.glide??0),volume=response*(state?.fullness??0)
-    const mix=['gastro','soleus','anterior','lateral','achilles','slide'].map(k=>response*drive[k])
+    if(response)leg.fibres.push(drive,state?.glide??0)
+    const mix=['anterior','lateral','achilles'].map(k=>response*drive[k])
     mix.push(gain('calfDefinition'),gain('shinMuscles'),gain('achillesTransition'))
     const p=frame.positions
-    for(const {k,a,b,weights:w,belly,fill} of leg.points){
-      let r=volume*fill
+    for(const {k,a,b,weights:w,belly,fill,lift} of leg.points){
+      let r=volume*fill+response*lift
       for(let j=0;j<w.length;j++)r+=w[j]*mix[j]
       p[k]+=r*(out.x*a+front.x*b)+travel*belly*up.x
       p[k+1]+=r*(out.y*a+front.y*b)+travel*belly*up.y

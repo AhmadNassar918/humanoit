@@ -1,11 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Quaternion,Vector3} from 'three'
-import {applyLowerLeg,beforeLegIK,lowerLeg,lowerLegDrive,motionLegInputs} from '../../src/extremities/lower-leg.js'
+import {BufferAttribute,BufferGeometry,Matrix4,Quaternion,Vector3} from 'three'
+import {MeshBVH} from 'three-mesh-bvh'
+import {applyLowerLeg,beforeLegIK,finishKnees,lowerLeg,lowerLegDrive,motionLegInputs} from '../../src/extremities/lower-leg.js'
 import {createLowerLegAnatomy} from '../../src/extremities/lower-leg-anatomy.js'
 import {heelInsertion} from '../../src/extremities/leg-cover.js'
 import {bindLegAtlas} from '../../src/extremities/leg-atlas.js'
 import {calfLayers,enclosedVolume} from '../../src/extremities/calf-layers.js'
+import {calfSurface} from '../../src/extremities/calf-surface.js'
 import {calfStep} from '../../src/extremities/lower-leg-motion.js'
 
 // Mirrored tapered tubes. No character, foot pack or pose assets.
@@ -296,6 +298,105 @@ test('both inspectors track the same pose without altering it or accumulating st
     for(let k=0;k<a.positions.length;k++)assert.ok(Math.abs(a.positions[k]-(k%3?1:-1)*b.positions[k])<1e-5)
   }
   assert.deepEqual(frame,before)
+})
+
+test('moving internal sections push the native skin, conserve flux and match the inspector',()=>{
+  const {body,rest,frame}=fixture()
+  const leg=lowerLeg(body,rest,0)
+  const drive={gastro:1,soleus:0,slide:0,anterior:0,lateral:0,achilles:0}
+  const state={drive,glide:0,fullness:0}
+  const digits={left:{calfResponse:100}}
+  frame.calfMotion=[state]
+  const original=frame.positions.slice()
+  applyLowerLeg(body,rest,frame,digits,[1,1],null,{time:0,replay:true,previous:[state]})
+  const map=Int32Array.from({length:body.anchor.length/3},(_,i)=>i)
+  const values=new Float32Array(map.length)
+  const {peak}=leg.skinLift(frame,digits,map,values)
+  assert.ok(peak>2&&peak<9)
+  let flux=0
+  for(const {k,lift,flux:weight} of leg.points){
+    const distance=new Vector3().fromArray(original,k).distanceTo(new Vector3().fromArray(frame.positions,k))
+    assert.ok(Math.abs(distance-Math.abs(lift))<1e-7)
+    assert.ok(Math.abs(values[k/3]*.004-distance)<1e-7)
+    flux+=weight*lift
+  }
+  assert.ok(Math.abs(flux)<1e-10)
+  const prior=values.slice()
+  frame.calfMotion=[{...state,drive:{...drive,gastro:0,soleus:1}}]
+  assert.ok(leg.skinLift(frame,digits,map,values).peak>0)
+  assert.notDeepEqual(prior,values)
+  assert.equal(leg.skinLift(frame,{},map,values).peak,0)
+})
+
+function crossings({positions,indices}){
+  const geometry=new BufferGeometry()
+  geometry.setAttribute('position',new BufferAttribute(positions,3))
+  geometry.setIndex(new BufferAttribute(indices.slice(),1))
+  const tree=new MeshBVH(geometry),ix=geometry.index.array
+  let count=0
+  tree.bvhcast(tree,new Matrix4(),{intersectsTriangles(a,b,i,j){
+    if(i>=j)return false
+    for(let k=0;k<3;k++)for(let l=0;l<3;l++)if(ix[3*i+k]===ix[3*j+l])return false
+    if(a.intersectsTriangle(b,null,true))count++
+    return false
+  }})
+  geometry.dispose()
+  return count
+}
+
+test('a pinched knee rim unfolds without smoothing the opposite leg or baking the correction into IK',()=>{
+  const {body,rest,frame}=fixture()
+  const digits={left:{calfResponse:100}}
+  const surface={positions:frame.positions,indices:body.triangles}
+  // Fold back one row at the rear. Its neighbours on either side of
+  // the knee are connected by skin, unlike two separate contact patches.
+  frame.joints.set([.09,.49,-.39])
+  for(let k=0;k<rest.positions.length;k+=3){
+    const [x,y,z]=rest.positions.subarray(k,k+3)
+    if(x>0&&Math.abs(y-.49)<.001&&z<-.02){
+      frame.positions[k+1]-=.014
+      frame.positions[k+2]-=.003
+    }
+  }
+  const original=frame.positions.slice()
+  assert.ok(crossings(surface)>0)
+  frame.footLoads=[1,1]
+  applyLowerLeg(body,rest,frame,digits,frame.footLoads)
+  frame.kneeFold=finishKnees(body,rest,frame,digits)
+  assert.equal(crossings(surface),0)
+  assert.deepEqual(frame.positions.subarray(original.length/2),original.subarray(original.length/2))
+  const restored=beforeLegIK(body,rest,frame,digits,new Float32Array(original.length))
+  assert.ok(restored.every((x,i)=>Math.abs(x-original[i])<1e-7))
+})
+
+test('a folded material strip yields a closed non-crossing boundary on both legs',()=>{
+  const p=[],f=[]
+  // The third row folds back through the previous row under a closing knee.
+  for(const [y,z] of [[.12,0],[.25,.011],[.235,-.008],[.32,.013]]){
+    const i=p.length/3
+    for(const [x,d] of [[-1,1],[1,1],[1,-1],[-1,-1]])p.push(.02*x,y,z+.004*d)
+    if(!i)continue
+    for(let j=0;j<4;j++){
+      const a=i+j,b=i+(j+1)%4
+      f.push(a-4,b-4,a,a,b-4,b)
+    }
+  }
+  f.push(0,1,2,0,2,3,12,14,13,12,15,14)
+  const part={positions:Float32Array.from(p),indices:Uint16Array.from(f)}
+  assert.ok(crossings(part)>0)
+  for(const right of [false,true]){
+    const shell=calfSurface(part,right)
+    shell.update({ankle:new Vector3(),up:new Vector3(0,1,0),front:new Vector3(0,0,1),out:new Vector3(right?-1:1,0,0)})
+    assert.equal(crossings(shell.output),0)
+    assert.ok(shell.output.positions.every(Number.isFinite))
+    assert.equal(shell.output.volumeRatio,1)
+    const {indices}=shell.output,edges=new Set()
+    for(let i=0;i<indices.length;i++){
+      const a=indices[i],b=indices[i%3===2?i-2:i+1]
+      if(!edges.delete(b*65536+a))edges.add(a*65536+b)
+    }
+    assert.equal(edges.size,0)
+  }
 })
 
 test('posterior layers separate, slide under compression and recover on a seek',()=>{

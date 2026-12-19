@@ -1,9 +1,10 @@
 import {Vector3} from 'three'
 import {clamp,smooth} from '../math/mesh.js'
+import {fibreSample} from './calf-fibres.js'
 
 // Contact is solved in the moving tibial frame. x is lateral, y is
-// distance from the ankle, z is posterior. Each muscle keeps the actual
-// atlas topology. Only its contact envelopes are sampled on a grid.
+// distance from the ankle, z is posterior. Keep atlas connectivity for the
+// material samples; calf-surface reconstructs the closed contact boundary.
 // Grid coordinates: x in 1/136 shin lengths, y in percent; depths,
 // contact margins and displacements in metres. Gains are animation fits.
 const width=65,mid=32,height=101,count=width*height
@@ -235,14 +236,16 @@ export function calfLayers(bindings,space,rows,skinRadius){
   // Axial transport is independent on the two sides of the interface.
   // The slip and widening gains are dimensionless animation fits, not
   // tissue constants. Local cover contributes even at a fixed knee angle.
-  function transport(layer,drive,glide,bend){
+  function transport(layer,drive,glide,bend,fibre){
     const {ref,work:p,id,cache,part}=layer
     const head=id<2
     const effort=part.activation
-    const slide=(head?1:-.32)*(glide+.004*drive.slide)-span*bend*(id===1?.105:head?.048:.064)
+    const slide=-bend*(id===1?.105:head?.048:.064)
     for(let i=0,k=0;i<p.length;i+=3,k+=6){
       const t=ref[i+1],w=smooth(10,37,t)*smooth(101,82,t)
-      const h=clamp(t+w*100*(slide/span+.09*effort*(.62-t*.01)+.17*bend*(t*.01-.65)),0,99.999)
+      const shift=fibre?fibreSample(fibre,t*.01,'shift'):(head?1:-.32)*(glide+.004*drive.slide)/span
+      const rise=fibre?fibreSample(fibre,t*.01,'lift'):0
+      const h=clamp(t+w*100*(slide+shift+.17*bend*(t*.01-.65)),0,99.999)
       const j=Math.floor(h),f=h-j
       const x=(ref[i]-mid)*cell,z=ref[i+2]
       const u=clamp(Math.round(t),0,100)
@@ -264,7 +267,7 @@ export function calfLayers(bindings,space,rows,skinRadius){
       const col=clamp(l/cell+mid,0,width-1.001),r=Math.floor(col)
       const at=r+j*width
       const low=value(inner,at,col-r,f),high=value(outer,at,col-r,f)
-      p[i]=col;p[i+1]=h;p[i+2]=z+w*effort*.002
+      p[i]=col;p[i+1]=h;p[i+2]=z+w*(rise+.001*effort)
       cache[k]=at;cache[k+1]=col-r;cache[k+2]=f;cache[k+3]=smooth(12,25,t)*smooth(106,100,t)
       cache[k+4]=low;cache[k+5]=high
     }
@@ -438,10 +441,10 @@ export function calfLayers(bindings,space,rows,skinRadius){
     if(fitting)layer.origin=mean
     part.slide=1000*(mean-layer.origin)
   }
-  return (frame,drive,glide,bend)=>{
+  return (frame,drive,glide,bend,fibres)=>{
     envelope(bend,drive.flex)
     const load=Math.max(.6*bend,compression())
-    for(const layer of layers)transport(layer,drive,glide,load)
+    for(const layer of layers)transport(layer,drive,glide,load,fibres?.[layer.id])
     contact()
     knee(frame)
     for(const layer of layers)apply(layer,frame)

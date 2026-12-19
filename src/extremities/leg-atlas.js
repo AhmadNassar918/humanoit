@@ -5,6 +5,7 @@ import {coverField} from './lower-leg-anatomy.js'
 import {insertionSteps} from './lower-leg-contours.js'
 import {heelInsertion,legCover} from './leg-cover.js'
 import {calfLayers} from './calf-layers.js'
+import {calfSurface} from './calf-surface.js'
 import {registerLeg} from './leg-registration.js'
 
 const tau=2*Math.PI
@@ -67,6 +68,7 @@ export function bindLegAtlas(body,side,rest,atlas){
   const field=coverField(body,new Map(Array.from({length:99+insertionSteps},(_,i)=>[i-insertionSteps,rows[i-insertionSteps]])),index)
   field(rest.positions,basis)
   const solve=calfLayers(bindings,basis,rows,distance)
+  if(solve)for(const link of bindings)if(link.part.contact)link.shell=calfSurface(link.part,!!index)
   const buffer=new Vector3(),tmp=new Vector3()
   for(const link of bindings){
     const {bind,part,local,bone}=link
@@ -163,8 +165,9 @@ export function bindLegAtlas(body,side,rest,atlas){
       if(part.id==='achilles')seatHeel?.(foot)
       if(!bone)contain(p,space,smooth(1.6,2.42,space.flexion-basis.flexion))
     }
-    solve?.(space,drive,state?.glide??0,smooth(1.6,2.42,angle))
-    for(const {part} of bindings){
+    solve?.(space,drive,state?.glide??0,smooth(1.6,2.42,angle),leg.fibres.update(drive,state?.glide))
+    for(const {part,shell} of bindings){
+      if(shell){shell.update(space);continue}
       const p=part.positions
       let floor=Infinity
       for(let k=1;k<p.length;k+=3)floor=Math.min(floor,p[k])
@@ -173,5 +176,6 @@ export function bindLegAtlas(body,side,rest,atlas){
   }
   // Calibrate once on the actual rest frame, never on the first scrubbed pose.
   if(solve)update(rest)
-  return {atlas:true,map,parts:bindings.map(link=>link.part),current:leg.current,update}
+  return {atlas:true,map,parts:bindings.map(link=>link.shell?.output??link.part),
+    current:leg.current,skinLift:leg.skinLift,update}
 }

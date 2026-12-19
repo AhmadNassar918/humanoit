@@ -1,4 +1,5 @@
 import {smooth} from '../math/mesh.js'
+import {fibreSample} from './calf-fibres.js'
 
 // The posterior compartment is a stack, not four independent ellipses.
 // In each transverse plane the outer face of soleus and the deep faces of
@@ -23,7 +24,7 @@ export function posteriorSection(level){
   const seam=both?(medial.base[0]+medial.base[2]+lateral.base[0]-lateral.base[2])/2:0
   const heads=[medial,lateral].filter(Boolean)
   for(const r of [...heads,soleus,sheet])if(r)r.surface=surface
-  return (drive,cover,rz,fullness)=>{
+  return (drive,cover,rz,fullness,fibres)=>{
     surface.mid=rear+.032*drive.soleus*smooth(.2,.45,t)*smooth(.86,.63,t)
     if(sheet&&Number.isFinite(cover[36])){
       const follow=smooth(.23,.035,t)
@@ -37,7 +38,7 @@ export function posteriorSection(level){
     }
     if(soleus){
       soleus.w=soleus.base[2]
-      soleus.d=soleus.base[3]*(1+.052*drive.soleus+.025*fullness)
+      soleus.d=soleus.base[3]*(fibreSample(fibres[2],t,'scale')+.025*fullness)
     }
     for(const r of heads){
       const sign=r===medial?-1:1
@@ -50,7 +51,8 @@ export function posteriorSection(level){
       const inner=Math.max(sign*x-width,sign*seam+.006)
       r.u=sign*(edge+inner)/2
       r.w=(edge-inner)/2
-      r.d=depth*(1+.095*full+.12*drive.slide*phase+.04*fullness)
+      const fibre=fibres[r===medial?0:1]
+      r.d=depth*(fibreSample(fibre,t,'scale')+.04*fullness)
     }
   }
 }

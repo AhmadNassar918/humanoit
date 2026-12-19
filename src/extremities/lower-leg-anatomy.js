@@ -158,6 +158,7 @@ export function createLowerLegAnatomy(body,side,rest){
     const {space,delta,support}=sample
     const state=frame.calfMotion?.[index]
     const drive=state?.drive??sample.drive
+    const fibres=leg.fibres.update(drive,state?.glide)
     const {out,front,ankle,up,length}=space
     solve(frame.positions,space)
     for(const p of parts){
@@ -185,7 +186,7 @@ export function createLowerLegAnatomy(body,side,rest){
         if(part.key==='anterior')r.v+=.032*activity
         r.limits.length=0
       }
-      posterior?.(drive,cover,rz,state?.fullness??0)
+      posterior?.(drive,cover,rz,state?.fullness??0,fibres)
       for(let i=0;i<rings.length;i++)if(!rings[i].part.layer){
         for(let k=0;k<i;k++)if(!rings[k].part.layer)separate(rings[k],rings[i])
       }
@@ -232,5 +233,5 @@ export function createLowerLegAnatomy(body,side,rest){
       }
     }
   }
-  return {map,parts,update,current:leg.current}
+  return {map,parts,update,current:leg.current,skinLift:leg.skinLift}
 }

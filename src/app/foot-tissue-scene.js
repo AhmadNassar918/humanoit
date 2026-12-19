@@ -46,7 +46,7 @@ export function footTissueScene(viewport,body,state,pick){
   scene.add(pivots)
   let joints
 
-  let skin,anatomy,mesh,surfaceFrame,ready=false,radius=.16,showCalf=false
+  let skin,anatomy,mesh,surfaceFrame,controls,ready=false,radius=.16,showCalf=false
   function add(part){
     const g=new T.BufferGeometry()
     g.setAttribute('position',new T.BufferAttribute(part.positions,3).setUsage(T.DynamicDrawUsage))
@@ -120,6 +120,7 @@ export function footTissueScene(viewport,body,state,pick){
   function update(frame,displayed,digits){
     if(!anatomy)return
     surfaceFrame=frame
+    controls=digits
     skin.update(displayed)
     upload(mesh)
     anatomy.update({...frame,positions:displayed},digits)
@@ -143,7 +144,7 @@ export function footTissueScene(viewport,body,state,pick){
   function paint(){
     if(!ready)return
     const {mode,selected,isolate,layers,axis,cut,opacity}=state
-    const scalar=mode==='ground'||mode==='pressure'||mode==='clearance'
+    const scalar=mode==='ground'||mode==='pressure'||mode==='clearance'||mode==='lift'
     const region=showCalf?bounds:footBounds
     const along=axis||'y'
     clip.normal.set(0,0,0)[along]=-1
@@ -161,7 +162,8 @@ export function footTissueScene(viewport,body,state,pick){
     mesh.material.opacity=scalar?1:opacity/100
     mesh.material.depthWrite=scalar
     const color=mesh.geometry.attributes.color
-    const stats=scalar?skin.measure(mode,surfaceFrame):null
+    const stats=mode==='lift'?anatomy.skinLift(surfaceFrame,controls,skin.map,skin.values):
+      scalar?skin.measure(mode,surfaceFrame):null
     if(!scalar)tint.setHex(tissueColors.skin)
     for(let i=0;i<color.count;i++){
       if(scalar)heat(tint,skin.values[i])
@@ -170,7 +172,7 @@ export function footTissueScene(viewport,body,state,pick){
     color.needsUpdate=true
     for(const m of parts){
       const part=m.userData.part,active=part===selected
-      m.visible=isolate?active:layers.has(part.kind)
+      m.visible=mode!=='lift'&&(isolate?active:layers.has(part.kind))
       const mat=m.material
       mat.color.setHex(tissueColors[part.kind])
       tissues?.paint(mat,part,mode==='anatomy')

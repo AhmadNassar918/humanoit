@@ -64,7 +64,6 @@ export function surfaceModes(t,a,b){
   const seam=(medial[0]+medial[2]+lateral[0]-lateral[2])*.5
   const cleft=back*bell((a-seam)/.18)*bell((t-.753)/.125)
   const waist=back*bell((t-.411)/.139)
-  const heads=1.07*inner+.93*outerHead-.14*cleft-.37*waist
   const flank=bell((b+.54)/.38)*smooth(.39,.86,Math.abs(a))
   const sole=flank*bell((t-calfPeaks.soleus)/.157)*soleus[2]/.72
   const crest=anterior[0]/Math.hypot(anterior[0],anterior[1])
@@ -79,9 +78,7 @@ export function surfaceModes(t,a,b){
   const calfRelief=.063*inner+.056*outerHead-.022*cleft+.033*sole-.025*waist
   const shinRelief=.039*tibial+.029*fibular-.023*front*bell((a-crest+.35)/.174)
     -.019*smooth(.4,.9,a)*bell((b-.53)/.204)*bell((t-.563)/.216)
-  // Slide the visual belly towards the knee on shortening and back under
-  // stretch. This mode redistributes tissue rather than inflating it.
-  const slide=.056*((inner*(t-calfPeaks.medial)+outerHead*(t-calfPeaks.lateral))/.12)
-  return [.118*heads,.082*sole,.078*tibial,.068*fibular,.048*tendon,slide,
+  // The posterior response comes from the moving internal fibre cages.
+  return [.078*tibial,.068*fibular,.048*tendon,
     calfRelief,shinRelief,.068*tendon]
 }

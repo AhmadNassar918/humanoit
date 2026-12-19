@@ -13,7 +13,9 @@ const percent=x=>fmt(x*100,0)+'%'
 const mm=x=>fmt(x,1)+' mm'
 
 function legend(mode,stats,leg){
-  if(mode==='contact')return 'Calf · depth correction vs rest · 0 to '+tissueShiftMm+'+ mm · gray: not modeled'
+  if(mode==='lift')return stats.gain?'Fibre displacement · 0 to 4+ mm · peak '+mm(stats.peak):
+    'Turn up Muscle response on this leg to see the skin displacement'
+  if(mode==='contact')return 'Calf · depth change vs rest · 0 to '+tissueShiftMm+'+ mm · gray: not modeled'
   if(leg&&mode==='activation')return 'Low to high drive · relative animation signal'
   if(mode==='activation')return 'Low to high drive · pads show relative load'
   if(mode==='thickness')return 'Estimated cover · 25+ to 0 mm'
@@ -72,17 +74,17 @@ export function openFootTissue(ctx,leg=false){
   const picker=select('Structure',[['','Select a structure']],'',i=>pick(i===''?null:model.parts[+i]),'ft-parts')
   const isolate=button('Isolate',()=>{
     state.isolate=!state.isolate
-    if(state.isolate&&['pressure','ground','clearance'].includes(state.mode)){
+    if(state.isolate&&['pressure','ground','clearance','lift'].includes(state.mode)){
       state.mode='anatomy'
       overlay.querySelector('select').value=state.mode
     }
     refresh()
   },'Focus','secondary')
-  const overlay=select('Diagnostic overlay',leg?{anatomy:'Anatomy',activation:'Activation',thickness:'Thickness'}:overlays,state.mode,v=>{
+  const overlay=select('Diagnostic overlay',leg?{anatomy:'Anatomy',activation:'Activation',thickness:'Thickness',lift:'Skin response'}:overlays,state.mode,v=>{
     const plantar=mode=>mode==='pressure'||mode==='ground'
     if(scene&&plantar(v)!==plantar(state.mode))scene.focus(plantar(v)?'sole':'three')
     state.mode=v
-    if(['pressure','ground','clearance'].includes(v))state.isolate=false
+    if(['pressure','ground','clearance','lift'].includes(v))state.isolate=false
     refresh()
   })
   const skin=range('Skin',state.opacity,v=>{state.opacity=v;refresh()})
@@ -136,7 +138,7 @@ export function openFootTissue(ctx,leg=false){
     const id=selected?String(model.parts.indexOf(selected)):''
     if(list.value!==id)list.value=id
     cut.querySelector('input').disabled=!state.axis
-    const surface=!state.isolate&&['pressure','ground','clearance'].includes(mode)
+    const surface=!state.isolate&&['pressure','ground','clearance','lift'].includes(mode)
     skin.querySelector('input').disabled=state.isolate||surface
     const stats=scene.paint()
     scale.hidden=mode==='anatomy'
