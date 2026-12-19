@@ -61,6 +61,12 @@ The editor applies a preset’s recommended fill when you choose it. Change it a
 
 Use **Anime face rig** in the viewport settings to switch between the illustrated and standard head within Anime. The illustrated head and grouped hair are preview effects. **Export → Viewport image** captures the visible style. Mesh exports use the underlying character geometry and native head.
 
+### Keep a gaze point while posing
+
+Under **Eyes → Motion → World target**, enter X, Y and Z in centimetres in the character's scene (Y up), or copy the current camera position once. Choose **Hold target**. Orbit the camera or turn the head in **Pose**: the point stays put. Static body and pose edits re-aim the eyes on release. Change coordinates and choose **Update target** to move it.
+
+The two eyes share an approximate direction, not separate near-focus angles. The panel reports travel limits; if a pose puts the point behind the face, the last gaze stays in place. **Release** keeps that expression. Editing gaze manually, undoing or loading a project releases the point. Only the ordinary eye pose is saved. Idle and cursor motion remain independent preview effects.
+
 ## Shape a face in three views
 
 Choose **Hair → Hairstyle → Shadow Blonde · Layered Waves** and preview **Smile** in **Face → Expression**. Open **Face → Precision → Points → Contour**. Select **Upper cheek · L** with **Mirror** on, then drag the point. Hold <kbd>Shift</kbd> to adjust depth. Keep the camera still and switch shading below the viewport.

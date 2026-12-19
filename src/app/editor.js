@@ -18,6 +18,7 @@ import {identityKey,isRigged,checkRig,lockMessage} from '../rig/schema.js'
 import {resetPoint,restoreTab} from './reset.js'
 import {eyePresets,checkedPair} from '../portrait/creator-eyes.js'
 import {eyePlayback} from '../app/eye-playback.js'
+import {aimAtTarget} from './gaze-target.js'
 import {dynamics,isLab} from './dynamics.js'
 import {footLift} from './foot-lift.js'
 import {motionPlayback} from './motion.js'
@@ -231,6 +232,7 @@ const ctx={
           }))return
         }
       }
+      if(scene&&end&&ctx.gazeGoal&&(pose||ctx.tab==='Body'||ctx.s.pose!==ctx.pending.s.pose))aimAtTarget(ctx)
       const adjust=end&&(range||measure||ctx.rebounds)
       if(scene)ctx.draw(!!fit,measure&&!resetFit,adjust,bodyEditing,options.blendPreview)
       else if(adjust)ctx.cachedBounds=ctx.rangeTable()
@@ -262,6 +264,7 @@ const ctx={
     ctx.footLift.cancel(false)
     ctx.beforeFootTests=null
     ctx.footCloseUp=null
+    ctx.gazeGoal=null
     if(newProject){
       ctx.resumeDynamic=null
       if(ctx.assistant.enabled&&!ctx.assistant.openingProject(assistantSignal))ctx.assistant.leaveProject()
