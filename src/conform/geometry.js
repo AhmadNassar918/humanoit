@@ -54,7 +54,7 @@ export function readOBJ(input){
   }
   return check({format:'OBJ',name,positions:new Float32Array(p),uv:new Float32Array(uv),triangles:new Uint32Array(faces),tex:new Int32Array(tex)})
 }
-const lanes={SCALAR:1,VEC2:2,VEC3:3,VEC4:4}
+const lanes={SCALAR:1,VEC2:2,VEC3:3,VEC4:4,MAT4:16}
 const encoding={5120:['getInt8',1,127],5121:['getUint8',1,255],5122:['getInt16',2,32767],5123:['getUint16',2,65535],5125:['getUint32',4,4294967295],5126:['getFloat32',4,1]}
 export function readGLB(bytes,{scan=false}={}){
   // Dense scan inputs are reduced in a temporary worker. Correspondence
@@ -118,14 +118,38 @@ export function readGLB(bytes,{scan=false}={}){
   const {name,i,prim}=candidates.sort((a,b)=>Number(b.main)-Number(a.main)||b.count-a.count)[0]
   const positions=values(prim.attributes.POSITION,3)
   const p=new Vector3(),m=matrix(i)
+  const skin=raw.skins?.[nodes[i].skin],sets=[]
+  for(let s=0;skin&&prim.attributes['JOINTS_'+s]!==undefined&&prim.attributes['WEIGHTS_'+s]!==undefined;s++)
+    sets.push({joints:values(prim.attributes['JOINTS_'+s],4),weights:values(prim.attributes['WEIGHTS_'+s],4)})
   // glTF is always in metres, with Y up. Internal fit coordinates use cm.
-  for(let j=0;j<positions.length;j+=3)p.fromArray(positions,j).applyMatrix4(m).multiplyScalar(100).toArray(positions,j)
+  if(sets.length){
+    // A skinned mesh is drawn where its joints put it. That pose can differ
+    // from the node transform in rotation and scale.
+    valid(sets.every(s=>s.joints.length===4*positions.length/3&&s.weights.length===s.joints.length),'Invalid GLB skin.')
+    const inverse=skin.inverseBindMatrices!==undefined&&values(skin.inverseBindMatrices,16)
+    const bones=skin.joints.map((j,k)=>inverse?new Matrix4().fromArray(inverse,16*k).premultiply(matrix(j)):matrix(j))
+    const q=new Vector3()
+    const held=(j,joint)=>{
+      valid(bones[joint],'Invalid GLB skin.')
+      return p.fromArray(positions,j).applyMatrix4(bones[joint])
+    }
+    for(let j=0,k=0;j<positions.length;j+=3,k+=4){
+      let sum=0
+      q.set(0,0,0)
+      for(const {joints,weights} of sets)for(let d=k;d<k+4;d++)if(weights[d]>0){
+        q.addScaledVector(held(j,joints[d]),weights[d])
+        sum+=weights[d]
+      }
+      // Three.js gives a vertex without weights to its first listed joint.
+      if(!sum){q.copy(held(j,sets[0].joints[k]));sum=1}
+      q.multiplyScalar(100/sum).toArray(positions,j)
+    }
+  }else for(let j=0;j<positions.length;j+=3)p.fromArray(positions,j).applyMatrix4(m).multiplyScalar(100).toArray(positions,j)
   const uv=!scan&&prim.attributes.TEXCOORD_0!=null?values(prim.attributes.TEXCOORD_0,2):new Float32Array(0)
   const triangles=prim.indices!=null?values(prim.indices,1,'index'):Uint32Array.from({length:positions.length/3},(_,i)=>i)
   valid(triangles.length%3===0,'Incomplete triangle in GLB.')
   const tex=scan?new Int32Array(0):uv.length?Int32Array.from(triangles):new Int32Array(triangles.length).fill(-1)
   const joints=new Map()
-  const skin=raw.skins?.[nodes[i].skin]
   if(skin)for(const j of skin.joints){
     const id=nodes[j]?.name
     if(id&&typeof id==='string'){
