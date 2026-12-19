@@ -5,6 +5,7 @@ import {inspectionSurface} from '../extremities/foot-inspection.js'
 import {lowerLegMaterials} from './lower-leg-material.js'
 
 export const tissueColors={bone:0xe3d4b8,muscle:0xcc6152,tendon:0x98c6d4,pad:0xefab43,skin:0xe6b8a5}
+export const tissueShiftMm=40
 const cool=new T.Color(0x355776),warm=new T.Color(0xfbd863),hot=new T.Color(0xff5428)
 function heat(color,x){
   const t=T.MathUtils.clamp(x,0,1)
@@ -50,6 +51,7 @@ export function footTissueScene(viewport,body,state,pick){
     const g=new T.BufferGeometry()
     g.setAttribute('position',new T.BufferAttribute(part.positions,3).setUsage(T.DynamicDrawUsage))
     if(part.uv)g.setAttribute('uv',new T.BufferAttribute(part.uv,2))
+    if(part.contact)g.setAttribute('color',new T.BufferAttribute(new Float32Array(part.positions.length),3).setUsage(T.DynamicDrawUsage))
     g.setIndex(new T.BufferAttribute(part.indices,1))
     const m=new T.Mesh(g,new T.MeshStandardMaterial({roughness:.65,side:T.DoubleSide,clippingPlanes:planes}))
     m.userData.part=part
@@ -172,6 +174,17 @@ export function footTissueScene(viewport,body,state,pick){
       const mat=m.material
       mat.color.setHex(tissueColors[part.kind])
       tissues?.paint(mat,part,mode==='anatomy')
+      const shift=mode==='contact'&&!!part.contact
+      if(mat.vertexColors!==shift){mat.vertexColors=shift;mat.needsUpdate=true}
+      if(shift){
+        const attr=m.geometry.attributes.color
+        mat.color.setHex(0xffffff)
+        for(let i=0;i<attr.count;i++){
+          heat(tint,1000*part.contact[i]/tissueShiftMm)
+          tint.toArray(attr.array,3*i)
+        }
+        attr.needsUpdate=true
+      }else if(mode==='contact')mat.color.setHex(0x58636b)
       if(mode==='activation')heat(mat.color,part.kind==='pad'?part.pressure:part.activation)
       if(mode==='thickness'&&Number.isFinite(part.thickness))heat(mat.color,1-part.thickness/25)
       mat.emissive.setHex(active?0x38595f:0)

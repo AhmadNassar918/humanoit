@@ -5,6 +5,7 @@ import {applyLowerLeg,beforeLegIK,lowerLeg,lowerLegDrive,motionLegInputs} from '
 import {createLowerLegAnatomy} from '../../src/extremities/lower-leg-anatomy.js'
 import {heelInsertion} from '../../src/extremities/leg-cover.js'
 import {bindLegAtlas} from '../../src/extremities/leg-atlas.js'
+import {calfLayers,enclosedVolume} from '../../src/extremities/calf-layers.js'
 import {calfStep} from '../../src/extremities/lower-leg-motion.js'
 
 // Mirrored tapered tubes. No character, foot pack or pose assets.
@@ -295,6 +296,50 @@ test('both inspectors track the same pose without altering it or accumulating st
     for(let k=0;k<a.positions.length;k++)assert.ok(Math.abs(a.positions[k]-(k%3?1:-1)*b.positions[k])<1e-5)
   }
   assert.deepEqual(frame,before)
+})
+
+test('posterior layers separate, slide under compression and recover on a seek',()=>{
+  // Closed boxes with deliberately overlapping faces, in the moving shin frame.
+  const faces=Uint16Array.of(0,2,1,0,3,2,4,5,6,4,6,7,0,1,5,0,5,4,
+    1,2,6,1,6,5,2,3,7,2,7,6,3,0,4,3,4,7)
+  function box(id,l,r,back,front){
+    const bind=Float32Array.of(l,.17,back,r,.17,back,r,.28,back,l,.28,back,
+      l,.17,front,r,.17,front,r,.28,front,l,.28,front)
+    return {bind,part:{id,indices:faces,positions:bind.slice(),activation:0}}
+  }
+  const links=[box('medial',-.025,.003,-.046,-.023),box('lateral',-.003,.025,-.046,-.023),
+    box('soleus',-.026,.026,-.029,-.009),box('tibia',-.01,.01,-.008,.014),
+    box('fibula',.022,.027,-.006,.006),box('femur',-.01,.01,.015,.025)]
+  assert.ok(Math.abs(enclosedVolume(links[0].bind,faces)-.028*.11*.023)<1e-10)
+  const space={ankle:new Vector3(),up:new Vector3(0,1,0),out:new Vector3(1,0,0),front:new Vector3(0,0,1),length:.4}
+  const rows=Array.from({length:99},()=>({section:[0,0,.06,.06],cover:new Float32Array(48).fill(.06)}))
+  const solve=calfLayers(links,space,rows,()=>.06)
+  function pose(radius){
+    for(const link of links)link.part.positions.set(link.bind)
+    for(const row of rows)row.cover.fill(radius,30,43)
+    solve(space,{slide:0,flex:0},0,0)
+  }
+  pose(.06) // calibration at bind time
+  const [a,b,c]=links.map(link=>link.part)
+  const fitted=enclosedVolume(a.positions,faces)
+  assert.equal(a.volumeRatio,1)
+  pose(.06)
+  const neutral=a.positions.slice()
+  assert.ok(a.positions[3]<b.positions[0])
+  assert.ok(a.positions[14]<c.positions[2])
+  pose(.042)
+  assert.ok(b.slide<c.slide&&c.slide<a.slide&&a.slide<0)
+  assert.ok(Math.max(...a.contact)>.001)
+  // On this coarse, overfilled fixture the medial head runs out of room.
+  // Expose that loss; never report the requested volume instead.
+  const ratio=enclosedVolume(a.positions,faces)/fitted
+  assert.ok(ratio>0&&ratio<.95)
+  assert.equal(a.volumeRatio,ratio)
+  assert.ok(Math.abs(b.volumeRatio-1)<.001&&Math.abs(c.volumeRatio-1)<.001)
+  for(const link of links.slice(3))assert.deepEqual(link.part.positions,link.bind)
+  pose(.06)
+  assert.deepEqual(a.positions,neutral)
+  assert.ok(a.contact.every(x=>x<1e-7))
 })
 
 test('atlas fitting separates the two legs, preserves bone lengths and resets across seeks',()=>{

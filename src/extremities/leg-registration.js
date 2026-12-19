@@ -82,7 +82,8 @@ function describe(atlas){
       const a=remap.get(indices[j]),b=remap.get(indices[j+1]),c=remap.get(indices[j+2])
       if(a!=null&&b!=null&&c!=null)faces.push(a,b,c)
     }
-    const refined=refine(vertices,faces,kind==='bone'?12:9)
+    const belly=['medial','lateral','soleus'].includes(id)
+    const refined=refine(vertices,faces,kind==='bone'?12:belly?6:9)
     const uv=kind==='bone'?null:new Float32Array(vertices.length*2)
     if(uv)vertices.forEach(([x,h],i)=>{uv[2*i]=(x-lo)/(hi-lo);uv[2*i+1]=(h-min)/(max-min)})
     parts.push({id,label,key,kind,digit,uv,vertices,indices:refined})

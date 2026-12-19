@@ -1,7 +1,7 @@
 import {attr,button,choose,div,fmt,h,pressed,select,span,tool} from './ui.js'
 import {createFootAnatomy} from '../extremities/foot-anatomy.js'
 import {createLowerLegAnatomy} from '../extremities/lower-leg-anatomy.js'
-import {footTissueScene,tissueColors} from './foot-tissue-scene.js'
+import {footTissueScene,tissueColors,tissueShiftMm} from './foot-tissue-scene.js'
 import {bindLegAtlas} from '../extremities/leg-atlas.js'
 import {legAtlas} from '../platform/leg-atlas.js'
 import './foot-tissue.css'
@@ -13,6 +13,7 @@ const percent=x=>fmt(x*100,0)+'%'
 const mm=x=>fmt(x,1)+' mm'
 
 function legend(mode,stats,leg){
+  if(mode==='contact')return 'Calf · depth correction vs rest · 0 to '+tissueShiftMm+'+ mm · gray: not modeled'
   if(leg&&mode==='activation')return 'Low to high drive · relative animation signal'
   if(mode==='activation')return 'Low to high drive · pads show relative load'
   if(mode==='thickness')return 'Estimated cover · 25+ to 0 mm'
@@ -147,7 +148,9 @@ export function openFootTissue(ctx,leg=false){
       const sole=selected.support
       const support=sole?'Heel '+percent(sole.heel)+' · Forefoot '+percent(sole.forefoot):''
       const cover=Number.isFinite(selected.thickness)?'Cover '+mm(selected.thickness):''
-      readout.textContent=[drive,length,support,cover,'Floor '+mm(selected.ground)].filter(Boolean).join(' · ')
+      const volume=Number.isFinite(selected.volumeRatio)?'Volume '+fmt(selected.volumeRatio*100,1)+'%':''
+      const slide=Number.isFinite(selected.slide)?'Slide '+mm(selected.slide):''
+      readout.textContent=[drive,length,support,volume,slide,cover,'Floor '+mm(selected.ground)].filter(Boolean).join(' · ')
     }else readout.textContent=model.parts.length+' structures · '+state.side+(leg?' lower leg':' foot')
   }
   function render(){
@@ -183,6 +186,16 @@ export function openFootTissue(ctx,leg=false){
         await createFootAnatomy(body,id)
       if(closed||ticket!==revision){result.dispose?.();return}
       model=result
+      if(leg){
+        const menu=overlay.querySelector('select')
+        const item=menu.querySelector('option[value="contact"]')
+        if(model.parts.some(p=>p.contact)){
+          if(!item)menu.append(new Option('Tissue shift','contact'))
+        }else{
+          item?.remove()
+          if(state.mode==='contact')menu.value=state.mode='anatomy'
+        }
+      }
       if(leg&&!result.atlas)source.textContent='Schematic fit · install Lower leg anatomy in Settings → Integrations → Packages for the atlas.'
       else source.replaceChildren(leg?'Fitted atlas · relative drive, not measured force · ':'Estimated anatomy for animation · ',
         credit,' · © The Database Center for Life Science · CC BY 4.0')
