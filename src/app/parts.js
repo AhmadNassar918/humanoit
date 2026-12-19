@@ -8,6 +8,7 @@ import {handDetailPanel,resetHandSurface,copyHandSurface} from './hand-detail-pa
 import {handLibrary} from './hand-library.js'
 import {clothingPanel,garmentLibrary} from '../clothing/panel.js'
 import {freeMove} from '../posing/ik.js'
+import {supportLocks} from './support-locks.js'
 import {precisionState} from './precision-panel.js'
 import {boneLabel,writeJoint} from './pose-gizmo.js'
 import {propertyReadout} from './inspector.js'
@@ -335,6 +336,7 @@ function poseTools(ctx){
   const tools=div('pad stack',div('split',show,mirror))
   if(ctx.sub==='Skeleton')tools.append(button('Joint visibility',()=>ctx.preferences('overlays'),'Settings','link'))
   tools.append(info('Drag a dot to pose. Select a bone, then drag its ring to twist. Shift-drag to edit one side.'))
+  if(ctx.sub==='Skeleton'&&ctx.s.engine==='epic'&&ctx.model?.skin)tools.append(supportLocks(ctx))
   return tools
 }
 function posturePanel(ctx){
@@ -407,7 +409,7 @@ export function posePanel(ctx){
       onSet(s,value){if(ctx.poseMirror&&other&&other!==id)s.angles[other]=value}
     })
   }),true))
-  panel.append(div('pad',button('Clear pose offsets',()=>ctx.edit(s=>{s.angles={};s.translations={};s.poseOffsets=null;delete s.poseGround;delete s.fittedArms;delete s.keepRootHeight;delete s.footContact},'commit',{panel:true}),'RotateCcw','secondary fill')))
+  panel.append(div('pad',button('Clear pose offsets',()=>ctx.edit(s=>{ctx.supports?.clear();s.angles={};s.translations={};s.poseOffsets=null;delete s.poseGround;delete s.fittedArms;delete s.keepRootHeight;delete s.footContact},'commit',{panel:true}),'RotateCcw','secondary fill')))
   return panel
 }
 export function jointProperties(ctx,id,end=null){
