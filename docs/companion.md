@@ -153,6 +153,8 @@ HUMANOIT_EDITOR_ORIGIN=https://editor.example npm run build:web
 npm run preview:web
 ```
 
+To serve the static editor from a container, build with `npm run build:web` and start `deploy/web.mjs` with `HUMANOIT_WEB_HOST=0.0.0.0` and `PORT` (or build [the static web Dockerfile](../deploy/Dockerfile.web) from the repository root). Publish the container port to an allowed host origin—such as `127.0.0.1:5850`—or build with `HUMANOIT_EDITOR_ORIGIN` set to the exact HTTPS origin. Both `npm run dev` and Companion intentionally stay bound to `127.0.0.1`; run Companion on the host computer alongside the browser rather than exposing port `5868` across a container bridge.
+
 The web build stages only approved service files, dependencies and notices. It emits a versioned archive and a manifest under `output/web/companion/`. Serve these with the editor from the same origin. The browser constructs the command locally from its own origin and validated package metadata. The local `npm run dev` build clears any deployment-specific origin.
 
 The separate `npm run build:companion` target still builds optional native launchers with pinned Node runtimes under `output/companion/`. The website does not include these. Set the deployed site's CSP to permit the loopback destinations in [the preview server](../deploy/web.mjs) and keep the approval popup's opener relationship intact.
