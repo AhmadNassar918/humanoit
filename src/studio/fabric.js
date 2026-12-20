@@ -73,6 +73,7 @@ uniform bool nativeTiles;
 ${footSkinGLSL}
 ${handSkinGLSL}
 #ifdef STUDIO_PREVIEW
+uniform float studioOpacity;
 uniform vec3 studioClayTint;
 uniform float studioClayRoughness;
 float studioCut(){
@@ -150,10 +151,9 @@ SurfaceInfo surfaceAt(float facing,float nasal) {
  float fibres=0.,speck=0.;
  float suit,seam,stocking=0.;
  vec3 fabric;
- // Show clothing controls actual garments. The same neutral Studio
- // surface remains wherever a fitted mesh does not replace it.
  #ifdef STUDIO_PREVIEW
-   suit=aaPositive(studioCut());
+   // Fade the material mask once, before color, relief and lighting diverge.
+   suit=aaPositive(studioCut())*studioOpacity;
    seam=0.;
    fabric=studioFabric;
  #else
@@ -221,7 +221,7 @@ export async function createSurface(body,{studio=false}={}){
   const overrides=createOverrides(),makeup=makeupMaterial(),slots=slotSurface()
   const uniforms={
     ...slots.uniforms,
-    studioFabric:{value:new T.Color()},animePreview:{value:false},...animeUniforms(),
+    studioFabric:{value:new T.Color()},studioOpacity:{value:1},animePreview:{value:false},...animeUniforms(),
     animeHead:{value:false},animeViewToHead:{value:new T.Matrix4()},animeJawOpen:{value:0},
     studioClayTint:{value:new T.Color()},studioClayRoughness:{value:.63},
     ...overrides.uniforms,...makeup.uniforms,...complexion.uniforms,...skin.uniforms,skinRenderFlags:{value:new T.Vector2(1,1)},
@@ -543,7 +543,7 @@ export async function createSurface(body,{studio=false}={}){
           // materials. Its width is in pixels and follows the cut in pose.
           float cut=studioCut();
           float width=max(.0001,fwidth(cut));
-          float hem=1.-smoothstep(.08,.94,abs(cut)/width);
+          float hem=studioOpacity*(1.-smoothstep(.08,.94,abs(cut)/width));
           if(!(meshTop||meshShorts))outgoingLight*=1.-vec3(.62,.90,.86)*animeDetailInk*hem;
         }
       #endif
@@ -554,8 +554,8 @@ export async function createSurface(body,{studio=false}={}){
   }
   function refreshBaseTint(){
     uniforms.baseTint.value.set(baseColor??uniforms.skinColor.value)
-    // Only the tint blends. The one-piece stays opaque and keeps its fabric shading.
-    uniforms.studioFabric.value.set(studioTint.color).lerp(uniforms.skinColor.value,1-studioTint.opacity/100)
+    uniforms.studioFabric.value.set(studioTint.color)
+    uniforms.studioOpacity.value=studioTint.opacity/100
   }
   function quality(q){
     const flags=currentQuality(q)?.flags

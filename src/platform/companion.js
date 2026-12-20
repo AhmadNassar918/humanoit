@@ -26,6 +26,17 @@ export function ensureCompanion(key,{signal,interactive=true,migration=false}={}
   return client.ensure(key,{signal,interactive,...(migration?{migration:true}:{})})
 }
 
+export async function mcpLauncher(signal){
+  if(!web)return
+  const ready=await ensureCompanion('mcp',{signal}).catch(()=>{
+    throw Error('Could not reach Companion. Check that it is running and try again.')
+  })
+  signal.throwIfAborted()
+  const launcher=currentCompanion().services.mcp
+  if(!ready||!launcher?.available)throw Error(launcher?.reason||'MCP is off. Connect Companion and try again.')
+  return launcher
+}
+
 export async function localFetch(key,url,options={}, {interactive=true}={}){
   if(!web)return fetch(url,options)
   const {signal,...init}=options

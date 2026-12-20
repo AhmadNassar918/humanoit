@@ -5,7 +5,7 @@ import {accessorySettings} from './accessories.js'
 import {loadAccessories} from '../../content/accessory-library.js'
 import {starter} from '../../content/starter.js'
 import {currentCompanion} from '../../platform/companion.js'
-import {libraryStatus,librarySupport,markLibrarySeen} from '../../platform/content.js'
+import {libraryStatus,markLibrarySeen} from '../../platform/content.js'
 import {packageSize,terms,transferPackage} from '../package-install.js'
 import {attr,button,div,h,info,span} from '../ui.js'
 
@@ -86,7 +86,7 @@ export function contentLibrary(signal,folder){
   const element=div('content-library',h('h3','package-section','Humanoit Content Library'),
     contents,rows.map(row=>row.element),guide,accessorySettings(signal))
   async function load(data){
-    guide.hidden=folder||!currentCompanion()?.connected||!!currentCompanion().services.packages?.updates&&librarySupport()!=='upgrade'
+    guide.hidden=folder||!currentCompanion()?.connected||currentCompanion().services.packages?.updates==='standalone'
     if(!folder&&element.isConnected&&!element.closest('[hidden]'))markLibrarySeen()
     await Promise.all(rows.map(row=>row.check(data)))
   }

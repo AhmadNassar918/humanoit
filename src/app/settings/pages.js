@@ -67,7 +67,7 @@ function fabric(ctx,draft,change,studio){
   const name=studio?'Studio one-piece':'Base layer'
   const color=attr(h('input'),{type:'color','aria-label':name+' color'})
   const hex=attr(h('input','base-hex'),{type:'text','aria-label':name+' hex color',maxlength:7,spellcheck:false})
-  const opacity=attr(h('input'),{type:'range',min:0,max:100,step:1,'aria-label':'Tint opacity'})
+  const opacity=attr(h('input'),{type:'range',min:0,max:100,step:1,'aria-label':'Fabric opacity'})
   const percent=h('output')
   function refresh(){
     color.value=studio?draft.studioOnePiece.color:draft.baseLayerColor??ctx.s.look.skin
@@ -94,8 +94,8 @@ function fabric(ctx,draft,change,studio){
   const panel=div('base-layer-settings',titleRow(studio?'Fabric tint':'Export base layer',
     button(studio?'Reset tint':'Reset color',()=>apply(null),'RotateCcw','link')),
     div('split',span('',studio?'Tint color':'Top and shorts'),div('swatches',h('label','add-color',color),hex)),
-    studio&&div('split tint-opacity',span('','Tint opacity'),opacity,percent),
-    info(studio?'Turn off Show clothing in Full to see the tint over the opaque fabric.':
+    studio&&div('split tint-opacity',span('','Fabric opacity'),opacity,percent),
+    info(studio?'At 0%, the Studio one-piece disappears. Wardrobe items and exports stay unchanged.':
       'Applies to the fitted layer in texture exports. Reset to follow each character’s skin color.'))
   bindColors(panel)
   return panel
