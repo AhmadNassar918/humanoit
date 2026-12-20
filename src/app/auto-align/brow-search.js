@@ -1,6 +1,7 @@
 const names=['right','left']
-const keys=['hairStart','hairEnd','hairHead','hairDip','hairBodyY','hairPeak','hairTail','hairApex',
+const keys=['hairStart','hairEnd','hairHead','hairDip','hairBodyY','hairPeak','hairBend','hairTail','hairApex',
   'hairInnerWidth','hairMidWidth','hairOuterWidth','hairBrush','hairTuft','hairGauge','hairFan','hairSpread']
+const shared=['browLength','browDensity','browSoftness','browFill']
 const clamp=(x,l=0,h=100)=>Math.min(h,Math.max(l,x))
 const mean=a=>a.reduce((s,v)=>s+v,0)/Math.max(1,a.length)
 const round=x=>Math.round(clamp(x,-100,100))
@@ -64,7 +65,7 @@ function differences(a,b){
       if(delta)changes.push({side,key,delta})
     }
   }
-  for(const key of ['browLength','browColor','browDensity','browSoftness']){
+  for(const key of [...shared,'browColor']){
     if(a.look[key]!==b.look[key])changes.push({key,before:a.look[key],after:b.look[key]})
   }
   return changes
@@ -82,10 +83,18 @@ export async function searchBrows(state,sampler,target,progress){
   const initial=await evaluate(state)
   let {look,values,tone,warmth}=guess(target)
   const active=target.support.map(n=>n>=4)
-  // With only one visible side, lock shared silhouette and density.
+  // Fill darkens the skin even with pale strands. Check it on the original
+  // groom first so a tint correction alone can preserve a good shape.
   const both=active.every(Boolean)
-  const shared=['browLength','browDensity','browSoftness']
-  if(!both)for(const k of shared)look[k]=state.look[k]
+  let tintOnly=initial
+  if(both){
+    for(const browFill of [0,25,50,75,100]){
+      if(browFill===(state.look.browFill??0))continue
+      const trial=await evaluate({...state,look:{...state.look,browFill}})
+      if(trial.total<tintOnly.total)tintOnly=trial
+    }
+    look.browFill=tintOnly.state.look.browFill??0
+  }else for(const k of shared)look[k]=state.look[k]
   const seed=combine(state,look,active.map(ok=>ok?values:null))
   let best=await evaluate(seed)
   // A faint patch can be a pale fibre or dark skin tint between sparse
@@ -149,7 +158,9 @@ export async function searchBrows(state,sampler,target,progress){
   }
   // Require a real image change beyond readback noise. Do not improve
   // one side by severely degrading an already matched opposite brow.
-  if(!(best.total<.98*initial.total)||best.cost.some((v,i)=>v>initial.cost[i]*1.1+1))best=initial
+  const improves=q=>q.total<.98*initial.total&&q.cost.every((v,i)=>v<=initial.cost[i]*1.1+1)
+  if(!improves(best))best=initial
+  if(improves(tintOnly)&&tintOnly.total<=best.total)best=tintOnly
   const changes=differences(state,best.state)
   const sides=names.map((side,i)=>({side,samples:target.support[i],start:initial.cost[i],end:best.cost[i]}))
   const info={changes,changed:changes.length,sides,start:initial.total,end:best.total,units:'rendered profile loss',renders}

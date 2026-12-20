@@ -72,6 +72,8 @@ test('unsafe states never fall back to a dressed or animated body comparison',as
   await assert.rejects(captureBranch({...ctx,motion:{active:true}},'body',options),/playback/)
   await assert.rejects(captureBranch({...ctx,drawnDentalPose:'smile'},'head',options),/dental/)
   await assert.rejects(captureBranch({...ctx,model:{head:{inspectTeeth:true}}},'body',options),/dental/)
+  await assert.rejects(captureBranch({...ctx,s:{pose:'relaxed',angles:{upperarm_l:[0,-75,0]}}},
+    'body',{...options,bodyReview:true}),/replaces your custom stance/)
   await assert.rejects(captureBranch(ctx,'body',options),/Creator/)
   await assert.rejects(captureBranch(ctx,'clothing',options),/outfit/)
   assert.deepEqual(ctx,before)

@@ -13,6 +13,7 @@ export function motionOutfit(items,template){
       item={...item}
       delete item.baseCoverage
     }
+    if(item.type==='sandTop')item={...item,cutVersion:'measured-chest-1'}
     const stocking=item.type==='stocking'
     if(!item.regions||item.type==='sunveil'||streamed&&!stocking)return item
     const {name,region,regions,drape,authoredDrape,...cut}=item

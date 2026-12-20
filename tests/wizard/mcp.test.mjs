@@ -221,3 +221,36 @@ test('a connected assistant can start ideation immediately after references and 
   assert.deepEqual(schedule.blockers,[])
   assert.match(schedule.action,/ideation/i)
 })
+
+test('resumed Body poll separates captures from solves, preserves constraints and checks all approved views',async()=>{
+  const state={...createWizard(),id:wizardId,revision:8,started:true}
+  const views=['body-front','body-side','body-back'].map(key=>state.nodes.previews.outputs[key]=crypto.randomUUID())
+  state.nodes.previews.status='approved'
+  const node=state.nodes.body
+  node.status='working'
+  node.outputs['fit-preview']=crypto.randomUUID()
+  node.summary='Kept artist pins on working copy'
+  const ctx={s:{engine:'epic',targets:{21:44},angles:{hand_r:[1,0,0]}}}
+  const read=async()=>commands[poll].outputSchema.parse(await dispatchWizard(
+    async()=>({id:wizardId,revision:state.revision,state}),ctx,poll,{wizardId},opts)).state.nodes.body
+  let body=await read()
+  assert.equal(body.bodySolve,undefined)
+  assert.match(body.nextStep.action,/No Body photo solve recorded.*Recapturing.*refitOnCopy:true.*fit manually/)
+  assert.deepEqual(body.fitInputs.pins,['body.21'])
+  node.decision='rejected'
+  node.bodyPreviewRevision=5
+  node.bodySolve={views,revision:6,applied:true,summary:'Left wrist 24 mm low'}
+  node.summary='New progress'
+  body=await read()
+  assert.deepEqual(body.bodySolve,node.bodySolve)
+  assert.equal(body.bodyPreviewRevision,5)
+  assert.match(body.nextStep.action,/rejection.*Left wrist 24 mm low.*predate.*fitInputs/)
+  node.bodyPreviewRevision=7
+  node.bodySolve.applied=false
+  assert.match((await read()).nextStep.action,/made no change.*Recapturing/)
+  state.nodes.previews.outputs['body-back']=crypto.randomUUID()
+  body=await read()
+  assert.equal(body.bodySolve,undefined)
+  assert.match(body.nextStep.action,/No Body photo solve recorded/)
+  assert.ok(node.bodySolve)
+})

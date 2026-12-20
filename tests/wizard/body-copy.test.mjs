@@ -25,10 +25,12 @@ const bundle=await build({
     `}))
     builder.onLoad({filter:/\/app\/project-catalog.js$/},()=>({contents:'export const projectStore={id:"folder"}'}))
     builder.onLoad({filter:/\/wizard\/photo-fit.js$/},()=>({contents:`
-      export async function fitPhotos({ctx,checkCopy,signal}){
+      export async function fitPhotos({ctx,checkCopy,signal,onBodySolved}){
         if(ctx.solve)await ctx.solve
         signal.throwIfAborted()
-        checkCopy()
+        checkCopy?.()
+        onBodySolved({applied:!ctx.unchanged})
+        if(ctx.unchanged)return 'No improvement'
         ctx.writes++
         return 'Applied'
       }
@@ -116,4 +118,34 @@ test('revoking file access after a refit receipt stops the solve before releasin
   assert.match(body.summary,/interrupted/)
   assert.equal(assistant.paired,true)
   assistant.disable()
+})
+
+test('only completed Body jobs persist solve results across progress, including unchanged attempts',async()=>{
+  const {wizardCommand,snapshot,ctx,state}=await fixture()
+  const views=['front','side','back'].map(angle=>{
+    const id=crypto.randomUUID()
+    state.images[id]={id,name:angle,mimeType:'image/png'}
+    state.nodes.previews.outputs['body-'+angle]=id
+    return id
+  })
+  const signal=new AbortController().signal,wizardId=state.id
+  const poll=()=>wizardCommand('humanoit_wizard_poll',{wizardId},signal,ctx)
+  const finish=async()=>{
+    let current=await poll()
+    while(current.state.nodes.body.job)
+      current=await wizardCommand('humanoit_wizard_poll',{wizardId,since:current.revision,waitMs:1500},signal,ctx)
+    return current.state.nodes.body.bodySolve
+  }
+  const update=event=>wizardCommand('humanoit_wizard_update',{wizardId,revision:snapshot().revision,event},signal,ctx)
+  const fit={type:'fitPhotos',nodeId:'body'}
+  await poll()
+  await update(fit)
+  const first=await finish()
+  assert.deepEqual(first,{views,revision:snapshot().revision,summary:'Applied',applied:true})
+  await update({type:'progress',nodeId:'body',summary:'Resuming saved project'})
+  assert.deepEqual((await poll()).state.nodes.body.bodySolve,first)
+  ctx.unchanged=true
+  await update(fit)
+  assert.deepEqual(await finish(),{views,revision:snapshot().revision,summary:'No improvement',applied:false})
+  assert.equal(ctx.writes,1)
 })

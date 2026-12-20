@@ -15,20 +15,64 @@ export function bodyInputs(s){
     keepPose:offsets.some(path=>!path.startsWith('angles.')||!portrait(path.slice(7)))}
 }
 
+export function bodyViews(nodes){
+  return ['body-front','body-side','body-back'].map(slot=>nodes.previews?.outputs?.[slot])
+}
+
+// The preview is a photograph of whatever was open. Only the solver can
+// report whether an edit was applied. Neither proves the active file matches.
+function bodyStep(ctx,node,inputs,solve){
+  if(node.job)return {label:'Body job running',action:'Poll until the job clears before editing.'}
+  const rejected=node.decision==='rejected'
+  const draft=node.outputs?.['fit-preview']
+  const action=[]
+  if(rejected)action.push('Read the latest rejection and address the named differences before resubmitting.')
+  if(node.status==='error')action.push('Check the latest error before retrying.')
+  if(!solve)action.push('No Body photo solve recorded for these previews.')
+  else action.push('Latest fitPhotos at revision '+solve.revision+(solve.applied?' applied an edit.':' made no change.'),solve.summary)
+  if(draft){
+    if(solve?.applied&&!(node.bodyPreviewRevision>solve.revision))
+      action.push('The saved fit-preview may predate the edit. Capture the current candidate.')
+    else action.push('A fit-preview only captures the visible body. Recapturing does not change geometry.')
+  }
+  let label
+  if(ctx.supports?.size){
+    label='Support locks active'
+    action.push('Ask the artist to release hand and foot support locks before fitting.')
+  }else if(ctx.s.engine!=='epic'||ctx.fixed||ctx.s.rig){
+    label='Body locked'
+    action.push('Open an editable, unrigged working copy.')
+  }else{
+    const constrained=inputs.pins.length||inputs.keepPose
+    label=rejected?'Revise Body':!solve?'Fit Body':solve.applied?'Verify Body fit':'Investigate unchanged Body'
+    if(constrained){
+      if(inputs.keepPose&&inputs.pose!=='t')action.push('Draft uses a neutral T without these joint corrections. Fit and save a full T on your working copy before review.')
+      action.push('Inspect fitInputs. Default fitPhotos keeps artist pins and custom stance.',
+        'Only with permission on a verified saved copy, refitOnCopy:true with fitInputs.editToken and expectedFile can release pins and resets body pose offsets. Preserve the original first.')
+      if(!inputs.editToken)action.push('For that optional reset, enable project files, open the saved copy and poll again.')
+    }
+    if(!solve)action.push('Verify the active working copy. Run fitPhotos for Body or fit manually against the approved front, side and back.')
+    else action.push('Verify the active file and geometry against the approved front, side and back. Check residuals and correct remaining differences manually or refit.')
+    action.push('Check stance, widths and arm height using humanoit://body and paired pose.upperarm_l.y controls. Inspect humanoit://hands and humanoit://feet.',
+      'Save edits, publish fit-preview with capture:{} and inspect it before review.')
+  }
+  return {label,action:action.join(' ')}
+}
+
 export function bodyHints(ctx,nodes,files){
   const node=nodes.body
-  if(!node||!ctx.s||!['ready','working','error'].includes(node.status))return
+  if(!node)return
+  const views=bodyViews(nodes)
+  const solve=node.bodySolve
+  if(solve&&!views.every((id,i)=>id&&id===solve.views?.[i])){
+    nodes.body={...node}
+    delete nodes.body.bodySolve
+  }
+  if(!ctx.s||!['ready','working','error'].includes(node.status))return
   const fitInputs=bodyInputs(ctx.s)
   if(files&&ctx.origin?.version&&ctx.origin.file?.endsWith('.humanoit'))
     Object.assign(fitInputs,{editToken:bodyEdit(ctx),expectedFile:ctx.origin.file})
-  const constrained=fitInputs.pins.length||fitInputs.keepPose
-  const nextStep=node.job?{label:'Body fit running',action:'Poll for results before editing.'}:
-    ctx.supports?.size?{label:'Support locks active',action:'Ask the artist to release hand and foot support locks before fitting.'}:
-    ctx.s.engine!=='epic'||ctx.fixed||ctx.s.rig?{label:'Body locked',action:'Open an editable, unrigged working copy.'}:
-    node.outputs?.['fit-preview']||node.summary?.includes('artist pin')||node.summary?.includes('on working copy')?{label:'Review Body',action:'Compare the latest front and side with approved views. Check the back, wrists, fingers and feet. Correct arm angles with pose.upperarm_l.y and paired controls. Refresh fit-preview after edits.'}:
-    constrained?{label:'Check inherited constraints',action:'Inspect fitInputs. Default fitPhotos keeps artist pins and custom stance. For a fresh T fit use refitOnCopy:true with fitInputs.editToken and expectedFile only on an authorized saved working copy. Enable project files and poll again if missing. This releases pins and resets body pose offsets in the active project. Preserve the original first.'}:
-    {label:'Fit Body',action:'Use fitPhotos for Body in T stance. Read humanoit://body, humanoit://hands and humanoit://feet. Check signed widths and publish fit-preview with capture:{}.'}
-  nodes.body={...node,fitInputs,nextStep}
+  nodes.body={...nodes.body,fitInputs,nextStep:bodyStep(ctx,node,fitInputs,nodes.body.bodySolve)}
 }
 
 // Only prepare the detached editor snapshot. Never reset the live project

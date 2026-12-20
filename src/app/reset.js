@@ -38,7 +38,7 @@ export function restoreNailPolish(s,base,nail='Toenail'){
 }
 
 const hair=['hair','showHair','hairColor','groom']
-const brows=['browColor','browDensity','browLength','browSoftness']
+const brows=['browColor','browDensity','browFill','browLength','browSoftness']
 const lashes=['creatorLashes']
 const lips=['lipMap',...[...appearanceControls,...accents].filter(c=>c.group==='Lips').map(c=>c.id)]
 const fabric=['tailored','seamTension']

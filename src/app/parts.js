@@ -119,9 +119,10 @@ export function stylePanel(ctx){
       Object.assign(precisionState(ctx),{mode:'Regions',region:'Brows'})
       ctx.switchTab('Face',false,'Precision')
     },'','link'):null),style('browColor','Brow color',hair),
-      field('browDensity','Density',0,100,68),field('browLength','Brow length'),field('browSoftness','Brow softness')),lashPanel(ctx))
+      field('browDensity','Density',0,100,68),epic?field('browFill','Brow fill'):null,
+      field('browLength','Brow length'),field('browSoftness','Brow softness')),lashPanel(ctx))
     if(epic)panel.append(div('pad stack',titleRow('Facial hair'),
-      info('Raise density for stubble. Increase length for a short beard. Use the fitted head in Realistic or Anime fill. Saved in projects only. Mesh exports omit facial hair.'),
+      info('Lower chin coverage for sparse stubble. Set mustache density independently or use −1 to follow beard density and linked coverage. Use the fitted head in Realistic or Anime fill. Saved in projects only. Mesh exports omit facial hair.'),
       style('beardColor','Beard color',hair),
       ...appearanceControls.filter(c=>c.group==='Beard'&&c.type==='range').map(c=>component(ctx,c,look,{onSet:visible}))))
     return panel

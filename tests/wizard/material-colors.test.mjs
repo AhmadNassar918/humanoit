@@ -4,6 +4,7 @@ import {commands} from '../../src/automation/controls-protocol.js'
 import {run} from '../../src/automation/controls.js'
 import {checkedPair,defaultEyes} from '../../src/portrait/creator-eyes.js'
 import {eyeLook} from '../../src/portrait/eye-settings.js'
+import {restoreTab} from '../../src/app/reset.js'
 
 function fixture(settings={}){
   const ctx={
@@ -158,4 +159,49 @@ test('natural lashes cannot disable grooms in either batch order',()=>{
   assert.equal(ctx.s.look.creatorLashes.bEnableGrooms,false)
   set(style)
   assert.equal(ctx.s.look.creatorLashes.bEnableGrooms,true)
+})
+
+test('facial accents are independently editable on a fitted head and reset with the relevant group',()=>{
+  const {ctx,list,set}=fixture({browFill:90,browDensity:100,browColor:'#17130f',lipDepth:8})
+  const before=structuredClone(ctx.s)
+  const names=['browFill','lidShade','liner','jawContour','smileShade','cheekWarmth','lipDepth','lowerLipShade']
+  const changes=names.map((key,i)=>{
+    const id='appearance.'+key,[c]=list(id)
+    assert.equal(c.id,id)
+    assert.deepEqual([c.min,c.max,c.step,c.readOnly],[0,100,1,false])
+    return {id,value:i*10,expected:before.look[key]??0}
+  })
+  for(const invalid of [{expected:1},{value:-1},{value:101},{value:3.5}]){
+    assert.throws(()=>set(changes[0],{...changes[1],...invalid}))
+    assert.deepEqual(ctx.s,before)
+    assert.equal(ctx.undo.length,0)
+  }
+  set(...changes)
+  assert.deepEqual(ctx.undo,[before])
+  for(const {id,value} of changes)assert.equal(list(id)[0].value,value)
+  assert.equal(ctx.s.look.shade,'studio')
+  assert.equal(ctx.s.look.browDensity,100)
+  assert.equal(ctx.s.look.browColor,before.look.browColor)
+  restoreTab(ctx.s,before,'Hair','Brows & lashes')
+  assert.equal(ctx.s.look.browFill,90)
+  assert.equal(ctx.s.look.lipDepth,60)
+  delete ctx.body.head
+  assert.deepEqual(list('browFill'),[])
+})
+
+test('chin coverage and independent mustache density share a reversible MCP edit',()=>{
+  const {ctx,list,set}=fixture({beardDensity:35,beardMustache:60})
+  const before=structuredClone(ctx.s)
+  const [chin]=list('appearance.beardChin'),[mustache]=list('appearance.beardMustacheDensity')
+  assert.equal(chin.value,100)
+  assert.equal(mustache.value,-1)
+  set({id:chin.id,value:15,expected:100},{id:mustache.id,value:90,expected:-1})
+  assert.equal(ctx.s.look.beardChin,15)
+  assert.equal(ctx.s.look.beardMustacheDensity,90)
+  assert.equal(ctx.s.look.beardMustache,60)
+  assert.equal(ctx.s.look.beardDensity,35)
+  assert.deepEqual(ctx.undo,[before])
+  restoreTab(ctx.s,before,'Hair','Brows & lashes')
+  assert.equal(list(chin.id)[0].value,100)
+  assert.equal(list(mustache.id)[0].value,-1)
 })

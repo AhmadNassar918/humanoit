@@ -85,7 +85,7 @@ function largest(mask,w){
   return best
 }
 
-export function silhouetteMarks(pixels,portrait,manual,view){
+export function silhouetteMarks(pixels,portrait,manual,view,inspect){
   const {width:w,height:h}=pixels
   if(Math.min(w,h)<48)throw Error('Image is too small.')
   const component=largest(foreground(pixels),w)
@@ -172,5 +172,6 @@ export function silhouetteMarks(pixels,portrait,manual,view){
     if(view==='front'&&!spread)throw Error('Expected arms extended in a front T-pose.')
     if(view==='side'&&spread)throw Error('Expected a left profile. Check the view order.')
   }
+  inspect?.({component,w,top,end,center,left,right})
   return [center/w,top/h,end/h]
 }

@@ -328,7 +328,7 @@ function inspector(){
         const input=attr(h('input'),{type:'color','aria-label':c.label})
         input.value=l[c.id];input.oninput=()=>{l[c.id]=input.value;paint()};input.onchange=checkpoint
         panel.append(div('row colour',c.label,input))
-      }else panel.append(line(c.label,()=>l[c.id],v=>l[c.id]=v,0,100))
+      }else panel.append(line(c.label,()=>l[c.id],v=>l[c.id]=v,c.min??0,c.max??100))
     }
   }
   if(tab==='Measure')drawMeasures()

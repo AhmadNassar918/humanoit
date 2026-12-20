@@ -1,4 +1,4 @@
-import {bodyEdit,checkBodyCopy} from './body.js'
+import {bodyEdit,bodyViews,checkBodyCopy} from './body.js'
 import {jobFailure,moduleFailure} from '../platform/module-errors.js'
 import {isApparel} from './apparel.js'
 import {bindApparel,ensureApprovedOutfit} from './apparel-binding.js'
@@ -295,7 +295,7 @@ async function submitComparison(ctx,event,options){
   })
   check()
   const target=captureBranchId(nodeId)
-  const result=await captureBranch(ctx,target,options)
+  const result=await captureBranch(ctx,target,{...options,bodyReview:event.type!=='fitPreview'})
   check()
   const headFrame=event.type==='fitPreview'?event.headFrame:state.nodes[nodeId].headFrame
   const file=await comparisonSheet({nodeId:target,reference,result,signal,headFrame,draft:event.type==='fitPreview'})
@@ -390,7 +390,7 @@ async function runJob(start,event,job,ctx){
     if(jobs.get(nodeId)!==job||signal.aborted)return
     await commit(reduceWizard(state,{type:'progress',nodeId,summary}))
   })
-  let outputs,file,scanFile,failure,summary
+  let outputs,file,scanFile,failure,summary,bodyResult
   try{
     signal.throwIfAborted()
     if(job.edits){
@@ -400,7 +400,7 @@ async function runJob(start,event,job,ctx){
         event.type==='fitPortrait'?(await import('./portrait-fit.js')).fitPortrait:(await import('./photo-fit.js')).fitPhotos
       signal.throwIfAborted()
       if(ctx.origin!==origin||ctx.s!==s)throw Error('Project changed. Check the active editor before fitting.')
-      summary=await fit({...options,ctx,onProgress,checkCopy:job.checkCopy})
+      summary=await fit({...options,ctx,onProgress,checkCopy:job.checkCopy,onBodySolved:result=>{bodyResult=result}})
       await ctx.files?.recovery?.flush()
     }else if(event.type==='scan'){
       const folderId=projectStore.id
@@ -432,6 +432,10 @@ async function runJob(start,event,job,ctx){
       const summary=signal.aborted?interruptionSummary(state.nodes[nodeId]):
         jobFailure(error,job.edits)
       next=reduceWizard(state,{type:'progress',nodeId,status:'error',summary})
+    }
+    if(event.type==='fitPhotos'&&nodeId==='body'&&typeof bodyResult?.applied==='boolean'&&next.nodes.body.status==='working'){
+      const views=bodyViews(start.nodes)
+      if(views.every(Boolean))next.nodes.body.bodySolve={views,revision:next.revision,summary:next.nodes.body.summary,applied:bodyResult.applied}
     }
     if(!failure&&event.type==='fitPortrait'&&next.nodes.head.status==='working'){
       const head=next.nodes.head

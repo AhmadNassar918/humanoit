@@ -45,8 +45,12 @@ export function createBeard(data,face,followerMatrix=new Matrix4()){
   const a=new Vector3(),b=new Vector3(),c=new Vector3(),normal=new Vector3(),side=new Vector3(),tip=new Vector3()
   return function update(head,options,positions=head?.anchor){
     const density=sat((options.beardDensity??0)*.01)
+    // Older projects multiply beard density by mustache coverage. Preserve
+    // that setting while an absolute override is active so relinking is exact.
+    const override=options.beardMustacheDensity??-1
+    const mustache=override<0?density*sat((options.beardMustache??85)*.01):sat(override*.01)
     if(mesh)mesh.visible=false
-    if(!head||!density||options.mode==='wire')return
+    if(!head||(!density&&!mustache)||options.mode==='wire')return
     if(!mesh){
       roots=follicles(data)
       const geometry=new BufferGeometry()
@@ -60,13 +64,14 @@ export function createBeard(data,face,followerMatrix=new Matrix4()){
     mesh.material.color.set(options.beardColor??'#392322')
     const position=mesh.geometry.attributes.position
     const scale=head.scale??1,length=sat((options.beardLength??0)*.01)
-    const cheeks=sat((options.beardCheeks??80)*.01),mustache=sat((options.beardMustache??85)*.01)
+    const cheeks=sat((options.beardCheeks??80)*.01),chin=sat((options.beardChin??100)*.01)
     // Posed skin includes per-vertex weld corrections absent from head.anchor.
     // Work back in portrait space so growth still points down the local jaw.
     local.copy(followerMatrix).invert()
     let count=0,triangle
     for(const r of roots){
-      if(r.rank>=density*(r.mustache?mustache:1-r.cheek*(1-cheeks)))continue
+      const coverage=r.mustache?mustache:density*(chin-r.cheek*(chin-cheeks))
+      if(r.rank>=coverage)continue
       // Adjacent roots share a triangle. Never cache across animation frames.
       if(!triangle||triangle.j!==r.j||triangle.k!==r.k||triangle.l!==r.l){
         origin.fromArray(positions,r.j).applyMatrix4(local)

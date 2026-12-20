@@ -13,7 +13,9 @@ test('unsupported stages and cancelled comparisons stop before drawing',async()=
 if(process.env.WIZARD_BROWSER==='1')test('both layouts preserve all four frames and orientation, even on a different capture aspect',async t=>{
   const moduleSource=name=>readFile(new URL('../../src/wizard/'+name+'.js',import.meta.url),'utf8')
   const helper=Buffer.from(await moduleSource('silhouette')).toString('base64')
-  const source=Buffer.from((await moduleSource('comparison')).replace('./silhouette.js','data:text/javascript;base64,'+helper))
+  const body=Buffer.from(await moduleSource('body-outline')).toString('base64')
+  const source=Buffer.from((await moduleSource('comparison')).replace('./silhouette.js','data:text/javascript;base64,'+helper)
+    .replace('./body-outline.js','data:text/javascript;base64,'+body))
   const browser=await chromium.launch({channel:'chrome',headless:true})
   t.after(()=>browser.close())
   const page=await browser.newPage()
@@ -23,7 +25,7 @@ if(process.env.WIZARD_BROWSER==='1')test('both layouts preserve all four frames 
     const layouts=[]
     for(const nodeId of ['body','head','clothing','hair']){
       const portrait=nodeId==='head'||nodeId==='hair'
-      async function frame(side,result){
+      async function frame(side,result,armShift=0){
         const canvas=document.createElement('canvas')
         canvas.width=result?(portrait?360:240):320
         canvas.height=360
@@ -43,7 +45,7 @@ if(process.env.WIZARD_BROWSER==='1')test('both layouts preserve all four frames 
         if(!side)g.fillRect(8,-6,6,5)
         g.fillStyle=side?'#294861':'#635579'
         g.fillRect(-25,35,50,134)
-        if(!side)g.fillRect(10-x,35,2*x-20,17)
+        if(!side)g.fillRect(10-x,35+armShift,2*x-20,17)
         g.fillStyle='#222b39'
         g.fillRect(-25,169,22,122)
         g.fillRect(3,169,22,122)
@@ -72,6 +74,10 @@ if(process.env.WIZARD_BROWSER==='1')test('both layouts preserve all four frames 
           await comparisonSheet(input)
         }
         if(nodeId==='body'){
+          const shifted={...input,result:{...input.result,front:await frame(false,true,-9)}}
+          const miss=await comparisonSheet(shifted).then(()=>'',e=>e.message)
+          if(!miss.includes('Arms')||!miss.includes('high'))throw Error('Missed arm shift: '+miss)
+          await comparisonSheet({...shifted,draft:true})
           const side=input.reference.side
           const bad={...input,reference:{side,front:side}}
           const issue=await comparisonSheet(bad).then(()=>'',e=>e.message)

@@ -41,9 +41,9 @@ export function generationPlan({state,nodeId,job,prompt='',imageIds}){
       'Hold the same scale, level camera, neutral expression, eye height and chin height in both halves. Keep details on the correct anatomical side.'
     )
     if(view){
-      lines.push('Match the full height T-pose in image 2, arms straight out horizontally from the shoulders. Keep both feet flat and level at the same baseline in each view. Leave margins around every fingertip, crown and sole.')
+      lines.push('Match the full height T-pose in image 2, arms straight out horizontally from the shoulders. Keep both feet flat and level at the same baseline in each view. In strict profile the far foot and arm may be hidden behind the near ones. Do not stagger the stance to show them. Leave margins around every fingertip, crown and sole.')
       if(kind==='body'){
-        lines.push('Match the bald scalp, bare feet and fitting outfit in image 2. Dress the character in solid gray-blue opaque fitted short shorts and a snug long-sleeve crop top with the midriff visible. Keep the fitting set near #555866 and leave off accessories. Preserve the precise body outline.')
+        lines.push('Use the bald scalp, bare feet and fitting outfit in image 2 only as a wardrobe guide. Take chest shape and depth exclusively from image 1. Use flat unpadded fabric that follows the actual torso without added volume, cups, shaped seams or painted shadows. Dress the character in solid gray-blue opaque fitted short shorts and a snug long-sleeve crop top with the midriff visible. Keep the fitting set near #555866 and leave off accessories. Preserve the precise body outline.')
       }else lines.push('Use image 2 only for pose and layout. Keep the complete original outfit, accessories, footwear and hair. Match every seam, material and hair detail from image 1.')
       const profile=previews.outputs[kind+'-side']
       if(back&&profile&&!refs.includes(profile)){

@@ -66,6 +66,8 @@ function fixture(t,nodeId='body'){
 
 test('body and head photo fits apply one native edit each and leave original references untouched',async t=>{
   const options=fixture(t),{ctx,state}=options
+  const edits=[]
+  options.onBodySolved=r=>edits.push(r)
   const body=await fitPhotos(options)
   assert.match(body,/Pose.*Body/)
   assert.equal(ctx.s.pose,'t')
@@ -75,6 +77,7 @@ test('body and head photo fits apply one native edit each and leave original ref
   ctx.inputs=[]
   const head=await fitPhotos({...options,nodeId:'head'})
   assert.match(head,/Face/)
+  assert.deepEqual(edits,[{applied:true}])
   assert.equal(ctx.s.head.shape,2)
   assert.deepEqual(ctx.inputs,[['Front','blob:face-front',false],['Left','blob:face-side',false]])
   assert.deepEqual(ctx.s.attachments,{referenceFront:{x:12}})
@@ -132,8 +135,11 @@ test('rejected or cancelled copy refits leave original constraints untouched',as
   const options={...fixture(t),refitOnCopy:true,checkCopy(){}},{ctx}=options
   Object.assign(ctx.s,{targets:{1:80},pose:'stride',angles:{hand_r:[0,1,2]}})
   const before=structuredClone(ctx.s)
+  let outcome
+  options.onBodySolved=r=>{outcome=r}
   ctx.rejectFit=true
   assert.match(await fitPhotos(options),/Kept original/)
+  assert.equal(outcome.applied,false)
   ctx.rejectFit=false
   ctx.afterSolve=()=>options.controller.abort()
   await assert.rejects(fitPhotos(options),{name:'AbortError'})

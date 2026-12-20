@@ -314,6 +314,7 @@ function transition(state,event){
       delete node.headReviews
     }
     node.outputs={...node.outputs,'fit-preview':images[0]}
+    if(node.id==='body')node.bodyPreviewRevision=revision
     // Evidence is not confirmation that a named worker is still present.
     if(!node.agents.length)node.reportedAt=event.time??Date.now()
     return next
@@ -410,6 +411,7 @@ function transition(state,event){
     node.outputs={...node.outputs,'review-sheet':images[0]}
     if(node.apparel)node.apparel={...node.apparel,preview:images[0]}
     delete node.outputs['fit-preview']
+    if(node.id==='body')delete node.bodyPreviewRevision
     if(node.decision==='rejected'&&!event.summary)node.summary='Revised fit ready for review.'
     delete node.decision
     delete node.legacyReview

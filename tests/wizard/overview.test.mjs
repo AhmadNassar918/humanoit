@@ -96,3 +96,43 @@ test('zoomed-out cards name the wait and never hide pauses behind it',()=>{
     assert.notEqual(phaseLabel({wait:{for:reason}},'queued'),'Queued')
   }
 })
+
+test('garment cards crop their own sheet and prefer only current paired detail evidence',()=>{
+  const {nodes}=createWizard()
+  const outputs={'fit-preview':'draft','review-sheet':'previous','apparel-proof-detail-0':'detail'}
+  const detail={slot:'apparel-proof-detail-0',imageId:'detail',kind:'detail',feature:'pocket',meta:{angle:'left'}}
+  const piece={id:'apparel-3',title:'Jacket',status:'working',outputs,apparel:{proofs:[detail]}}
+  const read=()=>overviewContent(nodes,piece,[])
+  assert.deepEqual(read().piece,{kind:'detail',id:'detail',angle:'side',feature:'pocket'})
+  detail.stale=true
+  assert.equal(read().piece.id,'draft')
+  detail.stale=false
+  outputs[detail.slot]='replacement'
+  assert.equal(read().piece.kind,'crop')
+  delete outputs['fit-preview']
+  piece.decision='rejected'
+  assert.equal(read().caption,'Previous')
+  assert.equal(read().piece.id,'previous')
+  nodes.clothing.status='working'
+  nodes.clothing.outputs['fit-preview']='outfit'
+  assert.equal(overviewContent(nodes,nodes.clothing,[]).kind,'matched')
+})
+
+test('queued pieces show only approved references and distinguish garment framing',()=>{
+  const {nodes}=createWizard()
+  const piece={id:'apparel-7',status:'working',waiting:true,outputs:{front:'attachment'}}
+  const read=title=>overviewContent(nodes,{...piece,title},[])
+  assert.equal(read('Shirt').kind,'empty')
+  nodes.previews.status='approved'
+  nodes.previews.outputs={'dressed-front':'f','dressed-side':'s'}
+  assert.equal(read('Backpack').piece.id,'s')
+  assert.equal(read('Headphones').piece.kind,'reference')
+  assert.equal(read('Beard').piece.id,'f')
+  assert.equal(read('Shoes').caption,'Ref only')
+  assert.deepEqual(read('Ivory dress shirt').piece,read('Shirt').piece)
+  assert.deepEqual(read('Stubble and moustache').piece,read('Beard').piece)
+  assert.deepEqual(read('Wristwatch').piece,read('Watch').piece)
+  assert.ok(read('Shirt').piece.bottom<read('Jacket').piece.bottom)
+  assert.ok(read('Shoes').piece.top>read('Jacket').piece.bottom)
+  assert.ok(read('Headphones').piece.top<read('Beard').piece.top)
+})

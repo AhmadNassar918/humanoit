@@ -11,6 +11,7 @@ import {resolvePipeline} from '../studio/preview-pipelines.js'
 import {makeLight} from '../studio/rig-light.js'
 import {CommandError} from './errors.js'
 import {checkOutfit,reviewOutfit} from './review-outfit.js'
+import {bodyInputs} from '../wizard/body.js'
 import {reviewFrames} from './review-render.js'
 
 export function reviewLook(source,nodeId){
@@ -153,6 +154,8 @@ export async function captureBranch(ctx,nodeId,options){
     if(ctx.motion?.active||ctx.motion?.dynamic||ctx.motion?.loading||ctx.motion?.baking||ctx.footLift?.active||ctx.clothing?.pattern||
        ctx.dom?.references?.active||ctx.comparing||ctx.hairPreview||ctx.bodyPreview||model.blendPreview||model.preview)
       throw new CommandError('Stop playback and finish editing. Leave Pattern, References and Compare before capturing.')
+    if(nodeId==='body'&&options.bodyReview&&bodyInputs(s).keepPose&&!fittedT(body,model,s))
+      throw new CommandError('This comparison replaces your custom stance with a neutral T. Save the corrected full T on the working copy before review. Use fit-preview to inspect the neutral draft.')
     if(nodeId==='clothing')checkOutfit(ctx)
   }
   check()

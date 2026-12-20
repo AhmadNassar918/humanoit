@@ -571,3 +571,21 @@ test('capturing a Hair draft cannot revive an expired stylist',()=>{
   send('fitPreview','hair',{images:['candidate'],time:100+reportLifetime})
   assert.equal(nodePhase(state(),n('hair'),100+reportLifetime),'inactive')
 })
+
+test('manual Body previews and review remain available without creating a photo solve record',()=>{
+  const {fit,send,n,progress,state}=session()
+  fit()
+  send('fitPreview','body',{images:['candidate']})
+  assert.equal(n('body').bodyPreviewRevision,state().revision)
+  assert.equal(n('body').bodySolve,undefined)
+  progress('body','review')
+  assert.equal(n('body').bodyPreviewRevision,undefined)
+  send('reject','body',{reviewImage:n('body').outputs['review-sheet'],text:'Check arm height.'})
+  send('fitPreview','body',{images:['other']})
+  assert.equal(n('body').decision,'rejected')
+  assert.equal(n('body').bodySolve,undefined)
+  n('body').bodySolve={views:['body-front','body-side','body-back'],summary:'Applied',revision:state().revision,applied:true}
+  send('restart','body')
+  assert.equal(n('body').bodySolve,undefined)
+  assert.equal(n('body').bodyPreviewRevision,undefined)
+})

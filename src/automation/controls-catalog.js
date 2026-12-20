@@ -17,6 +17,7 @@ import {crownControls,smileControls} from '../head/dental-identity.js'
 import {lashControls} from './portrait-controls.js'
 import {Color} from 'three'
 import {appearanceControls} from '../portrait/complexion.js'
+import {accents} from '../portrait/accents.js'
 import {creatorEyesOn,editedPair,eyeLimits,eyeSide} from '../portrait/creator-eyes.js'
 import {eyeFields,eyeLook,paintEye} from '../portrait/eye-settings.js'
 import {skinGroups} from '../skin/parameters.js'
@@ -256,8 +257,11 @@ export function controlCatalog(ctx,changes=[]){
   }
   for(const {name,controls} of skinGroups)fields('skin',name,controls,s.look,false)
   fields('appearance','',appearanceControls.filter(c=>c.type==='range'&&c.group!=='Skin'&&c.group!=='Beard'),s.look,false)
-  if(s.engine==='epic'&&b.head)for(const c of appearanceControls)if(c.group==='Beard'&&c.type==='range')
-    add('appearance',c.group,c,s.look[c.id]??c.default,v=>{s.look[c.id]=v;s.look.shade='studio'},false)
+  if(s.engine==='epic'&&b.head){
+    const material=c=>add('appearance',c.group,c,s.look[c.id]??c.default,v=>{s.look[c.id]=v;s.look.shade='studio'},false)
+    for(const c of appearanceControls)if(c.group==='Beard'&&c.type==='range')material(c)
+    for(const c of accents)material({...c,min:0,max:100,step:1,unit:'%',default:0})
+  }
   materialColors(add,s.look,s.engine==='epic'&&b.head)
   return entries
 }

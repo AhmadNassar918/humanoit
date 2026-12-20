@@ -96,6 +96,8 @@ const node=z.object({
   decision:z.literal('rejected').optional(),legacyReview:z.boolean().optional(),
   referenceViews:z.strictObject({front:imageId,side:imageId}).optional(),
   apparel:apparel.optional(),
+  bodySolve:z.object({views:z.array(imageId).length(3),revision,summary,applied:z.boolean()}).optional(),
+  bodyPreviewRevision:revision.optional(),
   fitInputs:z.object({editToken:z.uuid().optional(),expectedFile:copyFile.optional(),pins:z.array(z.string()),offsets:z.array(z.string()),pose:z.string(),amount:z.number(),keepPose:z.boolean()}).optional(),
   nextStep:z.object({label:z.string(),action:z.string()}).optional(),
   headFrame,headReviews:z.array(z.object(headVerdict)).optional(),
@@ -117,7 +119,7 @@ const chunk=z.strictObject({
 })
 export const commands={
   humanoit_wizard_poll:{
-    description:'Read New Human workflow, feedback and image IDs. During review keep polling with since (last revision) and waitMs:25000. After approval read head.nextStep. Start or recover the enabled Tripo Head scan first. Check Body fitInputs and each schedule before assigning work. Design together and wait for bindingReady before binding. Requires the wizard ID from Copy LLM instructions, control and capture. Read humanoit://wizard.',
+    description:'Read New Human workflow, feedback and image IDs. During review keep polling with since (last revision) and waitMs:25000. After approval read head.nextStep. Start or recover the enabled Tripo Head scan first. Read Body nextStep, fitInputs and bodySolve before resuming. A fit-preview captures the visible body without fitting it. Check each schedule before assigning work. Design together and wait for bindingReady before binding. Requires the wizard ID from Copy LLM instructions, control and capture. Read humanoit://wizard.',
     inputSchema:z.strictObject({...session,since:revision.optional(),waitMs:z.int().min(0).max(30000).optional()}),
     outputSchema:receipt.extend({state:snapshot.optional()}),readOnly:true
   },

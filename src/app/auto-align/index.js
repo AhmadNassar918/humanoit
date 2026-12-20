@@ -8,6 +8,7 @@ import {fitDrawing} from './fit-drawing.js'
 import {fitFace} from './fit-face.js'
 import {irisPositions,neutralEyes} from './iris-height.js'
 import {fitIris} from './fit-iris.js'
+import {readT,refineT} from './fit-t.js'
 import {fitBody} from './fit-body.js'
 import {correspondences} from './overlay.js'
 import {detect,detectHead,hipCrop} from './detect.js'
@@ -154,7 +155,17 @@ async function align(ctx,pairs,face,scope,onOutline,display,{temporaryPhotos,ref
       }
       if(full){
         if(wizardBody)prepared=bodyCandidate(state,refitOnCopy)
-        const fit=await fitBody(ctx,state,views,modes,progress,prepared?.pinnedState)
+        let fit=await fitBody(ctx,state,views,modes,progress,prepared?.pinnedState)
+        if(wizardBody){
+          const {pins,keepPose}=bodyInputs(original)
+          if(refitOnCopy||(!pins.length&&!keepPose)){
+            const seed=prepared.pinnedState??state
+            fit=await refineT(ctx,fit,seed,readT(pairs),progress)
+            // A contour fit from the original measurements can outperform
+            // the released candidate. Preserve those targets and provenance.
+            if(prepared.pinnedState&&fit.state.targets===seed.targets)prepared.released=0
+          }
+        }
         state=fit.state
         results.push(...fit.results)
       }else for(const mode of modes){
@@ -196,13 +207,16 @@ async function align(ctx,pairs,face,scope,onOutline,display,{temporaryPhotos,ref
   if(wizardBody){
     // A successful T placement is independently useful. Never release
     // artist pins on a rejected solve or a stance-only change.
-    if(refitOnCopy&&!results.some(r=>r.mode==='body'&&r.changed))
+    if(refitOnCopy&&!results.some(r=>(r.mode==='body'||r.mode==='outline'&&!prepared.released)&&r.changed))
       return {message:'No reliable body improvement. Kept original pins and stance. Check preview outlines and visibility.',results}
     if(prepared.poseChanged)results.unshift({mode:'pose',changed:1})
     const {pins,keepPose}=bodyInputs(original)
-    const constraints=refitOnCopy?'Released '+prepared.released+' pin'+(prepared.released===1?'':'s')+' on working copy.':
-      'Kept '+pins.length+' artist pin'+(pins.length===1?'':'s')+(keepPose?' and custom stance':'')+'.'
-    feedback=constraints+' '+feedback
+    const constraints=refitOnCopy&&prepared.released?'Released '+prepared.released+' pin'+(prepared.released===1?'':'s')+' on working copy.':
+      'Kept '+pins.length+' artist pin'+(pins.length===1?'':'s')+(keepPose&&!refitOnCopy?' and custom stance':'')+'.'
+    const contour=results.find(r=>r.mode==='outline')
+    const report=contour?'T fit, weighted gaps in model mm '+['arms','width','profile','legs'].map((label,i)=>
+      label+' '+contour.before[i].toFixed(1)+' → '+contour.after[i].toFixed(1)).join(', ')+'. ':''
+    feedback=constraints+' '+report+feedback
   }
   const changed=results.filter(r=>r.changed)
   const body=changed.some(r=>r.mode==='body')
@@ -222,6 +236,7 @@ async function align(ctx,pairs,face,scope,onOutline,display,{temporaryPhotos,ref
     }
     if(wizardBody&&prepared.poseChanged)applyStance(s,state)
     for(const {mode,pitch} of changed){
+      if(mode==='outline'){s.detail=state.detail;s.angles=state.angles}
       if(mode==='drawing'){
         s.detail=state.detail
         s.pose=state.pose
@@ -245,7 +260,7 @@ async function align(ctx,pairs,face,scope,onOutline,display,{temporaryPhotos,ref
     const pair=pairs.find(p=>p.key===view.key)
     pair.matches=correspondences(view,pair.item(),face||facial)
   }
-  const labels={drawing:'Anime proportions',profile:'Contours',glutes:'Glutes',neck:'Neck & shoulders',pose:'Pose',body:'Body',face:'Face',hands:'Wrists',feet:'Ankles'}
+  const labels={outline:'T silhouette',drawing:'Anime proportions',profile:'Contours',glutes:'Glutes',neck:'Neck & shoulders',pose:'Pose',body:'Body',face:'Face',hands:'Wrists',feet:'Ankles'}
   const detail=(changed.some(r=>r.mode==='neck')?changed:results).map(({mode,changed})=>labels[mode]+(changed?
     ' · '+changed+(changed===1?' control':' controls'):' unchanged'))
   for(const result of results)if(result.mode==='face'){
@@ -263,13 +278,13 @@ async function align(ctx,pairs,face,scope,onOutline,display,{temporaryPhotos,ref
       detail.push('Profile gap '+result.before[i].toFixed(1)+' → '+result.after[i].toFixed(1)+' px')
     }
   }
-  if(feedback)detail.push(feedback)
+  if(feedback)detail.unshift(feedback)
   if(outcome.info?.registered)detail.push('Front and back registered')
   if(outcome.info?.cameras)detail.push('Adjusted projection')
   if(outcome.info?.sideArms)detail.push('Separate side arm pose')
   if(outcome.info?.clearArm)detail.push('Restored shared arm pose')
   const hips=changed.find(r=>r.mode==='glutes')
-  if(hips)detail.push('Side gap '+hips.gapBefore.toFixed(1)+' → '+hips.gapAfter.toFixed(1)+' mm')
+  if(hips)detail.push('Rear hip gap '+hips.gapBefore.toFixed(1)+' → '+hips.gapAfter.toFixed(1)+' mm')
   if(scope==='photo')detail.push('Photos only')
   else if(!changed.length&&placementChanged&&!outcome.info?.sideArms&&!outcome.info?.clearArm)detail.push('Reference alignment only')
   if(scope!=='photo'&&(locked||!face&&ctx.fixed&&!facial))detail.push('Identity locked')
@@ -279,5 +294,5 @@ async function align(ctx,pairs,face,scope,onOutline,display,{temporaryPhotos,ref
   ctx.notify(message)
   if(!face&&['body','both','glutes','pose'].includes(scope)&&ctx.body.engine==='epic'&&!locked&&!ctx.fixed)
     onOutline?.(views,results,skip)
-  return {...(temporaryPhotos&&{message}),views:views.map(v=>({angle:v.angle,marks:v.marks.length,sections:v.spans.length,contour:v.outline?.samples.length})),results}
+  return {...(temporaryPhotos&&{message,applied}),views:views.map(v=>({angle:v.angle,marks:v.marks.length,sections:v.spans.length,contour:v.outline?.samples.length})),results}
 }

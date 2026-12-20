@@ -35,7 +35,8 @@ export function apparelBindings(ctx,nodes){
   function layerKey(item){
     if(!keys.has(item)){
       const {region,name,...layer}=item
-      keys.set(item,digest(packWardrobe({items:[layer]})))
+      const packed=packWardrobe({items:[layer]})
+      keys.set(item,digest(item.type==='sandTop'?[packed,'measured-chest-1']:packed))
     }
     return keys.get(item)
   }

@@ -29,6 +29,7 @@ export function cutKey(rest,cut,type,fit=fullFitKey(rest)){
 export function drapeKey(cutId,item,pattern=item.pattern,bands){
   const settings=Object.values(item.regions).map(r=>[r.fit,r.physical])
   const inputs=[item.type,settings]
+  if(item.type==='sandTop')inputs.push('measured-chest-1')
   if(item.type==='sweater')inputs.push('foldover-1')
   if(pattern?.pleats)inputs.push('pressed-pleats-1')
   if(pattern)inputs.push(pattern)

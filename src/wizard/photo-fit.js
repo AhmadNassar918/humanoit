@@ -1,6 +1,6 @@
 import {facePlacement,slot} from '../app/reference-data.js'
 
-export async function fitPhotos({ctx,state,nodeId,imageUrl,signal,onProgress,refitOnCopy=false,checkCopy}){
+export async function fitPhotos({ctx,state,nodeId,imageUrl,signal,onProgress,onBodySolved,refitOnCopy=false,checkCopy}){
   const face=nodeId==='head'
   if(typeof refitOnCopy!=='boolean'||face&&refitOnCopy)throw Error('Only Body accepts refitOnCopy:true.')
   if(refitOnCopy&&!checkCopy)throw Error('Poll Body and verify the saved working copy before refitting.')
@@ -56,5 +56,6 @@ export async function fitPhotos({ctx,state,nodeId,imageUrl,signal,onProgress,ref
   })
   signal.throwIfAborted()
   if(!result?.message)throw Error('Auto Align could not finish. Check the reference images and the editor warnings.')
+  if(!face)onBodySolved?.({applied:!!result.applied})
   return result.message.slice(0,500)
 }

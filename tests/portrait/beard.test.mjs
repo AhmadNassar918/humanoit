@@ -87,3 +87,34 @@ test('roots and normals follow the final weld independently of head landmarks an
     }
   }
 })
+
+test('chin coverage and absolute mustache density preserve the linked legacy look by default',()=>{
+  const anchor=new Float32Array(24049*3)
+  anchor.set([.002,1.51,.11,.015,1.51,.11,.002,1.52,.11,
+    .002,1.548,.11,.015,1.548,.11,.002,1.554,.11])
+  // Synthetic horizontal vermilion borders covering both sample triangles.
+  for(const [a,b,y] of [[12104,21062,1.542],[2878,6130,1.53]]){
+    anchor.set([0,y,.11],a*3)
+    anchor.set([.025,y,.11],b*3)
+  }
+  const face=new Group(),update=createBeard({anchor,triangles:[0,1,2,3,4,5]},face)
+  function sample(options){
+    update({anchor},options)
+    const [mesh]=face.children,chin=[],mustache=[]
+    if(mesh.visible)for(let i=0;i<mesh.geometry.drawRange.count;i+=3){
+      const p=mesh.geometry.attributes.position
+      ;(p.getY(i)>1.54?mustache:chin).push(p.getX(i))
+    }
+    return {chin,mustache}
+  }
+  const look={beardDensity:50,beardMustache:80}
+  const linked=sample(look)
+  assert.ok(linked.chin.length&&linked.mustache.length)
+  assert.deepEqual(sample({...look,beardChin:100,beardMustacheDensity:-1}),linked)
+  assert.deepEqual(sample({...look,beardMustacheDensity:40}),linked)
+  const sparse=sample({...look,beardChin:20,beardMustacheDensity:100})
+  assert.ok(sparse.chin.length>0&&sparse.chin.length<linked.chin.length)
+  assert.ok(sparse.mustache.length>linked.mustache.length)
+  assert.deepEqual(sample({beardDensity:0,beardMustache:0,beardMustacheDensity:100}),{chin:[],mustache:sparse.mustache})
+  assert.deepEqual(sample({...look,beardMustacheDensity:0}),{chin:linked.chin,mustache:[]})
+})
