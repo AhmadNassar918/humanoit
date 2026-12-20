@@ -332,6 +332,7 @@ export function dynamics(ctx){
       area.append(h('h3','','Response'),param('softness','Tissue softness'),param('joints','Joint compliance'),param('spread','Toe spread'),
         param('friction','Plant friction',0,100),param('inertia','Inertia'),param('elasticity','Elastic recovery'),param('damping','Damping'),
         toggle('Finger contact',settings().self,x=>change('self',x,'commit')),
+        toggle('Palm on opposite arm',settings().palm,x=>change('palm',x,'commit')),
         toggle('Stocking compression',settings().cuffs,x=>change('cuffs',x,'commit')))
       whole.append(area,section(ctx,'Regional softness',['feet','legs','torso','arms','hands'].map(k=>param(k,k[0].toUpperCase()+k.slice(1))),true))
     }
