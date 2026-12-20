@@ -21,6 +21,9 @@ export function translate(text){
   return result===key?text:text.replace(key,()=>result)
 }
 
+// A composed label keeps no space between two Han characters: "拇趾" + " 亮度".
+function tidy(text){return text.replace(/(\p{Script=Han}) (?=\p{Script=Han})/gu,'$1')}
+
 function compose(key){
   const {catalog,rules}=active
   if(Object.hasOwn(catalog,key))return catalog[key]
@@ -40,17 +43,17 @@ function compose(key){
     if(!key.endsWith(suffix))continue
     const base=key.slice(0,-suffix.length)
     const label=compose(base)
-    if(label!==base)return label+end
+    if(label!==base)return tidy(label+end)
   }
   for(const [prefix,start] of Object.entries(rules.prefixes??{})){
     if(!key.startsWith(prefix))continue
     const base=key.slice(prefix.length)
     const label=compose(base)
-    if(label!==base)return start+label
+    if(label!==base)return tidy(start+label)
   }
   // A prefix that stays translated even when the rest is a value or a name.
   for(const [prefix,start] of Object.entries(rules.glued??{})){
-    if(key.startsWith(prefix)&&key.length>prefix.length)return start+key.slice(prefix.length)
+    if(key.startsWith(prefix)&&key.length>prefix.length)return tidy(start+key.slice(prefix.length))
   }
   for(const group of rules.qualifiers??[]){
     if(!key.startsWith(group+' '))continue
