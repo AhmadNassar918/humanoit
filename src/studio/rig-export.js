@@ -230,7 +230,7 @@ export async function glb(stage,title,resolution,rig,{state=rig?.state,onGarment
         limitations:['Local calibration','No independent Mouth Close pose','No tongueRoll channel','Use joint motion and expression shapes separately']}
       if(rig.game){
         const {reduceGameRig}=await import('../rig/game.js')
-        reduceGameRig(out,assembly)
+        reduceGameRig(out,assembly,typeof rig.game==='object'?rig.game:undefined)
       }
       await rig.progress?.('Writing animation rig…')
     }

@@ -55,7 +55,7 @@ export async function removeRig(ctx){
 }
 // Fit the face directly for a game export without creating DNA files,
 // locking the editor or replacing the user's existing animation rig.
-export async function exportGame(ctx,name,onGarments){
+export async function exportGame(ctx,name,onGarments,options){
   if(ctx.s.engine!=='epic')throw Error('Choose an editable character for game export.')
   const state=neutralState(ctx.snapshot()),step=progress(ctx)
   try{
@@ -65,7 +65,7 @@ export async function exportGame(ctx,name,onGarments){
       (i,n)=>step('Fitting expressions · '+i+' / '+n))
     ctx.stage.update(m,{...state.look,shade:'studio'},false)
     return await withBakedHair(ctx,()=>glb(ctx.stage,name,ctx.resolution||2048,
-      {state,shapes,game:true,progress:step},{onGarments}))
+      {state,shapes,game:options||true,progress:step},{onGarments}))
   }finally{ctx.draw();ctx.repaint()}
 }
 export async function exportAnimation(ctx,name,onGarments){
