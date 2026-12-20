@@ -102,8 +102,24 @@ export function readGLB(bytes,{scan=false}={}){
     valid(m.elements.every(Number.isFinite),'Invalid GLB transforms.')
     return world[i]=m
   }
+  // An explicitly selected scene limits which instances can be fitted.
+  // Assets without a default scene keep the existing whole-file selection.
+  const active=new Set()
+  if(raw.scene!==undefined){
+    const scene=raw.scenes?.[raw.scene]
+    valid(Number.isInteger(raw.scene)&&scene&&Array.isArray(scene.nodes??[]),'Invalid default GLB scene.')
+    const pending=[...(scene.nodes??[])]
+    while(pending.length){
+      const i=pending.pop()
+      valid(Number.isInteger(i)&&nodes[i],'Invalid GLB scene node.')
+      if(active.has(i))continue
+      active.add(i)
+      for(const child of nodes[i].children??[])pending.push(child)
+    }
+  }
   const candidates=[]
   for(let i=0;i<nodes.length;i++){
+    if(raw.scene!==undefined&&!active.has(i))continue
     const node=nodes[i],m=raw.meshes?.[node.mesh]
     if(!m)continue
     for(const prim of m.primitives){
