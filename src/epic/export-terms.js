@@ -26,9 +26,8 @@ export function createExportConsent(){
 // Each notice uses its own versioned key and fixed, application-owned text.
 export function createExportNotice(key,title,content){
   let accepted=false,pending
-  return function confirmExport(kind){
-    if(accepted)return true
-    try{if(sessionStorage.getItem(key)==='accepted')return true}catch{}
+  function confirmExport(kind){
+    if(confirmExport.accepted())return true
     if(pending)return pending
     const dialog=document.createElement('dialog')
     dialog.className='license-dialog'
@@ -53,6 +52,12 @@ export function createExportNotice(key,title,content){
     })
     return pending
   }
+  confirmExport.title=title
+  confirmExport.accepted=()=>{
+    if(accepted)return true
+    try{return sessionStorage.getItem(key)==='accepted'}catch{return false}
+  }
+  return confirmExport
 }
 
 // Shared text for the existing README files in covered archives. Keep their
