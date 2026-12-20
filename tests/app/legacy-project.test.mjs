@@ -97,3 +97,48 @@ test('only older DNA attachments need validation schemas and fake records are re
   s.attachments.body={}
   assert.deepEqual(schemasFor(s),['body-schema','face-schema'])
 })
+
+test('embedded bodies open and save without a local schema or Companion',async()=>{
+  const {prepareMigration,includeMigration,pins}=await import('../../src/character/project-migration.js')
+  const state=project('neutral','epic')
+  const id='a'.repeat(64)
+  state.attachments.body={id,name:'body.dna'}
+  // Attachment contents are checked separately by the DNA reader.
+  const archive={['assets/'+id]:new Uint8Array(32)}
+  assert.equal(await prepareMigration(state,archive),false)
+  await includeMigration(state,archive)
+  assert.deepEqual(Object.keys(archive),['assets/'+id])
+  archive['assets/'+pins['body-schema'][1]]=new Uint8Array(4)
+  await assert.rejects(prepareMigration(state,archive),/Damaged/)
+})
+
+test('separate body vertices follow welded quad corners and reject conflicting seams',async()=>{
+  const {bodyCorrespondence}=await import('../../src/dna/import-layout.js')
+  const {Writer}=await import('../../src/dna/format.js')
+  const w=new Writer()
+  for(let i=0;i<3;i++){
+    w.u32(6)
+    for(let j=0;j<6;j++)w.u32(j)
+  }
+  w.u32(2)
+  for(const row of [[0,1,2,3],[1,4,5,2]]){
+    w.u32(4)
+    for(const id of row)w.u32(id)
+  }
+  const quads=Uint32Array.of(6,7,8,9,13,10,11,12,12,11,14,15)
+  assert.deepEqual(bodyCorrespondence(quads,w.result(),6),Uint16Array.of(10,11,12,13,14,15))
+  assert.throws(()=>bodyCorrespondence(quads,w.result(),7),/Incomplete/)
+  quads[9]=17
+  assert.throws(()=>bodyCorrespondence(quads,w.result(),6),/correspondence/)
+})
+
+test('invalid embedded DNA cannot supply its own reference or paint chart',async()=>{
+  const {needsFaceRecord,projectPaintLayout,faceImportLayout,bodyImportLayout,parts}=await import('../../src/dna/import-layout.js')
+  const {assemble,directory}=await import('../../src/dna/format.js')
+  const fake=assemble(parts,Object.fromEntries(Object.keys(parts).map(k=>[k,new Uint8Array(12)])))
+  const {layers}=directory(fake)
+  assert.equal(await needsFaceRecord(fake),true)
+  await assert.rejects(projectPaintLayout(fake),/body mesh/)
+  await assert.rejects(faceImportLayout(layers),/face metadata/)
+  await assert.rejects(bodyImportLayout(layers,{}),/pose data/)
+})

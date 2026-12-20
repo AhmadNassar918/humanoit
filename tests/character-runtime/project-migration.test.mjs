@@ -20,7 +20,7 @@ test('private migration is optional and serves only validated objects',async t=>
   const home=await mkdtemp(join(await realpath(tmpdir()),'project-test-')),routes=new Map()
   t.after(()=>rm(home,{recursive:true,force:true}))
   await mountCompatibility(home,routes)
-  assert.equal(routes.size,0)
+  assert.deepEqual([...routes],[['/character/local/manifest.json',Buffer.from('{}')]])
   const dir=join(home,'PrivateAssets','ProjectMigration')
   await mkdir(dir,{recursive:true})
   const source=Buffer.from('synthetic')

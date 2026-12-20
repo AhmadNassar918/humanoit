@@ -3,11 +3,16 @@ import {createHash} from 'node:crypto'
 import {resolve} from 'node:path'
 
 export async function mountCompatibility(home,routes){
+  const prefix='/character/local/'
   const dir=resolve(home,'PrivateAssets/ProjectMigration')
   try{
     if(await realpath(dir)!==dir)throw Error('Unexpected migration directory.')
-  }catch(error){if(error.code==='ENOENT')return;throw error}
-  const prefix='/character/local/'
+  }catch(error){
+    if(error.code!=='ENOENT')throw error
+    // A clean preview has a valid empty inventory.
+    routes.set(prefix+'manifest.json',Buffer.from('{}'))
+    return
+  }
   const index=await readFile(resolve(dir,'manifest.json'))
   const pins=JSON.parse(index)
   for(const {sha256,bytes} of Object.values(pins)){

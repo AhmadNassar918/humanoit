@@ -52,53 +52,73 @@ async function readSources(names){
 }
 
 async function prepare(names){
-  const {makeRecord,bodySchema,faceSchema}=await import('./migration-records.js')
   const inputs=await readSources(names)
-  let body
-  if(inputs['Runtime/dna/assembly-v1.bin']){
+  if(names.includes('layout-combined')){
     const {unpackAssembly}=await import('../dna/archive.js')
-    body=unpackAssembly(inputs['Runtime/dna/assembly-v1.bin'])
+    const body=unpackAssembly(inputs['Runtime/dna/assembly-v1.bin'])
+    await registerPaint({name:'combined_lod0_mesh',count:body.counts[0],
+      layout:body.combined0Topology,uv:body.combined0UV})
   }
-  for(const key of names){
-    if(key==='layout-combined'){
-      const {decodeLayout}=await import('../conform/topology.js')
-      registerRecord(key,decodeLayout('combined',{name:'combined_lod0_mesh',count:body.counts[0],
-        layout:body.combined0Topology,uv:body.combined0UV}))
-      ready.set(key,true)
-      continue
-    }
-    const schema=key==='body-schema'?await bodySchema(body):
-      await faceSchema((await import('../dna/face.js')).unpackFaceArchive(inputs['Runtime/dna/face-v1.bin']))
+  if(names.includes('face-schema')){
+    const {makeRecord,faceSchema}=await import('./migration-records.js')
+    const {unpackFaceArchive}=await import('../dna/face.js')
+    const schema=await faceSchema(unpackFaceArchive(inputs['Runtime/dna/face-v1.bin']))
     const bytes=makeRecord(schema)
-    await verifyRecord(key,bytes)
-    registerRecord(key,schema)
-    ready.set(key,bytes)
+    await verifyRecord('face-schema',bytes)
+    registerRecord('face-schema',schema)
+    ready.set('face-schema',bytes)
   }
 }
 
+async function registerPaint(meta){
+  const {decodeLayout}=await import('../conform/topology.js')
+  registerRecord('layout-combined',decodeLayout('combined',meta))
+  ready.set('layout-combined',true)
+}
+
+async function needsReference(state,archive){
+  const bytes=archive['assets/'+state.attachments.face.id]
+  if(!bytes)throw Error('Missing saved face attachment.')
+  const {needsFaceRecord}=await import('../dna/import-layout.js')
+  return needsFaceRecord(bytes)
+}
+
 export async function prepareMigration(state,archive={},legacyPaint=false){
-  const needed=schemasFor(state)
-  if(legacyPaint)needed.push('layout-combined')
-  const missing=[]
+  const needed=schemasFor(state),missing=[]
+  let changed=legacyPaint
   for(const key of needed){
-    const bytes=key==='layout-combined'?null:archive[recordPath(key)]
+    // Check previously converted bundles too. No project can supply its own
+    // trusted format, and the browser no longer needs a body record.
+    const bytes=archive[recordPath(key)]
+    if(bytes)await verifyRecord(key,bytes)
+    if(key!=='face-schema'||!await needsReference(state,archive))continue
     if(bytes){
-      await verifyRecord(key,bytes)
       registerRecord(key,await decodeRecord(bytes))
       ready.set(key,bytes)
-    }else if(!ready.has(key)&&!hasConversion(key))missing.push(key)
+    }else{
+      if(!ready.has(key)&&!hasConversion(key))missing.push(key)
+      changed=true
+    }
+  }
+  if(legacyPaint&&!ready.has('layout-combined')&&!hasConversion('layout-combined')){
+    const {projectPaintLayout}=await import('../dna/import-layout.js')
+    const bytes=needed.includes('body-schema')&&archive['assets/'+state.attachments.body.id]
+    const layout=bytes&&await projectPaintLayout(bytes)
+    if(layout)await registerPaint(layout)
+    else missing.push('layout-combined')
   }
   if(missing.length)await prepare(missing)
-  return legacyPaint||needed.some(key=>!archive[recordPath(key)])
+  return changed
 }
+
 export async function includeMigration(state,archive){
-  for(const key of schemasFor(state)){
-    let bytes=ready.get(key)
-    if(!bytes){
-      const {makeRecord}=await import('./migration-records.js')
-      bytes=makeRecord(await converted(key))
-      await verifyRecord(key,bytes)
-    }
-    archive[recordPath(key)]=bytes
+  const key='face-schema'
+  if(!schemasFor(state).includes(key)||!await needsReference(state,archive))return
+  let bytes=ready.get(key)
+  if(!bytes){
+    const {makeRecord}=await import('./migration-records.js')
+    bytes=makeRecord(await converted(key))
+    await verifyRecord(key,bytes)
   }
+  archive[recordPath(key)]=bytes
 }

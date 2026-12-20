@@ -615,12 +615,12 @@ export async function assemblyProjectFiles(s,read=getAsset){
 
 export async function bundle(s,thumbnail){
   const files=await projectFiles(s)
+  for(const item of Object.values(s.attachments||{}))files['assets/'+item.id]=new Uint8Array(await getAsset(item.id))
   if(web&&s.engine==='epic'&&(s.attachments?.body||s.attachments?.face)){
     const {includeMigration}=await import('../character/project-migration.js')
     await includeMigration(s,files)
   }
   if(thumbnail)files['thumbnail.jpg']=Uint8Array.from(atob(thumbnail.split(',')[1]),c=>c.charCodeAt(0))
-  for(const item of Object.values(s.attachments||{}))files['assets/'+item.id]=new Uint8Array(await getAsset(item.id))
   return zipSync(files,{level:1})
 }
 const migrations=new WeakSet()

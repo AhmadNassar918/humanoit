@@ -62,9 +62,9 @@ export async function importBodyDNA(b,file,{headOptions}={}){
   const {version,layers}=directory(bytes)
   const desc=descriptor(layers.get('desc').payload)
   const local=import.meta.env?.HUMANOIT_PROFILE_ONLY
-  const schema=local?await (await import('../character/compatibility.js')).converted('body-schema'):await assembly()
+  const schema=local?await import('./import-layout.js'):await assembly()
   const fixed=layers.get('defn').payload.length===19828?await fixedIdentity(layers,schema):null
-  const table=local?await (await import('./import-layout.js')).bodyImportLayout(layers,schema,fixed):schema
+  const table=local?await schema.bodyImportLayout(layers,b,fixed):schema
   const rig=readDefinition(b,layers.get('defn').payload,table,fixed)
   const {variant}=rig
   let posed=false

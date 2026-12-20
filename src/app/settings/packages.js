@@ -82,13 +82,13 @@ function migrationStatus(){
     ['Skin detail',Array.from({length:9},(_,i)=>'native-relief-'+i)],
     ['Face records',['normals']],
     ['Template fitting',['samples','layout-combined','passes']],
-    ['Character imports',['body-schema','face-schema']],
     ['Momentum',['body/momentum.fmr','studio/momentum.skin','studio/momentum.ao'].map(k=>'Addons/'+k)],
     ['Stockings',['contact.txt','stocking-folds.png','stocking-weave.png','stocking-tears.bin'].map(k=>'Addons/stockings/'+k)],
     ['After Hours','canvas crepe denim flannel fleece jersey leather wool woven'.split(' ').map(k=>'Addons/textiles/'+k+'.png')]
   ]
   const missing=groups.filter(([,keys])=>!keys.every(hasConversion)).map(([name])=>name)
-  return div('package-list',h('h3','package-section','Older projects'),
-    info(missing.length?['Missing local files',...missing].join(' · '):'Local compatibility files are ready.'),
-    missing.length?info('You can start a new project without these files. For older projects, run npm run projects:migrate with your previous installation and restart the preview. Migration only converts files you already have.'):null)
+  if(missing.length===groups.length)return null
+  return div('package-list',h('h3','package-section','Optional local resources'),
+    info(missing.length?['Unavailable extras',...missing].join(' · '):'Local compatibility files are ready.'),
+    missing.length?info('Open saved characters normally. To restore optional resources from a previous installation, run npm run projects:migrate and restart the preview.'):null)
 }
