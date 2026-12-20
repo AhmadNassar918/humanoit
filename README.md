@@ -1,8 +1,8 @@
 # Humanoit 简体中文版
 
-这是 [Avetis Zakharyan 开发的 Humanoit](https://github.com/azakhary/humanoit) 的社区中文分支，由 [trsoliu](https://github.com/trsoliu) 维护。你可以在浏览器里调整三维角色的身体和五官、设计发型与服装、预览动作，再导出 GLB 或 OBJ。
+这是 [Avetis Zakharyan 开发的 Humanoit](https://github.com/azakhary/humanoit) 的本地中文分支，界面汉化基于 [trsoliu 的 PR #17](https://github.com/azakhary/humanoit/pull/17)。你可以在浏览器里调整三维角色的身体和五官、设计发型与服装、预览动作，再导出 GLB 或 OBJ。
 
-**[下载最新中文版](https://github.com/trsoliu/humanoit/releases/latest)** · [中文使用指南](docs/zh-CN.md) · [原版项目](https://github.com/azakhary/humanoit)
+[中文使用指南](docs/zh-CN.md) · [原版项目](https://github.com/azakhary/humanoit)
 
 ## 在本机启动
 
@@ -21,7 +21,7 @@ npm start
 
 ## 语言与更新
 
-此分支默认使用简体中文，点击顶栏 **EN** 或 **中文** 可随时切换。身体参数和设置支持中英文搜索。少数专业工具、错误提示、独立授权页和许可原文保持英文。
+此分支默认使用简体中文，可在**设置 → 常规 → 编辑器**里随时切换。身体参数和设置支持中英文搜索。少数专业工具、错误提示、独立授权页和许可原文保持英文。
 
 中文版跟踪原项目的 `main` 分支。每次发布会列出对应的上游提交和验证结果。升级前请先保存项目。请从本仓库获取中文版，下方英文介绍中的在线链接指向原作者的网站。
 

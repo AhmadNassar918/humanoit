@@ -60,7 +60,6 @@ function apply(next){
   observer?.disconnect()
   language=next
   document.documentElement.lang=next
-  for(const button of document.querySelectorAll('.editor-language'))paint(button)
   if(next!=='en'||observer)walk(document.body)
   if(language==='zh-CN'){
     observer??=new MutationObserver(update)
@@ -73,27 +72,15 @@ export function initLocale(){
   const requested=new URLSearchParams(location.search).get('lang')
   apply(localeFor(['en','zh-CN'].includes(requested)?requested:saved,['zh-CN']))
 }
-function paint(button){
-  const zh=language==='zh-CN'
-  button.textContent=zh?'EN':'中文'
-  button.lang=zh?'en':'zh-CN'
-  button.title=zh?'Switch to English':'切换到简体中文'
-  button.setAttribute('aria-label',button.title)
-}
-export function languageButton(){
-  const element=document.createElement('button')
-  element.className='editor-language'
-  element.type='button'
-  element.translate=false
-  paint(element)
-  element.onclick=()=>{
-    apply(language==='zh-CN'?'en':'zh-CN')
-    try{localStorage.setItem(preference,language)}catch{}
-    const url=new URL(location.href)
-    if(url.searchParams.has('lang')){
-      url.searchParams.delete('lang')
-      history.replaceState(history.state,'',url)
-    }
+export function currentLanguage(){return language}
+export function setLanguage(next){
+  if(!['en','zh-CN'].includes(next)||next===language)return
+  apply(next)
+  try{localStorage.setItem(preference,language)}catch{}
+  // A saved choice must win over a stale ?lang= link on the next reload.
+  const url=new URL(location.href)
+  if(url.searchParams.has('lang')){
+    url.searchParams.delete('lang')
+    history.replaceState(history.state,'',url)
   }
-  return element
 }

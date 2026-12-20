@@ -1,4 +1,4 @@
-import {languageButton,sourceText} from './i18n/editor-locale.js'
+import {sourceText} from './i18n/editor-locale.js'
 import {attr,button,div,h,icon,info,span,toggle,tool} from './ui.js'
 import {installInstructions} from '../platform/web/install-instructions.js'
 import {editorFileSize} from './editor-file-size.js'
@@ -74,7 +74,7 @@ export function showCompanion({feature,platform,install,connect,watch,signal,rem
     const title='Humanoit Companion'
     const id='companion-intro-'+(++serial)
     const dialog=attr(h('dialog','window companion-window'),{'aria-label':title,'aria-describedby':id})
-    const header=div('modal-top',h('h2','',icon('Monitor'),title),languageButton(),!startup&&tool('X','Close dialog',cancel))
+    const header=div('modal-top',h('h2','',icon('Monitor'),title),!startup&&tool('X','Close dialog',cancel))
     const notice=accessNotice(access,signal)
     notice.id=id+'-access'
     const heading=h('h3',startup?'companion-required':'')

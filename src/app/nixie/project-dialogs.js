@@ -1,6 +1,5 @@
 // Adapted from NixieFX src/editor/projects/ProjectWorkspace.tsx.
 // Keep the launcher, project rows and forms native to Humanoit's dialog stack.
-import {languageButton} from '../i18n/editor-locale.js'
 import {catalog,chooseFolder,projectStore} from '../project-catalog.js'
 import {h,span,div,icon,tool,button,attr,readFile} from '../ui.js'
 import {versionLabel} from './brand.js'
@@ -192,7 +191,7 @@ export function launcher({closed=false,open}){
     refresh('recent')
   })
   panel.append(aside,div('pg-welcome-main',div('pg-welcome-main-head',title,search,
-    languageButton(),tool('RefreshCw','Refresh projects',()=>refresh(source)),!closed&&tool('X','Close dialog',close)),folder,error,body))
+    tool('RefreshCw','Refresh projects',()=>refresh(source)),!closed&&tool('X','Close dialog',close)),folder,error,body))
   dialog.append(panel)
   document.body.append(dialog)
   dialog.oncancel=e=>{if(closed||panel.inert)e.preventDefault()}

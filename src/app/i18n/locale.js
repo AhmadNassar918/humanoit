@@ -37,6 +37,8 @@ export function chinese(text){
 }
 function translate(key){
   if(Object.hasOwn(zh,key))return zh[key]
+  // Already localized text (a rendered value, a typed project name) must survive untouched.
+  if(/\p{Script=Han}/u.test(key))return key
   for(const [pattern,replacement] of templates)if(pattern.test(key))return key.replace(pattern,replacement)
   if(key.includes(' · '))return key.split(' · ').map(translate).join(' · ')
   const hotkey=key.match(/^(.+) (\([^()]+\))$/)
