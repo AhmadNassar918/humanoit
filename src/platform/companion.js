@@ -19,11 +19,11 @@ export function companionBackend(key){
   return (worker?state[key]?.backend:client?.backend(key))??null
 }
 
-export function ensureCompanion(key,{signal,interactive=true}={}){
+export function ensureCompanion(key,{signal,interactive=true,migration=false}={}){
   if(!web)return Promise.resolve(true)
   if(signal?.aborted)return Promise.resolve(false)
   if(worker)return ask({key,interactive},signal).catch(()=>false)
-  return client.ensure(key,{signal,interactive})
+  return client.ensure(key,{signal,interactive,...(migration?{migration:true}:{})})
 }
 
 export async function localFetch(key,url,options={}, {interactive=true}={}){

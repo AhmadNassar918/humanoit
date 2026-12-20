@@ -217,13 +217,15 @@ export function createConnection(){
       return {running:false,connected:false,reason:offline()}
     }
   }
-  async function prompt(key,signal,startup){
+  async function prompt(key,signal,startup,migration){
     const controller=new AbortController()
     const close=signal?AbortSignal.any([signal,controller.signal]):controller.signal
     let connecting=false
     try{
       const [{showCompanion},installation]=await Promise.all([import('../../app/companion-dialog.js'),installer()])
-      const [title,description]=features[key]
+      const [title,description]=migration&&key==='packages'
+        ?['Open older project','Connect once to read this character’s original format. Companion checks for local DNA files first. The editor keeps the original project unchanged.']
+        :features[key]
       return await showCompanion({feature:{key,title,description},...installation,signal:close,startup,access,
         remember,returning:grant&&(grant.expires===null?'saved':'session'),
         setRemember:enabled('connection')?undefined:setRemember,
@@ -256,7 +258,7 @@ export function createConnection(){
       })
     }finally{controller.abort()}
   }
-  async function ensure(key,{signal,interactive=true,startup=false}={}){
+  async function ensure(key,{signal,interactive=true,startup=false,migration=false}={}){
     if(!Object.hasOwn(features,key)||signal?.aborted)return false
     // Wizard permissions survive reloads, but the capability cache does not.
     // Allow a status check with an existing grant, never a silent new pairing.
@@ -279,7 +281,7 @@ export function createConnection(){
       if(result.available)return true
     }
     if(!interactive||signal?.aborted)return false
-    if(!pending)pending=prompt(key,signal,startup).finally(()=>{pending=null})
+    if(!pending)pending=prompt(key,signal,startup,migration).finally(()=>{pending=null})
     return await pending&&enabled(key)&&!signal?.aborted
   }
   // Run before mounting any files. Refresh the authenticated capabilities

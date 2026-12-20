@@ -1,3 +1,4 @@
+import {directLibrary} from '../../platform/library-cache.js'
 import {libraryItems} from '../../../services/content-catalog.mjs'
 import {localFacePackages} from '../../content/character-library.js'
 import {accessorySettings} from './accessories.js'
@@ -78,6 +79,8 @@ export function contentLibrary(signal,folder){
     info('Hands · '+starter.hands.map(f=>f.name).join(', ')),
     info('Feet · '+starter.feet.map(f=>f.name).join(', ')),
     info('Clothing · '+starter.garments.map(g=>g.name).join(', ')))
+  if(directLibrary)return {element:div('content-library',h('h3','package-section','Humanoit Content Library'),
+    contents,accessorySettings(signal))}
   const rows=[...libraryItems,...localFacePackages].map(item=>downloadRow(item,signal,folder))
   const guide=updateGuide(signal)
   const element=div('content-library',h('h3','package-section','Humanoit Content Library'),

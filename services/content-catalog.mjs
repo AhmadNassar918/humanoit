@@ -50,11 +50,12 @@ export const contentItems=[{
   use:'Editable face, complexion, lips and neck fit for Face → Shape → Face presets.',
   keys:['Addons/faces/sora-05.face']
 },{
-  id:'lexi',version:1,kind:'face',title:'Lexi',publisher:'Humanoit · private authoring',recommendedFill:'realistic',
+  id:'lexi',version:1,kind:'face',title:'Lexi',publisher:'Humanoit',recommendedFill:'realistic',
   revision:'159-a45b75774c74aaf172e234e88e1fc3d5d1ed36010529de506589cc4bfc5f717c',
-  dependencies:['character'],starter:false,distributable:false,
-  terms:'./licenses/index.html#local-faces',license:'Local use only',source:'Authorized local Lexi.face',
-  use:'Import an authorized local copy to use this face in Face → Shape → Face presets.',
+  dependencies:['character'],starter:true,distributable:true,
+  terms:'./licenses/index.html#library',license:'Humanoit content terms',source:contentOrigin,
+  preview:{bytes:10635,sha256:'2eb101bd3a05113c6469bfda9435ffeb03b1306eebc4a43a29d141aeaf1eb072'},
+  use:'Editable face and appearance maps for Face → Shape → Face presets.',
   keys:['Addons/faces/lexi.face']
 },{
   id:'shadow-blonde',version:1,kind:'hairstyle',title:'Shadow Blonde · Layered Waves',publisher:'Humanoit',
@@ -77,5 +78,5 @@ export function manifestRecord(revision){
 }
 export const objectName=record=>'library/'+record.sha256
 export const libraryItems=contentItems.filter(item=>item.distributable)
-export const libraryObjects=new Map(libraryItems.flatMap(item=>[manifestRecord(item.revision),...item.keys.map(k=>files[k])]
+export const libraryObjects=new Map(libraryItems.flatMap(item=>[manifestRecord(item.revision),...item.keys.map(k=>files[k]),...(item.preview?[item.preview]:[])]
   .map(record=>[objectName(record),record])))

@@ -1,3 +1,4 @@
+import {directLibrary,directFile} from './library-cache.js'
 import {contentFiles,localFeet,libraryItems,libraryRoute,libraryStatusRoute} from '../../services/content-catalog.mjs'
 import files from '../../services/pack-files.json' with {type:'json'}
 import {digest} from './web/projects.js'
@@ -8,6 +9,7 @@ import {web} from './host.js'
 // Check only the local installation. Unsupported routes on older services
 // must never be probed, even when a package is missing from a saved project.
 export function librarySupport(client=currentCompanion()){
+  if(import.meta.env?.HUMANOIT_PROFILE_ONLY)return 'offline'
   if(!web)return 'supported'
   if(!client?.connected)return 'offline'
   return supportsPackageRoute(libraryStatusRoute,client.services.packages)?'supported':'upgrade'
@@ -29,6 +31,7 @@ export async function libraryStatus(item,signal){
 export async function requestContentFile(key,signal){
   const entry=contentFiles.get(key)
   if(!entry)throw Error('Unknown library file.')
+  if(directLibrary&&entry.item.distributable)return new Response(await directFile(key,signal))
   const read=(item,index)=>localFetch('packages',libraryRoute,{signal,cache:'no-store',
     headers:{'X-Humanoit':item.revision+':'+index}},{interactive:false})
   const result=await read(entry.item,entry.index)
@@ -45,6 +48,7 @@ export async function requestContentFile(key,signal){
 // Workers and the local development server use the existing asset routes.
 export async function contentImage(key){
   if(!contentFiles.has(key))throw Error('Unknown library file.')
+  if(directLibrary)return new Blob([await directFile(key)],{type:'image/png'})
   if(web&&currentCompanion()){
     const response=await requestContentFile(key)
     if(!response.ok)throw Error('Library file is unavailable.')
@@ -69,7 +73,7 @@ export function markLibrarySeen(){
 }
 
 export async function hasNewContent(){
-  if(!web||librarySupport()==='offline')return false
+  if(directLibrary||!web||librarySupport()==='offline')return false
   try{if(localStorage.getItem(seenKey)===edition())return false}catch{}
   for(const item of libraryItems){
     const state=await libraryStatus(item)

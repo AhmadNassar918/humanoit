@@ -6,7 +6,7 @@ import {createWizard} from '../../src/wizard/model.js'
 // Replace the GPU/model boundaries with deterministic local results. Exercise
 // the real wizard dispatch, isolation of the reference board and final edit.
 const mocks={
-  packages:'export const packageStatus=async()=>({installed:["face"]})',
+  packages:'export function packageStatus(){throw Error("Unexpected package check")}',
   detect:`export async function detect(image){
     const points=[]
     for(const [i,x] of [[33,-.2],[263,.2],[1,image.src.endsWith('profile')?.2:0]])points[i]={x,confidence:1}

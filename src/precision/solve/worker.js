@@ -1,4 +1,3 @@
-import {readRuntime} from '../../epic/package-reader.js'
 import {readGLB,readOBJ} from '../../conform/geometry.js'
 import {readEpic} from '../../epic/archive.js'
 import {prepare,register,targetSurface} from './surface.js'
@@ -29,8 +28,8 @@ onmessage=async({data:{file,base,points,doc,turn,direct,fitBite,review}})=>{
     const [{loadHead},{previewBody}]=await Promise.all([
       import('../../head/index.js'),import('../preview-body.js')
     ])
-    const data=await readEpic({bytes:await readRuntime('epic/form-v1.bin')})
-    const head=await loadHead(data,{bytes:await readRuntime('head/model-v1.bin')})
+    const data=await readEpic()
+    const head=await loadHead(data)
     if(!head.hasIdentity(doc.head.preset))throw Error('Select a built-in identity before fitting.')
     if(direct)await head.enableCreator()
     const positions=doc.restPositions??(doc.previewBody==='asian'?await previewBody(data):data.anchor)
