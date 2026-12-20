@@ -21,6 +21,8 @@ The 22 makeup, lash and bite illustrations in `public/thumbs/features/` are Huma
 
 The Neutral and Sora 05 cards in `public/thumbs/faces/` are flattened still images rendered from Humanoit presets. The artwork exclusion above applies. The images contain no editable rig, character model or source maps. See the [publisher terms for rendered images](https://www.unrealengine.com/eula/content).
 
+The Petite card in `public/thumbs/bodies/petite.webp` is an illustration generated from a text prompt with OpenAI image generation. No character assets, photographs or private previews were supplied as inputs. The artwork exclusion above applies.
+
 The two Anime cards in `public/thumbs/bodies/anime.webp` and `public/thumbs/faces/anime.webp` are original Humanoit artwork. They combine the standalone procedural Anime head with drawn shapes. No packaged character model, hairstyle archive, reference photograph or project thumbnail is embedded in either image. The artwork exclusion above applies.
 
 ## Local inputs
