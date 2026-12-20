@@ -3,6 +3,7 @@ import {at,clamp,smooth,segments,segmentFrame,zone} from './contact.js'
 import {createPatch,reconstruct,finishPatch,refreshContactNormals} from './refine.js'
 import {createProbeBalance} from './probe-volume.js'
 import {createLoadFields,createPressurePreview} from './loads.js'
+import {supportField} from './support-plane.js'
 
 const vec=()=>new Vector3()
 const tau=2*Math.PI
@@ -156,6 +157,10 @@ export function createPressure(body,ids,regions,model){
     const probe=tools.probe&&probeField(frame,body.topology,tools.probe,softness(ids.zone[tools.probe.vertex]),balance)
     if(ring)fields.push(ring)
     if(probe)fields.push(probe)
+    if(tools.supportPlane){
+      const plane=supportField(frame,tools.supportPlane,ids,softness)
+      if(plane)fields.push(plane)
+    }
     if(!fields.length)return {bands:[]}
     weights.fill(0);mask.fill(0)
     let refine=false,broad=false
