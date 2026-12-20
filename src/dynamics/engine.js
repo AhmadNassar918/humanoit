@@ -5,6 +5,7 @@ import {createPalmContact} from './palm.js'
 import {airToes} from './air-toes.js'
 import {createPressure} from './pressure.js'
 import {plantarBinding} from '../extremities/foot-contact.js'
+import {rollFingerPads} from './finger-roll.js'
 import {createPlantarField,motionPadInputs,padStrength} from './plantar.js'
 
 export const defaults={palm:false,weight:100,lateral:0,forward:0,gravity:100,softness:100,joints:100,spread:100,
@@ -386,6 +387,7 @@ export function createDynamics(body,model){
       }
       leg.state.contactSamples=area
     }
+    if(s.self&&input?.fingerRoll===true)rollFingerPads(frame,ids,regions,Math.min(softness('hands'),softness('arms')),pressure)
     history=next
     normals(p,triangles,out.normals)
     const {bands,probe}=solvePressure(frame,{...tools,cuff:s.cuffs?tools.cuff:null,
