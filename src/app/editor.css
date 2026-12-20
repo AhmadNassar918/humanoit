@@ -385,6 +385,8 @@ button.danger{color:#ed8a7e}button.primary.danger{background:#ae3755;color:white
  .stage :is(.show-clothes,.show-hair) .tlabel:after{font-size:11px;margin-left:4px}
  .show-clothes .tlabel:after{content:"Clothes"}
  .show-hair .tlabel:after{content:"Hair"}
+ :lang(zh-CN) .show-clothes .tlabel:after{content:"服装"}
+ :lang(zh-CN) .show-hair .tlabel:after{content:"毛发"}
 }
 @container stage (max-width:610px){
  .stage-right .snap,.cam-selector>.ic:first-child{display:none}
