@@ -4,6 +4,8 @@ import {createLowerLegAnatomy} from '../extremities/lower-leg-anatomy.js'
 import {footTissueScene,tissueColors,tissueShiftMm} from './foot-tissue-scene.js'
 import {bindLegAtlas} from '../extremities/leg-atlas.js'
 import {legAtlas} from '../platform/leg-atlas.js'
+import {directLibrary} from '../platform/library-cache.js'
+import {web} from '../platform/host.js'
 import './foot-tissue.css'
 
 const layers={bone:'Bones',muscle:'Muscles',tendon:'Tendons',pad:'Pads'}
@@ -198,7 +200,11 @@ export function openFootTissue(ctx,leg=false){
           if(state.mode==='contact')menu.value=state.mode='anatomy'
         }
       }
-      if(leg&&!result.atlas)source.textContent='Schematic fit · install Lower leg anatomy in Settings → Integrations → Packages for the atlas.'
+      if(leg&&!result.atlas){
+        source.replaceChildren('Schematic fit · optional atlas unavailable. ',
+          button('Retry atlas',()=>load(state.side),'RefreshCw','link'))
+        if(web||!directLibrary)source.append(button('Open Packages',()=>ctx.preferences('packages'),'Folder','link'))
+      }
       else source.replaceChildren(leg?'Fitted atlas · relative drive, not measured force · ':'Estimated anatomy for animation · ',
         credit,' · © The Database Center for Life Science · CC BY 4.0')
       for(const b of layerButtons.children)b.hidden=!model.parts.some(p=>p.kind===b.dataset.kind)

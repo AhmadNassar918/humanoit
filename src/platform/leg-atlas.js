@@ -1,28 +1,39 @@
 import {inflateSync} from 'fflate'
-import {conversions} from '../../services/package-catalog.mjs'
+import {conversions,matchesHash,modelRoute,supportsPackageRoute} from '../../services/package-catalog.mjs'
 import files from '../../services/pack-files.json' with {type:'json'}
+import {directLibrary} from './library-cache.js'
+import {featureBytes} from './features.js'
+import {currentCompanion} from './companion.js'
 import {hasPackageFile,packFetch} from './pack-reader.js'
+import {digest} from './web/projects.js'
 
 const {key}=conversions.lowerLeg
 const node=typeof window==='undefined'&&globalThis.process?.versions?.node
 
-// Only read through a verified local mount. No download when opening Feet.
+// Calf is the opt-in. The direct library has no mounted pack inventory.
+// Never pair, install, or probe an unsupported route on a read.
 async function read(){
-  if(node){
+  let response
+  if(directLibrary){
+    try{return await featureBytes('lowerLeg')}
+    catch(error){
+      const client=currentCompanion(),route=modelRoute('lowerLeg')
+      if(!client?.connected||!await client.ensure('packages',{interactive:false})||
+        !supportsPackageRoute(route,client.services.packages))throw error
+      response=await client.request('packages',route,{cache:'no-store'})
+    }
+  }else if(node){
     const path='../../services/package-store.mjs'
     const {readMountedFile}=await import(/* @vite-ignore */ path)
     return new Uint8Array(await readMountedFile(key))
-  }
-  const response=await packFetch(key.slice('Addons'.length),{
+  }else response=await packFetch(key.slice('Addons'.length),{
     mode:'same-origin',credentials:'same-origin',redirect:'error',cache:'no-store'
   })
   if(!response.ok)throw Error('No leg atlas mounted.')
-  const bytes=new Uint8Array(await response.arrayBuffer())
-  if(bytes.length!==files[key].bytes)throw Error('Incomplete lower leg package.')
-  const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
-  if(Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('')!==files[key].sha256)
+  const bytes=await response.arrayBuffer()
+  if(bytes.byteLength!==files[key].bytes||!matchesHash(files[key],bytes.byteLength,await digest(bytes)))
     throw Error('Unexpected lower leg package.')
-  return bytes
+  return new Uint8Array(bytes)
 }
 
 // Keep unposed geometry shareable. Never hand an atlas buffer to the renderer.
@@ -52,6 +63,6 @@ export function decodeLegAtlas(bytes){
 
 let pending
 export function legAtlas(){
-  if(!hasPackageFile(key))return
+  if(!directLibrary&&!hasPackageFile(key))return
   return pending??=read().then(decodeLegAtlas).catch(()=>{pending=undefined})
 }

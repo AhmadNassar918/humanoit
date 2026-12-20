@@ -92,7 +92,11 @@ export function packageHandler({root=modelRoot,pack,source,download=downloadVeri
         await Promise.all(textileKeys.filter(key=>present.has(key)).map(async key=>{
           try{await readMountedFile(key,pack,root,source)}catch{present.delete(key)}
         }))
-        for(const name of installed)if(managed[name]?.key)present.add(managed[name].key)
+        // File discovery checks size only. A damaged conversion is not installed.
+        for(const [name,item] of Object.entries(managed))if(item.key){
+          if(installed.includes(name))present.add(item.key)
+          else if(!profile?.addons?.has(item.key)&&!profile?.has(item.key))present.delete(item.key)
+        }
         return json(200,{present:[...present],installed:installed.filter(Boolean)})
       }
       try{
