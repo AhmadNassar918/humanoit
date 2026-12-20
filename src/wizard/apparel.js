@@ -232,7 +232,7 @@ export function updateApparel(nodes,node,event,revision){
       review(node,event,revision)
     }
   }
-  node.reportedAt=event.time??Date.now()
+  if(!node.agents.length)node.reportedAt=event.time??Date.now()
 }
 
 export function apparelDecision(nodes,node,event,revision){

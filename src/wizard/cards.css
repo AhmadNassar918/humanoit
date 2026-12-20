@@ -108,7 +108,7 @@
 .hw-head-step{display:flex;align-items:center;gap:6px;color:var(--hw-status);font-size:12px;line-height:18px}
 .hw-head-step span{margin-left:auto;color:var(--pg-text-2);font-variant-numeric:tabular-nums}
 .hw-node-info:empty{display:none}
-.hw-node-info>p{line-height:1.5;padding:2px 3px}
+.hw-node-info>p{overflow-wrap:anywhere;line-height:1.5;padding:2px 3px}
 .hw-node-info>p strong{color:var(--hw-status)}
 .hw-activity,.hw-assets{font-size:12px;overflow-wrap:anywhere}
 .hw-node-info>:not(:first-child){margin-top:6px}

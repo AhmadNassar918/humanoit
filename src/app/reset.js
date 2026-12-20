@@ -1,6 +1,6 @@
 import {creatorOn,skinFor} from '../skin/creator.js'
 import {eyeKeys} from '../portrait/eye-settings.js'
-import {appearanceControls} from '../portrait/complexion.js'
+import {beardKeys,appearanceControls} from '../portrait/complexion.js'
 import {accents} from '../portrait/accents.js'
 import {ocularControls} from '../head/ocular.js'
 import {materialFiles} from '../studio/material-slots.js'
@@ -89,7 +89,7 @@ export function restoreTab(s,base,tab,sub,head){
   if(tab==='Pose')restoreKeys(s,base,['pose','angles','translations','poseOffsets','poseGround','fittedArms','keepRootHeight','footContact','amount','correctives'])
   if(tab==='Hair'){
     if(sub==='Brows & lashes'){
-      restoreKeys(s.look,base.look,[...brows,...lashes])
+      restoreKeys(s.look,base.look,[...brows,...lashes,...beardKeys])
       restoreKeys(s.head,base.head,['lashes'])
     }else{
       restoreKeys(s.look,base.look,hair)

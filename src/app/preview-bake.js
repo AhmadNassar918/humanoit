@@ -1,6 +1,6 @@
 import {footMotionInputs} from '../motion/foot-material.js'
 import {attachPack} from '../platform/pack-reader.js'
-import {motionOutfit} from '../motion/preview-outfit.js'
+import {motionOutfit,usesPortrait} from '../motion/preview-outfit.js'
 import {captureTake} from '../motion/take.js'
 import {fitKey,fullFitKey} from '../clothing/drape.js'
 import {garmentBackend,garmentDevice,garmentKey,rememberBackend,pulloverOptimizer,pulloverKey,
@@ -23,7 +23,7 @@ function inputs(ctx,template){
   const {look}=s
   const digits=template==='Footsie'?footMotionInputs(s.digits):s.digits
   const outfit=previewOutfit(s,ctx.clothing.previewSnapshot())
-  const custom=outfit.items.some(i=>i.type==='custom'||i.type==='sunveil')
+  const custom=usesPortrait(outfit.items)
   const surface=fitKey(model.restPositions,ctx.runtime.root,{type:custom?'custom':'body'})
   const studio=ctx.stage.figure.studio
   return JSON.stringify([template,s.pose,s.amount,s.angles,s.translations,s.poseOffsets,s.poseGround,s.fittedArms,model.raw,surface,model.head.scale,s.detail,s.custom,digits,s.correctives,s.dynamics,

@@ -95,7 +95,7 @@ function prepareSource(stage,title,resolution,rigged,assembly,shapes,items=[]){
     return mesh
   }
   function accessory(obj){
-    if(!obj.isMesh||obj===figure.mesh||obj.userData.eyePreview)return
+    if(!obj.isMesh||obj===figure.mesh||obj.userData.eyePreview||obj.userData.portraitPreview)return
     const garment=garmentOwner(obj,origin)
     // stage.update has already fitted the outfit to the exported body.
     // Only stockings need the dedicated neutral shell and seam support.

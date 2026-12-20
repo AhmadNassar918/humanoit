@@ -1,3 +1,7 @@
+// The live preview and stored motion must agree on which cuts can touch
+// the portrait. Imported geometry may include a hood or a mask.
+export const usesPortrait=items=>items.some(item=>['custom','sunveil','glasses','beanie','projectGarment'].includes(item.type))
+
 // Standing and streamed playback rebind stocking materials from the current
 // wardrobe. Keep other streamed garments conservative, including their drapes.
 // The veil bakes dye into vertex colours and the ribbon bakes opacity into shadows.

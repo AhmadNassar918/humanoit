@@ -13,7 +13,7 @@ function hash(values,factor=1,h=seed){
 export const fullFitKey=rest=>hash(rest,10000)
 export function fitKey(rest,body,item){
   // Headwear and imported patterns can depend on the portrait itself.
-  const anchor=body.engine==='epic'&&!['custom','glasses','beanie'].includes(item.type)?body.anchor:null
+  const anchor=body.engine==='epic'&&!['custom','glasses','beanie','projectGarment'].includes(item.type)?body.anchor:null
   return hash(bodySurface(rest,anchor,item.type!=='skirt'),10000)
 }
 export function cutKey(rest,cut,type,fit=fullFitKey(rest)){

@@ -54,6 +54,13 @@ export const commands={
   }
 }
 
+// These wizard jobs need file access until completion, even after the
+// scheduling command has returned its receipt.
+export function wizardNeedsFiles(name,args){
+  const event=name==='humanoit_wizard_update'&&args?.event
+  return event?.type==='scan'||event?.type==='fitPhotos'&&event.refitOnCopy===true
+}
+
 export function permission(name,args){
   if(Object.hasOwn(design,name))return 'files'
   if(name==='humanoit_inspect')return 'inspect'

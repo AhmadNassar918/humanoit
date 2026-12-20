@@ -616,12 +616,23 @@ export async function assemblyProjectFiles(s,read=getAsset){
 export async function bundle(s,thumbnail){
   const files=await projectFiles(s)
   for(const item of Object.values(s.attachments||{}))files['assets/'+item.id]=new Uint8Array(await getAsset(item.id))
+  if(thumbnail)files['thumbnail.jpg']=Uint8Array.from(atob(thumbnail.split(',')[1]),c=>c.charCodeAt(0))
+  // Transfer the freshly serialized files and IndexedDB asset copies, but
+  // leave any shared migration record buffers on the main thread.
+  const transfer=Object.values(files).map(bytes=>bytes.buffer)
   if(web&&s.engine==='epic'&&(s.attachments?.body||s.attachments?.face)){
     const {includeMigration}=await import('../character/project-migration.js')
     await includeMigration(s,files)
   }
-  if(thumbnail)files['thumbnail.jpg']=Uint8Array.from(atob(thumbnail.split(',')[1]),c=>c.charCodeAt(0))
-  return zipSync(files,{level:1})
+  if(typeof Worker==='undefined')return zipSync(files,{level:1})
+  const worker=new Worker(new URL('./project-zip-worker.js',import.meta.url),{type:'module'})
+  try{
+    return await new Promise((resolve,reject)=>{
+      worker.onmessage=event=>resolve(event.data)
+      worker.onerror=worker.onmessageerror=()=>reject(Error('Could not compress this project.'))
+      worker.postMessage(files,transfer)
+    })
+  }finally{worker.terminate()}
 }
 const migrations=new WeakSet()
 export const needsPrivateCopy=state=>migrations.has(state)

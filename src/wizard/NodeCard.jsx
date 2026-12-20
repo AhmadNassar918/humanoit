@@ -11,7 +11,7 @@ import {isApparel,proofSlot} from './apparel.js'
 import {headStep} from './head.js'
 import {isFittingBranch} from './model.js'
 import {overviewContent} from './overview.js'
-import {nodePhase,phases} from './status.js'
+import {nodePhase,phases,phaseLabel,scheduleText} from './status.js'
 import './cards.css'
 
 const stages={
@@ -143,7 +143,7 @@ function Activity({node,phase}){
       {node.summary&&<span title={node.summary}>{node.summary}</span>}
     </summary>
     {node.summary&&<p>{node.summary}</p>}
-    {node.agents.map(agent=><div key={agent.id} className="hw-agent">
+    {count>0&&node.agents.map(agent=><div key={agent.id} className="hw-agent">
       <strong>{agent.name}</strong>
       <span>{agent.tokens==null?'Tokens unavailable':tokenCount.format(agent.tokens)+' tokens'}</span>
       {agent.summary&&<div>{agent.summary}</div>}
@@ -287,7 +287,7 @@ export function NodeOverview({state,pieces,node,imageUrl,phase=node.status}){
         })}
       </div>:<Icon size="1.65em" strokeWidth={1.6}/>}
     <strong>{node.title}</strong>
-    <div className="hw-graph-phase">{caption&&<small>{caption}</small>}<span>{phases[phase].label}</span></div>
+    <div className="hw-graph-phase">{caption&&<small>{caption}</small>}<span>{phaseLabel(node,phase)}</span></div>
   </div>
 }
 
@@ -311,7 +311,8 @@ export function NodeCard({node,state,imageUrl,act,busy,downloadScan,phase=nodePh
   const reviewPreviews=review&&id==='previews'
   const step=id==='head'&&headStep(state)
   const slots=Object.entries(outputs).filter(([slot,image])=>slot!=='template'&&image!==sheet&&!proofSlot(slot))
-  const hasActivity=node.agents.length>0||!!node.summary
+  const note=scheduleText(state,node,phase)
+  const hasActivity=phase==='working'&&node.agents.length>0||!!node.summary&&!note.includes(node.summary)
   useEffect(()=>{setReject(false);setRestart(false)},[status,state.paused])
   function action(type){
     const event={type,nodeId:id}
@@ -378,7 +379,7 @@ export function NodeCard({node,state,imageUrl,act,busy,downloadScan,phase=nodePh
     style={{'--hw-status':phases[phase].color}}>
     <div className="hw-card-header">
       <Icon size={17}/><h3 title={title}>{title}</h3>
-      <span className="hw-card-status" role="status"><BadgeIcon size={14}/>{phases[phase].label}</span>
+      <span className="hw-card-status" role="status"><BadgeIcon size={14}/>{phaseLabel(node,phase)}</span>
       {active&&['working','review','error','done','approved'].includes(status)&&
         <IconButton label="Restart step" icon={RotateCcw} disabled={busy} onClick={()=>setRestart(!restart)}/>}
       {active&&['ready','working','review','error','paused'].includes(status)&&
@@ -401,6 +402,7 @@ export function NodeCard({node,state,imageUrl,act,busy,downloadScan,phase=nodePh
           <div className="hw-card-wait"><Icon size={32} strokeWidth={1.3}/><span>{description}</span></div>):
           <>
             <div className={'hw-node-info'+(reviewPreviews?' hw-review-info':sheet?' hw-fit-info':'')} key={sheet||'info'}>
+              {note&&<p>{note}</p>}
               {reviewingFit&&node.legacyReview&&!sheet&&<button className="hw-card-btn" disabled={busy}
                 title="Capture the current character beside the approved front and side views" onClick={()=>action('compare')}>
                 <Images size={15}/>Compare current fit</button>}

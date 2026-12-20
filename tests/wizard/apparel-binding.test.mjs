@@ -105,3 +105,42 @@ test('the final approval check protects both signed reviews and explicitly accep
     shirt.visible=true
   }
 })
+
+test('surface-bound garments require piece and outfit motion evidence without a sewn bake',async t=>{
+  const {ctx,s,read,nodes,piece,parent}=setup()
+  const geometry={version:1,parts:[{region:'fabric',positions:[0,900,0,30,900,0,0,930,10],indices:[0,1,2]}]}
+  const item=createGarment('projectGarment',{geometry,id:'suit'})
+  s.wardrobe.items=[item]
+  const binding=await read(piece,['suit'])
+  assert.equal(binding.motion,true)
+  assert.equal((await read(parent,['suit'])).motion,true)
+  piece.apparel=binding
+  await bindApparel(ctx,nodes,{type:'approve',nodeId:piece.id})
+  const {checkGarmentMotion}=await import('../../src/automation/controls.js')
+  const {commands}=await import('../../src/automation/controls-protocol.js')
+  const {versionOf}=await import('../../src/automation/outfit.js')
+  const empty=()=>{}
+  const previous=globalThis.document
+  globalThis.document={createElement:()=>({getContext:()=>({drawImage:empty,fillRect:empty}),toDataURL:()=> 'data:image/png;base64,YQ=='})}
+  t.after(()=>{globalThis.document=previous})
+  s.look.backdrop='#abcdef'
+  let frames=0
+  Object.assign(ctx,{dom:{references:{}},clothing:{},tab:'Body',view:{save:empty,restore:empty,focus:empty},
+    stage:{render:()=>frames++,camera:{updateProjectionMatrix:empty,updateMatrixWorld:empty},
+      renderer:{getSize:v=>v,getPixelRatio:()=>1,setDrawingBufferSize:empty,domElement:{width:512,height:832}}},
+    motion:{reviewGarments(times,guard,visit){
+      times.forEach((_,i)=>visit(i))
+      return {routine:'test',cached:false}
+    }}})
+  const result=await checkGarmentMotion(ctx,{version:versionOf(ctx),angle:'front'},empty,empty)
+  commands.humanoit_check_garment_motion.outputSchema.parse(result)
+  assert.equal(frames,3)
+  assert.equal(result.backend,'surface')
+  assert.equal(result.layers[0].binding,'surface')
+  const review=ctx.motion.reviewGarments
+  ctx.motion.reviewGarments=()=>({routine:'test',cached:true})
+  await assert.rejects(checkGarmentMotion(ctx,{version:versionOf(ctx),angle:'front'},empty,empty),/interrupted/)
+  ctx.motion.reviewGarments=review
+  s.wardrobe.items.push(createGarment('shirt'))
+  await assert.rejects(checkGarmentMotion(ctx,{version:versionOf(ctx),angle:'front'},empty,empty),/interrupted/)
+})

@@ -66,7 +66,7 @@ export const commands={
     }),outputSchema:preview
   },
   humanoit_list_controls:{
-    description:'Search sliders and color channels by ID, label or group. Query posture for local neck and head pitch. Query iris for the active eye material on each side, baseColor for skin, lipColor or browColor for face pigments. Returns values, ranges and units. For exact reads pass ids. Requires control.',
+    description:'Search sliders and color channels by ID, label or group. Query pose. for local clavicle, arm and hand rotations. Query posture for local neck and head pitch. Query iris for the active eye material on each side, baseColor for skin, lipColor or browColor for face pigments. Returns values, ranges and units. Query eyebrow for individual brow hairs, lashes for shape, grooms and dye, beard for fitted-head facial hair. Raise beardDensity for stubble. Facial hair stays in the project and is omitted from mesh exports. For exact reads pass ids. Requires control.',
     inputSchema:z.strictObject({
       query:z.string().max(100).optional(),ids:z.array(id).min(1).max(128).optional(),
       offset:int.default(0),limit:int.min(1).max(128).default(50)
@@ -113,16 +113,16 @@ export const commands={
     }),readOnly:true
   },
   humanoit_check_garment_motion:{
-    description:'Check the visible sewn outfit in the current Body Dynamic routine. Open Body or Clothing and stop playback first. Returns three decoded poses, solver and pin counts. With wizard, publish front then left as review evidence and read the resulting images using wizard_image. Requires control and viewport capture.',
+    description:'Check the visible sewn and surface-bound project garments in the current Body Dynamic routine. Open Body or Clothing and stop playback first. Returns three decoded poses, solver and pin counts. With wizard, publish front then left as review evidence and read the resulting images using wizard_image. Requires control and viewport capture.',
     inputSchema:z.strictObject({
       version:z.uuidv4(),angle:z.enum(['front','left','right','back','threeQuarter']).default('front'),
       wizard:z.strictObject({wizardId:z.uuid(),revision:z.int().nonnegative(),nodeId:z.string().regex(/^(clothing|apparel-\d+)$/)}).optional()
     }).refine(a=>!a.wizard||['front','left'].includes(a.angle),'Use front or left for wizard motion evidence.'),
     outputSchema:z.strictObject({
       id:z.uuid().optional(),revision:z.int().nonnegative().optional(),
-      version:z.uuidv4(),routine:z.string(),backend:z.enum(['metal','cpu','cuda']),cached:z.boolean(),
+      version:z.uuidv4(),routine:z.string(),backend:z.enum(['metal','cpu','cuda','surface']),cached:z.boolean(),
       times:z.array(z.number()).length(3),angle:z.string(),
-      layers:z.array(z.strictObject({id,edges:int,pinnedEdges:int,pointPins:int})),
+      layers:z.array(z.strictObject({id,binding:z.literal('surface').optional(),edges:int,pinnedEdges:int,pointPins:int})),
       image:z.strictObject({mimeType:z.literal('image/png'),data:z.string().max(24*1024*1024)}).optional()
     })
   },

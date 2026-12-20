@@ -101,3 +101,61 @@ test('stale, duplicate, unavailable or out-of-range colors reject the complete b
   assert.throws(()=>set(first,{id:'iris.left.PrimaryColorV',value:1.1}),/outside/)
   assert.equal(ctx.undo.length,0)
 })
+
+test('fitted face hair, lash shape and dyes share one reversible edit and honor rig locks',()=>{
+  const {ctx,list,set}=fixture()
+  const shape=list('lashes.style')[0]
+  assert.equal(shape.readOnly,true)
+  assert.throws(()=>set({id:shape.id,value:2}),/locked/)
+  delete ctx.s.rig
+  assert.ok(list('eyebrow').some(c=>c.id==='anatomy.left.hairGauge'))
+  assert.equal(list('lashes.UpperLength')[0].value,.5)
+  const before=structuredClone(ctx.s)
+  const edits=[
+    {id:'lashes.style',value:7,expected:0},{id:'lashes.UpperLength',value:.8},
+    {id:'lashes.DyeColor.r',value:128},{id:'lashes.grooms',value:1},
+    {id:'appearance.beardColor.b',value:196},{id:'appearance.beardDensity',value:90,expected:0},
+    {id:'anatomy.left.hairGauge',value:15}
+  ]
+  assert.throws(()=>set(...edits,{id:'lashes.Curl',value:0,expected:1}),/changed/)
+  assert.deepEqual(ctx.s,before)
+  set(...edits)
+  assert.equal(ctx.s.head.lashes,'LongThickCurl')
+  assert.equal(list('lashes.DyeColor.r')[0].value,128)
+  assert.equal(ctx.s.look.beardColor,'#3923c4')
+  assert.equal(ctx.s.look.beardDensity,90)
+  assert.equal(ctx.s.head.anatomy.left.hairGauge,15)
+  assert.equal(ctx.s.look.shade,'studio')
+  assert.deepEqual(ctx.undo,[before])
+})
+
+test('editing one lash dye channel preserves exact linear neighbors and alpha',()=>{
+  const {ctx,list,set}=fixture()
+  set({id:'lashes.Melanin',value:.2})
+  const original=[.351245,.173371,.607541,.42315]
+  ctx.s.look.creatorLashes.DyeColor=original.slice()
+  set({id:'lashes.DyeColor.r',value:94})
+  assert.equal(list('lashes.DyeColor.r')[0].value,94)
+  const [red,...other]=ctx.s.look.creatorLashes.DyeColor
+  assert.deepEqual(other,original.slice(1))
+  set({id:'lashes.DyeColor.g',value:75},{id:'lashes.DyeColor.b',value:80})
+  assert.deepEqual(list('lashes.DyeColor').map(c=>c.value),[94,75,80])
+  assert.equal(ctx.s.look.creatorLashes.DyeColor[0],red)
+  assert.equal(ctx.s.look.creatorLashes.DyeColor[3],original[3])
+})
+
+test('natural lashes cannot disable grooms in either batch order',()=>{
+  const {ctx,set}=fixture()
+  delete ctx.s.rig
+  const style={id:'lashes.style',value:0},off={id:'lashes.grooms',value:0}
+  const before=structuredClone(ctx.s)
+  for(const pair of [[off,style],[style,off]]){
+    assert.throws(()=>set({id:'lashes.Melanin',value:.9},...pair),/Natural lashes/)
+    assert.deepEqual(ctx.s,before)
+    assert.equal(ctx.undo.length,0)
+  }
+  set(off,{id:'lashes.style',value:3})
+  assert.equal(ctx.s.look.creatorLashes.bEnableGrooms,false)
+  set(style)
+  assert.equal(ctx.s.look.creatorLashes.bEnableGrooms,true)
+})

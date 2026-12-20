@@ -1,3 +1,5 @@
+import {bodyCandidate,applyStance,bodyInputs} from '../../wizard/body.js'
+import {bodyResiduals} from './body-residuals.js'
 import {drawingDisplay} from './drawing-display.js'
 import {drawingBoard,drawingScopes} from '../reference-data.js'
 import {extent} from '../../math/mesh.js'
@@ -32,7 +34,7 @@ export async function autoAlign(ctx,pairs,face,scope,onOutline,options={}){
   finally{visible?.dispose()}
 }
 
-async function align(ctx,pairs,face,scope,onOutline,display,{temporaryPhotos,guard,beforeCommit,onProgress}){
+async function align(ctx,pairs,face,scope,onOutline,display,{temporaryPhotos,refitOnCopy,guard,beforeCommit,onProgress}){
   if(ctx.loading||ctx.pending)return
   if(ctx.motion.active)return ctx.notify('Stop motion playback before fitting a still pose.',true)
   if(!pairs.length)return ctx.notify('Add a reference first.')
@@ -48,7 +50,8 @@ async function align(ctx,pairs,face,scope,onOutline,display,{temporaryPhotos,gua
   const local=scope==='hands'||scope==='feet'
   const locked=isRigged(original)
   const skip=[],views=[],results=[]
-  let irises
+  const wizardBody=temporaryPhotos&&!face&&scope==='body'
+  let irises,feedback,prepared
   async function refine(state,placements,info,valid){
     if(!irises)return state
     const front=views.find(v=>v.angle==='Front')
@@ -150,7 +153,8 @@ async function align(ctx,pairs,face,scope,onOutline,display,{temporaryPhotos,gua
         return {state:fit.state,placements:[]}
       }
       if(full){
-        const fit=await fitBody(ctx,state,views,modes,progress)
+        if(wizardBody)prepared=bodyCandidate(state,refitOnCopy)
+        const fit=await fitBody(ctx,state,views,modes,progress,prepared?.pinnedState)
         state=fit.state
         results.push(...fit.results)
       }else for(const mode of modes){
@@ -168,6 +172,7 @@ async function align(ctx,pairs,face,scope,onOutline,display,{temporaryPhotos,gua
       }
       await progress('Checking alignment',true)
       const m=ctx.fitIdentity(false,state)
+      if(wizardBody)feedback=bodyResiduals(views,m)
       const placements=views.map(view=>[view.key,{...view.measure(m,'photo').placement,
         ...(view.camera?{camera:view.camera}:{})}])
       return {state,placements}
@@ -188,6 +193,17 @@ async function align(ctx,pairs,face,scope,onOutline,display,{temporaryPhotos,gua
     onOutline?.(views,results,skip)
     return {inspected:true}
   }
+  if(wizardBody){
+    // A successful T placement is independently useful. Never release
+    // artist pins on a rejected solve or a stance-only change.
+    if(refitOnCopy&&!results.some(r=>r.mode==='body'&&r.changed))
+      return {message:'No reliable body improvement. Kept original pins and stance. Check preview outlines and visibility.',results}
+    if(prepared.poseChanged)results.unshift({mode:'pose',changed:1})
+    const {pins,keepPose}=bodyInputs(original)
+    const constraints=refitOnCopy?'Released '+prepared.released+' pin'+(prepared.released===1?'':'s')+' on working copy.':
+      'Kept '+pins.length+' artist pin'+(pins.length===1?'':'s')+(keepPose?' and custom stance':'')+'.'
+    feedback=constraints+' '+feedback
+  }
   const changed=results.filter(r=>r.changed)
   const body=changed.some(r=>r.mode==='body')
   const {state}=outcome
@@ -195,7 +211,7 @@ async function align(ctx,pairs,face,scope,onOutline,display,{temporaryPhotos,gua
   const placementChanged=outcome.info?.clearArm||placements.some(([key,placement])=>
     Object.entries(placement).some(([field,value])=>original.attachments[key][field]!==value))
   let applied=false
-  if(temporaryPhotos&&!changed.length)return {message:'No reliable change found. Check the pose and landmarks. '+skip.join(' · '),results}
+  if(temporaryPhotos&&!changed.length)return {message:'No reliable change found. Check the pose and landmarks. '+(feedback??'')+' '+skip.join(' · '),results}
   beforeCommit?.()
   ctx.edit(s=>{
     for(const [key,placement] of placements){
@@ -204,6 +220,7 @@ async function align(ctx,pairs,face,scope,onOutline,display,{temporaryPhotos,gua
       if(outcome.info?.clearArm&&key==='referenceSide')delete ref.armPose
       Object.assign(ref,placement)
     }
+    if(wizardBody&&prepared.poseChanged)applyStance(s,state)
     for(const {mode,pitch} of changed){
       if(mode==='drawing'){
         s.detail=state.detail
@@ -246,6 +263,7 @@ async function align(ctx,pairs,face,scope,onOutline,display,{temporaryPhotos,gua
       detail.push('Profile gap '+result.before[i].toFixed(1)+' → '+result.after[i].toFixed(1)+' px')
     }
   }
+  if(feedback)detail.push(feedback)
   if(outcome.info?.registered)detail.push('Front and back registered')
   if(outcome.info?.cameras)detail.push('Adjusted projection')
   if(outcome.info?.sideArms)detail.push('Separate side arm pose')

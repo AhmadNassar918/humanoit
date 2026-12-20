@@ -151,7 +151,7 @@ SurfaceInfo surfaceAt(float facing,float nasal) {
  float fibres=0.,speck=0.;
  float suit,seam,stocking=0.;
  vec3 fabric;
- #ifdef STUDIO_PREVIEW
+ #if defined(STUDIO_PREVIEW) && !defined(REVIEW_FITTING_SET)
    // Fade the material mask once, before color, relief and lighting diverge.
    suit=aaPositive(studioCut())*studioOpacity;
    seam=0.;
@@ -539,12 +539,14 @@ export async function createSurface(body,{studio=false}={}){
             (1.-smoothstep(.074,.133,abs(vForm.x)));
           outgoingLight=animeShade(normalize(vNormal),eye,base,cloth,surface.occlusion,vViewPosition,
             normalize(vAnimeGuide.xyz),fill,dorsum,animeBackRelief(vForm,vAnimeGuide.w,dorsum),collar);
+          #ifndef REVIEW_FITTING_SET
           // A restrained inline follows the border between the two
           // materials. Its width is in pixels and follows the cut in pose.
           float cut=studioCut();
           float width=max(.0001,fwidth(cut));
           float hem=studioOpacity*(1.-smoothstep(.08,.94,abs(cut)/width));
           if(!(meshTop||meshShorts))outgoingLight*=1.-vec3(.62,.90,.86)*animeDetailInk*hem;
+          #endif
         }
       #endif
       ${skinOutputGLSL}

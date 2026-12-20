@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {createWizard,previewSlots} from '../../src/wizard/model.js'
 import {overviewContent} from '../../src/wizard/overview.js'
-import {nodePhase,phases,workflowLabel} from '../../src/wizard/status.js'
+import {nodePhase,phases,phaseLabel,workflowLabel} from '../../src/wizard/status.js'
 
 test('the overview shows the template until the first of ten real views arrives',()=>{
   const {nodes}=createWizard()
@@ -85,4 +85,14 @@ test('the graph distinguishes a clothing draft from a verified approval, includi
   piece.apparel={draft:false,verdict:'PASS'}
   assert.equal(nodePhase(state,piece),'approved')
   assert.equal(workflowLabel(state),'Approved')
+})
+
+test('zoomed-out cards name the wait and never hide pauses behind it',()=>{
+  const node={wait:{for:'body'}}
+  assert.equal(phaseLabel(node,'queued'),'Needs Body')
+  assert.equal(phaseLabel(node,'paused'),'Paused')
+  assert.equal(phaseLabel({},'queued'),'Queued')
+  for(const reason of ['head','pieces','coordinator','user']){
+    assert.notEqual(phaseLabel({wait:{for:reason}},'queued'),'Queued')
+  }
 })

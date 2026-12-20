@@ -1,3 +1,4 @@
+import {forgetEstimate} from '../app/fit-targets.js'
 import {sculptOffsets} from '../app/sculpt-offsets.js'
 import {proportions,editProportions} from '../epic/proportions.js'
 import {contourControls} from '../epic/contour.js'
@@ -13,6 +14,7 @@ import {smoothRegions} from '../head/smoothing.js'
 import {anatomy} from '../head/anatomy.js'
 import {allPresets} from '../head/catalog.js'
 import {crownControls,smileControls} from '../head/dental-identity.js'
+import {lashControls} from './portrait-controls.js'
 import {Color} from 'three'
 import {appearanceControls} from '../portrait/complexion.js'
 import {creatorEyesOn,editedPair,eyeLimits,eyeSide} from '../portrait/creator-eyes.js'
@@ -49,7 +51,7 @@ function materialColors(add,look,face){
   rgb('skin.baseColor','Skin','Base color',look.skin,hex=>look.skin=hex)
   if(!face)return
   for(const {id,label,group,type,default:initial} of appearanceControls){
-    if(type==='color'&&(group==='Brows'||group==='Lips'))
+    if(type==='color'&&(group==='Brows'||group==='Lips'||group==='Beard'))
       rgb('appearance.'+id,group,label,look[id]??initial,hex=>look[id]=hex)
   }
   for(const side of sides){
@@ -111,9 +113,24 @@ export function controlCatalog(ctx,changes=[]){
   for(const c of b.controls){
     const {id}=c
     add('body',c.group,{...c,...bounds[id],unit:c.metric?'cm':''},
-      s.targets[id]??(m.creatorValues||m.values)[id],v=>s.targets[id]=v,!!(locked||ctx.fixed||c.diagnostic))
+      s.targets[id]??(m.creatorValues||m.values)[id],v=>{s.targets[id]=v;forgetEstimate(s,id)},!!(locked||ctx.fixed||c.diagnostic))
   }
   if(s.engine==='epic'){
+    const poseLocked=!!(locked||ctx.motion?.active||ctx.motion?.dynamic||ctx.motion?.loading||ctx.motion?.baking||ctx.supports?.size||s.poseOffsets)
+    for(const side of ['l','r'])for(const part of ['clavicle','upperarm','lowerarm','hand']){
+      const joint=part+'_'+side
+      for(const [axis,id] of ['x','y','z'].entries()){
+        const value=s.angles?.[joint]?.[axis]??0
+        add('pose.'+joint,'Arm pose · '+side,{id,label:joint+' local '+id,unit:'°',step:.1,
+          min:Math.min(-90,value),max:Math.max(90,value)},value,v=>{
+          const angles=s.angles??={}
+          const xyz=[...(angles[joint]??[0,0,0])]
+          xyz[axis]=v
+          if(xyz.some(Boolean))angles[joint]=xyz
+          else delete angles[joint]
+        },poseLocked)
+      }
+    }
     if(!ctx.fixed){
       for(const [prefix,key,items] of [['proportion','proportions',proportions],['contour','localContours',contourControls]]){
         for(const c of items)add(prefix,c.group??'Proportions',c,s.detail[key]?.[c.id]??0,v=>{
@@ -189,6 +206,7 @@ export function controlCatalog(ctx,changes=[]){
   }
   if(b.head){
     const h=s.head
+    lashControls(add,s,changes)
     fields('head','Head parameters',headFields,h)
     // Same local Z rotations as Posture. These travel with the body pose.
     if(s.engine==='epic')for(const [id,label] of [['neck_01','Lower neck'],['neck_02','Upper neck'],['head','Head pitch']]){
@@ -217,7 +235,7 @@ export function controlCatalog(ctx,changes=[]){
       for(const side of c.paired?['both']:sides){
         const active=c.paired?sides:[side]
         const value=active.reduce((sum,k)=>sum+read(k),0)/active.length
-        add('anatomy.'+side,group+' '+side,{...c,min:gap-100,max:100-gap,step:.5},value,v=>{
+        add('anatomy.'+side,(c.groom?'Eyebrows · hairs':group)+' '+side,{...c,min:gap-100,max:100-gap,step:.5},value,v=>{
           for(const k of active){
             const map=((h.anatomy??={})[k]??={}),next=read(k)+(v-value)
             if(next)map[c.id]=next
@@ -237,7 +255,9 @@ export function controlCatalog(ctx,changes=[]){
     for(const c of smileControls)add('smile','Smile style',c,h.smileStyle?.[c.id]??0,v=>(h.smileStyle??={})[c.id]=v)
   }
   for(const {name,controls} of skinGroups)fields('skin',name,controls,s.look,false)
-  fields('appearance','',appearanceControls.filter(c=>c.type==='range'&&c.group!=='Skin'),s.look,false)
+  fields('appearance','',appearanceControls.filter(c=>c.type==='range'&&c.group!=='Skin'&&c.group!=='Beard'),s.look,false)
+  if(s.engine==='epic'&&b.head)for(const c of appearanceControls)if(c.group==='Beard'&&c.type==='range')
+    add('appearance',c.group,c,s.look[c.id]??c.default,v=>{s.look[c.id]=v;s.look.shade='studio'},false)
   materialColors(add,s.look,s.engine==='epic'&&b.head)
   return entries
 }

@@ -6,7 +6,7 @@ import {accents} from '../portrait/accents.js'
 import {maxPoints} from '../head/precision.js'
 import {checkSmoothing} from '../head/smoothing.js'
 import {anatomy} from '../head/anatomy.js'
-import {appearanceControls,defaults} from '../portrait/complexion.js'
+import {beardKeys,appearanceControls,defaults} from '../portrait/complexion.js'
 import {validateLipLook} from '../lips/map.js'
 const lipKeys=appearanceControls.filter(c=>c.group==='Lips').map(c=>c.id)
 export const sharedKey='forma.face.saved.1'
@@ -78,7 +78,7 @@ export function parseFace(obj,head){
 export function applyFace(s,doc){
   s.head=structuredClone(doc.head)
   for(const k of ['creatorDental','creatorLashes'])if(doc.look[k])s.look[k]=structuredClone(doc.look[k])
-  for(const k of ['eyeColor','eyeIris','eyePupil','eyeRing','eyeVeins','eyeVesselReach','eyeIrisDepth','eyeWetness','browColor','browDensity','browLength','browSoftness',...lipKeys,...accents.map(c=>c.id)])s.look[k]=doc.look[k]??lookDefaults[k]
+  for(const k of ['eyeColor','eyeIris','eyePupil','eyeRing','eyeVeins','eyeVesselReach','eyeIrisDepth','eyeWetness','browColor','browDensity','browLength','browSoftness',...beardKeys,...lipKeys,...accents.map(c=>c.id)])s.look[k]=doc.look[k]??lookDefaults[k]
   if(doc.look.lipMap==null)delete s.look.lipMap
   else s.look.lipMap=doc.look.lipMap
   if(doc.eyeMaterial)applyMaterialPreset(s.look,doc.eyeMaterial)

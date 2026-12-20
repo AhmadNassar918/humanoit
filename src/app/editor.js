@@ -1,3 +1,4 @@
+import {moduleFailure} from '../platform/module-errors.js'
 import {prepareAtlas} from '../head/tissue/atlas/index.js'
 import {directLibrary} from '../platform/library-cache.js'
 import {addGarmentPreset} from '../clothing/atelier.js'
@@ -912,7 +913,7 @@ export async function start(choice){
     // Keep the loader mounted outside the shell while it replaces the preview.
     document.body.append(loading)
     ctx.newHuman=()=>import('../wizard/Wizard.jsx').then(({showWizard})=>showWizard(ctx))
-      .catch(error=>ctx.notify(error.message,true))
+      .catch(error=>ctx.notify(moduleFailure(error)??error.message,true))
     ctx.dom=shell(ctx)
     ctx.dom.root.inert=true
     // Legacy Studio links open the library without fitting a demo cut.

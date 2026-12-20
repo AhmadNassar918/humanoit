@@ -1,3 +1,4 @@
+import {createBeard} from './beard.js'
 import {eyeOverlays} from './eye-accessories.js'
 import {inheritSource} from '../studio/material-slots.js'
 import {eyeKeys} from './eye-settings.js'
@@ -31,6 +32,7 @@ export function createPortrait(data,closure){
   const face=new T.Group()
   face.name='Creator face'
   group.add(face)
+  const beard=createBeard(data,face,group.matrix)
   const eye=eyes(data,face)
   const classic=new T.Group()
   classic.name='Classic hair'
@@ -45,6 +47,7 @@ export function createPortrait(data,closure){
   function moveEyes(head,positions,pupil=0){
     follow(positions,head.anchor)
     setLids(head)
+    beard(head,current.options,positions)
     eye.update(current.frame,current.options,head,pupil)
     articulate.update(head,current.options)
     surfaces.update(head,current.options)
@@ -60,6 +63,7 @@ export function createPortrait(data,closure){
     setLids(head)
     current={frame:f,options,head}
     eye.update(f,options,head,m.preview?.pupil??0)
+    beard(head,options,m.positions)
     groom.update(options)
     articulate.update(head,options)
     surfaces.update(head,options)

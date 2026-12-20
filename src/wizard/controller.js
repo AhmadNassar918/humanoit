@@ -1,3 +1,5 @@
+import {bodyEdit,checkBodyCopy} from './body.js'
+import {jobFailure,moduleFailure} from '../platform/module-errors.js'
 import {isApparel} from './apparel.js'
 import {bindApparel,ensureApprovedOutfit} from './apparel-binding.js'
 import {CommandError} from '../automation/errors.js'
@@ -286,13 +288,17 @@ async function submitComparison(ctx,event,options){
   progress?.('Capturing front and side for review…')
   const [{captureBranch},{comparisonSheet}]=await Promise.all([
     import('../automation/review-capture.js'),import('./comparison.js')
-  ])
+  ]).catch(error=>{
+    const message=moduleFailure(error)
+    if(message)throw new CommandError(message)
+    throw error
+  })
   check()
   const target=captureBranchId(nodeId)
   const result=await captureBranch(ctx,target,options)
   check()
   const headFrame=event.type==='fitPreview'?event.headFrame:state.nodes[nodeId].headFrame
-  const file=await comparisonSheet({nodeId:target,reference,result,signal,headFrame})
+  const file=await comparisonSheet({nodeId:target,reference,result,signal,headFrame,draft:event.type==='fitPreview'})
   const added=new Map()
   const next=await attach(state,{...event,files:[file]},added)
   if(nodeId==='head'&&event.stamp&&await headStamp(ctx)!==event.stamp)
@@ -332,7 +338,9 @@ export function approveViews(ctx,shown){
 }
 
 const grants={generate:'allowGeneration',scan:'tripo',fitHair:'allowHair',fitPhotos:null,fitPortrait:null}
-function begin(event,signal,ctx){
+function begin(event,signal,ctx,options={}){
+  const checkCopy=event.refitOnCopy?()=>checkBodyCopy(ctx,event,options.files,projectStore):undefined
+  checkCopy?.()
   const {nodeId,type}=event
   const edits=type==='fitHair'||type==='fitPhotos'||type==='fitPortrait'
   if(jobs.has(nodeId))throw Error('Wait for the current request to finish.')
@@ -352,13 +360,14 @@ function begin(event,signal,ctx){
   const next=reduceWizard(state,{type:'progress',nodeId,summary})
   next.nodes[nodeId].job=name
   const controller=new AbortController()
-  const job={controller,edits,grant:grants[type],signal:AbortSignal.any([controller.signal,signal])}
+  const job={controller,edits,checkCopy,grant:grants[type],signal:AbortSignal.any([controller.signal,signal])}
   // Hold a shared lock from the first persisted job marker through the last
   // write. Other nodes may run in parallel, but a duplicate tab cannot mistake
   // a live request for one abandoned on reload. Acknowledge only its start.
   return new Promise((resolve,reject)=>{
     async function start(){
       signal.throwIfAborted()
+      checkCopy?.()
       const current=await commit(next)
       jobs.set(nodeId,job)
       resolve(current)
@@ -385,12 +394,13 @@ async function runJob(start,event,job,ctx){
   try{
     signal.throwIfAborted()
     if(job.edits){
+      job.checkCopy?.()
       const {origin,s}=ctx
       const fit=event.type==='fitHair'?(await import('./local-hair.js')).fitHair:
         event.type==='fitPortrait'?(await import('./portrait-fit.js')).fitPortrait:(await import('./photo-fit.js')).fitPhotos
       signal.throwIfAborted()
       if(ctx.origin!==origin||ctx.s!==s)throw Error('Project changed. Check the active editor before fitting.')
-      summary=await fit({...options,ctx,onProgress})
+      summary=await fit({...options,ctx,onProgress,checkCopy:job.checkCopy})
       await ctx.files?.recovery?.flush()
     }else if(event.type==='scan'){
       const folderId=projectStore.id
@@ -420,7 +430,7 @@ async function runJob(start,event,job,ctx){
     }catch(error){
       added.clear()
       const summary=signal.aborted?interruptionSummary(state.nodes[nodeId]):
-        error instanceof TypeError?'Connection failed. Check provider history before retrying.':error.message.slice(0,500)
+        jobFailure(error,job.edits)
       next=reduceWizard(state,{type:'progress',nodeId,status:'error',summary})
     }
     if(!failure&&event.type==='fitPortrait'&&next.nodes.head.status==='working'){
@@ -499,15 +509,17 @@ function base64(file){
     reader.readAsDataURL(file)
   })
 }
-function waitForChange({id,revision},waitMs,signal){
+function waitForChange({id,revision},waitMs,signal,ctx,token){
   // A queued write can land between the initial read and this subscription.
   if(signal.aborted||state.id!==id||state.revision!==revision)return
   return new Promise(resolve=>{
     const timer=setTimeout(finish,Math.min(waitMs,30000))
+    const watch=token&&setInterval(()=>{if(!ctx.s||bodyEdit(ctx)!==token)finish()},300)
     const unsubscribe=subscribe(finish)
     signal.addEventListener('abort',finish,{once:true})
     function finish(){
       clearTimeout(timer)
+      clearInterval(watch)
       unsubscribe()
       signal.removeEventListener('abort',finish)
       resolve()
@@ -516,12 +528,14 @@ function waitForChange({id,revision},waitMs,signal){
 }
 
 const observed=new WeakMap()
-function editorChanged(ctx,workflow){
-  if(!ctx?.s||!Object.values(workflow.nodes).some(n=>n.apparel?.stamp))return false
+function editorChanged(ctx,workflow,files){
+  if(!ctx?.s)return false
+  const body=['ready','working','error'].includes(workflow.nodes.body?.status)?bodyEdit(ctx):undefined
+  if(!body&&!Object.values(workflow.nodes).some(n=>n.apparel?.stamp))return false
   const previous=observed.get(ctx)
   const edit=ctx.undo?.at(-1)
-  observed.set(ctx,{project:new WeakRef(ctx.s),edit:edit&&new WeakRef(edit)})
-  return previous?.project.deref()!==ctx.s||previous?.edit?.deref()!==edit
+  observed.set(ctx,{body,files,project:new WeakRef(ctx.s),edit:edit&&new WeakRef(edit)})
+  return previous?.body!==body||body&&previous?.files!==files||previous?.project.deref()!==ctx.s||previous?.edit?.deref()!==edit
 }
 
 export async function wizardCommand(name,args,signal,ctx,options={}){
@@ -538,7 +552,7 @@ export async function wizardCommand(name,args,signal,ctx,options={}){
     if(name==='humanoit_wizard_poll'){
       // Return the full snapshot after a reload even when the dialog opened
       // first. The session-only research grant can change without a revision.
-      const changed=editorChanged(ctx,state)||restored||args.since!==revision
+      const changed=editorChanged(ctx,state,options.files)||restored||args.since!==revision
       restored=false
       return {id,revision,...(changed&&{state})}
     }
@@ -572,7 +586,7 @@ export async function wizardCommand(name,args,signal,ctx,options={}){
         signal.throwIfAborted()
       }
       const next=await (isBranchReview(event)||event.type==='fitPreview'?submitComparison(ctx,event,{guard(){},...options,signal}):
-        Object.hasOwn(grants,event.type)?begin(event,signal,ctx):apply(event,signal))
+        Object.hasOwn(grants,event.type)?begin(event,signal,ctx,options):apply(event,signal))
       return {id,revision:next.revision}
     }catch(error){
       if(error.constructor===Error)throw new CommandError(error.message)
@@ -582,10 +596,11 @@ export async function wizardCommand(name,args,signal,ctx,options={}){
   // Never wait in the write queue. An approval, feedback or a completed job
   // needs that same queue to persist the change that wakes this poll.
   if(name==='humanoit_wizard_poll'&&!result.state&&args.waitMs>0){
-    await waitForChange(result,args.waitMs,signal)
+    const token=observed.get(ctx)?.body
+    await waitForChange(result,args.waitMs,signal,ctx,token)
     signal.throwIfAborted()
     if(state.id!==result.id)throw new CommandError('The wizard changed. Copy the current wizard instructions.')
-    if(editorChanged(ctx,state)||state.revision!==result.revision)return {id:state.id,revision:state.revision,state}
+    if(editorChanged(ctx,state,options.files)||token&&(!ctx.s||bodyEdit(ctx)!==token)||state.revision!==result.revision)return {id:state.id,revision:state.revision,state}
   }
   return result
 }

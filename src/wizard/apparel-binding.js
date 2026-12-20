@@ -55,7 +55,7 @@ export function apparelBindings(ctx,nodes){
     const stamp=await digest([...common,keys])
     const first=items.indexOf(layers[0])
     const dependencyStamp=first>0?await digest([...common,keys.slice(first)]):stamp
-    return {stamp,dependencyStamp,layerIds,motion:layers.some(i=>!!i.pattern),legacyClothing:parent&&legacyClothing}
+    return {stamp,dependencyStamp,layerIds,motion:layers.some(i=>!!i.pattern||i.type==='projectGarment'),legacyClothing:parent&&legacyClothing}
   }
 }
 

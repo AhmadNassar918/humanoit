@@ -98,6 +98,7 @@ export function stylePanel(ctx){
   if(ctx.sub==='Materials'){
     const groups=groupBy(appearanceControls.filter(c=>c.group!=='Skin'))
     for(const [key,list] of Object.entries(groups)){
+      if(key==='Beard'&&!epic)continue
       if(key==='Nails'){
         const fields=creatorOn(s.look)?[...polishControls(ctx,'Fingernail'),...polishControls(ctx)]:polishControls(ctx)
         panel.append(section(ctx,key,fields))
@@ -119,6 +120,10 @@ export function stylePanel(ctx){
       ctx.switchTab('Face',false,'Precision')
     },'','link'):null),style('browColor','Brow color',hair),
       field('browDensity','Density',0,100,68),field('browLength','Brow length'),field('browSoftness','Brow softness')),lashPanel(ctx))
+    if(epic)panel.append(div('pad stack',titleRow('Facial hair'),
+      info('Raise density for stubble. Increase length for a short beard. Use the fitted head in Realistic or Anime fill. Saved in projects only. Mesh exports omit facial hair.'),
+      style('beardColor','Beard color',hair),
+      ...appearanceControls.filter(c=>c.group==='Beard'&&c.type==='range').map(c=>component(ctx,c,look,{onSet:visible}))))
     return panel
   }
   if(ctx.sub==='Scene'){

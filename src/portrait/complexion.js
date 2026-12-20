@@ -10,6 +10,8 @@ const groups={
   Eyes:[['eyeColor','Iris color','#845229'],['eyeIris','Iris size',50],['eyePupil','Pupil size',40],
     ['eyeRing','Limbal ring',55],['eyeVeins','Veins',40],['eyeVesselReach','Vessel reach',65],['eyeIrisDepth','Iris depth',55],['eyeWetness','Wetness',62]],
   Brows:[['browColor','Brow color','#392322'],['browDensity','Density',68],['browLength','Brow length',0],['browSoftness','Brow softness',0]],
+  Beard:[['beardColor','Beard color','#392322'],['beardDensity','Density',0],['beardLength','Stubble to short beard',0],
+    ['beardCheeks','Cheek coverage',80],['beardMustache','Mustache coverage',85]],
   Lips:[['lipColor','Lip color','#af565f'],['lipLowerColor','Lower lip color','#af565f'],['lipLowerMix','Lower lip mix',0],
     ['lipTint','Tint',15],['lipGloss','Gloss',28],['lipGradient','Gradient tint',0],['lipFeather','Edge softness',60],
     ['lipScattering','Light at the seam',0],['lipDefinition','Fold definition',0],
@@ -19,6 +21,7 @@ const groups={
 export const appearanceControls=Object.entries(groups).flatMap(([group,items])=>items.map(([id,label,value])=>({
   id,label,group,type:typeof value==='number'?'range':'color',min:0,max:100,step:1,default:value
 })))
+export const beardKeys=appearanceControls.filter(c=>c.group==='Beard').map(c=>c.id)
 export const defaults=Object.fromEntries(appearanceControls.map(c=>[c.id,c.default]))
 const value=(look,id)=>sat((Number.isFinite(look[id])?look[id]:defaults[id])*.01)
 
