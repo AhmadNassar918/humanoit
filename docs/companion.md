@@ -144,16 +144,23 @@ For the official site, see [usage reporting](usage.md) for the persistent volume
 
 ## Build and verify
 
-Run `npm ci`. For a source preview, start `npm run companion` alongside `npm run preview:web` after building the web editor. The default allowed origins are HTTP on localhost or 127.0.0.1 at ports 5848, 5850 and 5872. An extra origin can be specified explicitly with `HUMANOIT_EDITOR_ORIGIN`.
+Run `npm ci` and prepare the [private preview directory](packages.md#browser-preview). For a local preview, run `npm run build:web` followed by `npm run preview:web`. For features that need Companion, start `npm run companion` on the computer running the browser. Companion accepts HTTP on localhost or 127.0.0.1 at ports 5848, 5850 and 5872 by default. Keep port 5868 on loopback.
 
-The static site build creates the command-line package automatically. For a hosted build, replace the example origin with the dedicated site's exact HTTPS origin, excluding the path and trailing slash.
+For a static container preview, run these commands from the repository root.
+
+```sh
+npm run build:web
+docker build -f deploy/Dockerfile.web -t humanoit-web .
+docker run --rm -p 127.0.0.1:5850:8080 humanoit-web
+```
+
+Open [the editor](http://127.0.0.1:5850/editor) on the host. The [Dockerfile](../deploy/Dockerfile.web) runs `node deploy/web.mjs` with `HUMANOIT_WEB_HOST=0.0.0.0` and `PORT=8080` inside the container. Use that same entry point and environment for a custom image. Both `npm run dev` and `npm run preview:web` serve private preview files and always bind to loopback.
+
+The static container serves the interface only. Loading a character requires [separately configured data sources](packages.md#release-configuration). Keep private preview files out of the image. For a hosted build, specify the dedicated site's exact HTTPS origin without a path or trailing slash.
 
 ```sh
 HUMANOIT_EDITOR_ORIGIN=https://editor.example npm run build:web
-npm run preview:web
 ```
-
-To serve the static editor from a container, build with `npm run build:web` and start `deploy/web.mjs` with `HUMANOIT_WEB_HOST=0.0.0.0` and `PORT` (or build [the static web Dockerfile](../deploy/Dockerfile.web) from the repository root). Publish the container port to an allowed host origin—such as `127.0.0.1:5850`—or build with `HUMANOIT_EDITOR_ORIGIN` set to the exact HTTPS origin. Both `npm run dev` and Companion intentionally stay bound to `127.0.0.1`; run Companion on the host computer alongside the browser rather than exposing port `5868` across a container bridge.
 
 The web build stages only approved service files, dependencies and notices. It emits a versioned archive and a manifest under `output/web/companion/`. Serve these with the editor from the same origin. The browser constructs the command locally from its own origin and validated package metadata. The local `npm run dev` build clears any deployment-specific origin.
 

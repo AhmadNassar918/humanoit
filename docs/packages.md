@@ -57,19 +57,19 @@ Companion installs to `~/Humanoit/PrivateAssets/Companion/Imported` and `~/Human
 
 Bob Straight and Short Casual are retired. Older projects open without those styles and keep their saved settings. Choose another style in **Hair → Hairstyle**. Cached files can stay in place.
 
-If an optional package fails, setup continues with the other approved downloads. Choose **Open editor** once the required files are verified. Retry missing items in **Settings → Integrations → Packages**.
+If an optional package fails, setup continues with the other approved downloads. Choose **Open editor** once the required files are verified. Retry available downloads in **Settings → Integrations → Packages**. Some optional entries only verify prepared files you already have permission to use. Their SHA-256 hashes identify compatible files and do not provide download links.
 
 The [publisher manifest](../services/character-pins.json) identifies 23 inputs from 21 dependency archives in the pinned UE 5.9 revision. The [conversion catalog](../services/character-catalog.mjs) maps these to 15 required files. The [historical inventory](../services/character/provenance.json) describes how the original character pack was made, including nine decorative previews. Run `node services/character/verify.mjs` to check it against the current inventory.
 
 | Feature | Source and local handling |
 | --- | --- |
 | Companion character pack | 15 required files including body and head models, rig, DNA, shading and four tables. Nine thumbnails are optional. |
-| Skin, Athletic | Epic. Nine high-resolution skin maps and one alternate shape are optional prepared files. |
+| Skin, Athletic | Epic. There is no public download or build script for the nine 2K maps in `Skin/` or `BodySources/Athletic.body`. A standard v1.1 install can show 0/9 and 0/1. Procedural skin works without the maps. Athletic blending requires the alternate shape. |
 | Soft Porcelain v1 | Optional Humanoit skin, 16.9 MB. Select **Style → Skin → Library**. Gray controls roughness and optionally bump detail. Skin JSON and projects save the selection and controls. Each computer needs the same verified maps. |
 | Face and pose landmarks | [Google MediaPipe](../public/licenses/MediaPipe.txt). Face and pose matching fetch 3.76 and 9.40 MB respectively on first use. Inference runs in the browser. |
 | Facial anatomy | [BodyParts3D](../public/licenses/BodyParts3D.txt). Upper face simulation and inspection use a 260 KB atlas prepared from 15 welded, simplified and compressed surfaces from the 20130619 archive. Without the atlas, use the joint rig. |
 | Lip relief | The editor generates a 512 × 256 height field. A custom lip map takes precedence until you remove it. |
-| Legacy Momentum | [Meta MHR v1.2.2](../public/body/NOTICE.txt). Prepared rig, ambient occlusion and skin maps. `scripts/body/pack.py` repacks the rig from local licensed inputs. It does not create both studio maps. |
+| Legacy Momentum | [Meta MHR v1.2.2](../public/body/NOTICE.txt). `scripts/body/pack.py` creates `Addons/body/momentum.fmr` from local inputs. With the rig alone, `packages:check` reports 1/3. Studio also reads `Addons/studio/momentum.skin` for skin optics and `Addons/studio/momentum.ao` for ambient occlusion. Neither map has a public download or build script. |
 | Stocking detail | Sakura Rabbit’s Stocking Tears project. Weave, folds, tear masks and contact data are local only. Rights review pending. No automatic download. Basic tears work without this package. |
 | [Footsie 2](#footsie-2) | Standing study and fitted identity. The website reads the files each action needs. |
 | [After Hours textile detail v1](#after-hours-textile-detail) | Optional local maps for clothing, hats, belts and footwear. The included garment recipes work independently. |
