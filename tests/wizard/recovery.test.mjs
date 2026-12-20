@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {build} from 'esbuild'
 import {chromium} from 'playwright-core'
 import {triangle} from './scan-fixture.mjs'
-import {previewSlots} from '../../src/wizard/model.js'
+import {fittingTemplateId,previewSlots} from '../../src/wizard/model.js'
 
 // WIZARD_BROWSER=1 node --test tests/wizard/recovery.test.mjs
 async function fixture(t){
@@ -27,6 +27,8 @@ async function fixture(t){
   await context.route('**/*',route=>{
     const path=new URL(route.request().url()).pathname
     if(path==='/')return route.fulfill({body:'<title>Wizard recovery</title>',contentType:'text/html'})
+    if(path==='/wizard/fitting-template.png')return route.fulfill({contentType:'image/png',
+      body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAF/gL+3jzbsQAAAABJRU5ErkJggg==','base64')})
     if(path==='/controller.js')return route.fulfill({body:bundle.outputFiles[0].text,contentType:'text/javascript'})
     // Simulate a local solve paused mid-calculation, without any model or project.
     if(path==='/photo-fit.js')return route.fulfill({contentType:'text/javascript',body:`
@@ -288,6 +290,35 @@ if(process.env.WIZARD_BROWSER==='1'){
     assert.ok(result.elapsed>=30)
     assert.equal(result.aborted,'AbortError')
     assert.match(result.replaced,/wizard changed/)
+  })
+
+  test('new and legacy wizards expose the fixed template without resetting existing fits',async t=>{
+    const f=await fixture(t)
+    const {page,saved,poll,command,wizardId}=f
+    const review=await prepareViews(f)
+    assert.equal(review.nodes.previews.outputs.template,fittingTemplateId)
+    await f.dispatch({type:'approve',nodeId:'previews'})
+    await f.dispatch({type:'progress',nodeId:'body',summary:'Checking posture'})
+    const previous=await saved()
+    await page.evaluate(async id=>{
+      const {loadWizard,saveWizard}=await import('/controller.js')
+      const {state}=await loadWizard()
+      const legacy=structuredClone(state)
+      delete legacy.nodes.previews.outputs.template
+      delete legacy.images[id]
+      legacy.revision++
+      await saveWizard(state,legacy)
+    },fittingTemplateId)
+    await page.reload()
+    const {state}=await poll()
+    assert.deepEqual(state.nodes,previous.nodes)
+    assert.deepEqual(state.images,previous.images)
+    assert.equal(state.revision,previous.revision+2)
+    const {image}=await command(page,'image',{wizardId,imageId:fittingTemplateId})
+    assert.equal(image.mimeType,'image/png')
+    assert.ok(image.data.startsWith('iVBOR'))
+    await page.reload()
+    assert.deepEqual((await poll()).state,state)
   })
 
   test('legacy completed previews migrate once, preserving rejected views and downstream work',async t=>{

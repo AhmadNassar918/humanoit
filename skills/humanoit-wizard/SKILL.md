@@ -110,7 +110,7 @@ Send each event inside `humanoit_wizard_update` with `wizardId` and the latest `
 
 The master should show one isolated full-height standing figure in the intended clothes and hairstyle on gray. Default inputs are the original references. For revisions specify `imageIds` in prompt order, including the current master and any new authorized images needed. Check the result against the originals before requesting review. Keep polling until the user approves or requests changes.
 
-For previews use `{"type":"generate","nodeId":"previews","job":"body-front"}` and change the job for each row. The approved master is automatic. Extra `imageIds` supplement preview inputs. Keep the total within 14 images per call. Use the user's fitted-clothing template in `previews.outputs.template` when supplied. It guides staging and wardrobe only. Preserve the subject's build and fitness.
+For previews use `{"type":"generate","nodeId":"previews","job":"body-front"}` and change the job for each row. All six jobs automatically send the approved master as image 1 and the built-in fitting template (`previews.outputs.template`) as image 2. Back jobs also include the corresponding side view when available. Extra `imageIds` follow those inputs. Keep the total within 14 images per call. Use the template for alignment, the body set's fitted outfit and the bald views' scalp. Keep the approved character's identity, build and fitness throughout. Use the master's clothes and hair for dressed views and its hairstyle for hair portraits.
 
 | Job | Slots to inspect |
 | --- | --- |

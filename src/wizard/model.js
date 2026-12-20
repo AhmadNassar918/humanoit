@@ -1,6 +1,8 @@
 import {apparelDecision,checkApparelEvidence,isApparel,isPiece as piece,proofSlot,restartApparel,updateApparel} from './apparel.js'
 import {checkHeadEvidence,faceViews,recordHeadVerdict} from './head.js'
 
+// Stable across wizards so an older uploaded guide can't masquerade as the built-in one.
+export const fittingTemplateId='7e77cde2-ee69-4998-b9fc-e30656dea6bf'
 export const previewSlots=Object.freeze([
   'body-front','body-side','body-back','dressed-front','dressed-side','dressed-back',
   'face-front','face-side','hair-front','hair-side'
@@ -210,13 +212,6 @@ export function reduceWizard(state,event){
     check(typeof event.enabled==='boolean','Choose whether to allow this service.')
     const key={tripo:'tripo',generation:'allowGeneration',researchHair:'allowHair'}[type]
     next[key]=event.enabled
-    return next
-  }
-  if(type==='template'){
-    check(!state.paused&&nodes.previews.status!=='paused','Resume before changing the template.')
-    check(images.length===1,'Choose one template image.')
-    restart(nodes,'previews',revision)
-    nodes.previews.outputs.template=images[0]
     return next
   }
   if(type==='start'){

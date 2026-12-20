@@ -13,6 +13,9 @@ const context=await browser.newContext({viewport:{width:1390,height:860}})
 let page=await context.newPage()
 // Keep disposable QA away from the default port used by live assistants.
 const port=25867
+await context.route('**/companion/ports.mjs*',route=>route.fulfill({
+  contentType:'application/javascript',body:'export const mcpPorts=['+port+']'
+}))
 const bridge=createBridge(origin,port)
 const errors=[]
 context.on('weberror',event=>errors.push(event.error().message))
@@ -143,6 +146,10 @@ try{
   })
   await click('Copy LLM instructions')
   await page.locator('.hw-copy-manual textarea').waitFor()
+  assert.ok(await page.locator('.hw-copy-manual textarea').evaluate(({value})=>{
+    const [wizard,mcp]=value.split('\n\nMCP instructions\n')
+    return wizard.includes('humanoit_wizard_poll')&&mcp?.includes('humanoit_pair with code')
+  }))
   await click('Done')
   assert.equal(await ideation.getAttribute('data-phase'),'ready')
   await ideation.locator('input[type=file]').setInputFiles({
@@ -150,10 +157,9 @@ try{
   })
   await click('Start')
   await page.waitForSelector('[data-node=ideation][data-phase=handoff]')
-  await page.evaluate(port=>{
+  await page.evaluate(()=>{
     navigator.clipboard.writeText=async text=>{window.copied=text}
-    window.humanoit.assistant.enable(true,{port},{capture:true,files:true})
-  },port)
+  })
   await page.locator('#hw-pair-code').waitFor()
   await page.locator('.hw-pair').click()
   for(const name of ['Allow editor control','Allow viewport captures','Allow project files'])
@@ -163,11 +169,14 @@ try{
   assert.ok(await page.evaluate(()=>window.copied.includes('humanoit_wizard_poll')&&
     !/wait for my instructions/i.test(window.copied)&&window.copied.includes('humanoit_pair with code')))
   await page.locator('.settings-footer').getByRole('button',{name:'Cancel'}).click()
+  await page.evaluate(()=>{window.copied=''})
   await click('Copy LLM instructions')
+  await page.waitForFunction(()=>!!window.copied)
   await page.waitForSelector('[data-node=ideation][data-phase=waiting]')
   const {id,code}=await page.evaluate(()=>{
     const text=window.copied
-    if(!text.includes('humanoit://wizard')||!text.includes('humanoit_wizard_poll')||
+    const [wizard,mcp]=text.split('\n\nMCP instructions\n')
+    if(!wizard.includes('humanoit://wizard')||!wizard.includes('humanoit_wizard_poll')||!mcp?.includes('humanoit_pair with code')||
       !text.includes('"status":"working"')||/wait for my instructions/i.test(text))throw Error('Missing wizard start instructions')
     return {id:text.match(/"wizardId":"([a-f0-9-]+)"/)[1],code:text.match(/code ([a-f0-9-]+)/)[1]}
   })

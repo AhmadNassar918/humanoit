@@ -130,9 +130,9 @@ test('the user starts with images and decides on the master, preserving each rev
   assert.equal(n('previews').status,'ready')
 })
 
-test('a complete preview sheet gates four parallel workers and template replacement invalidates fits',()=>{
+test('a complete preview sheet gates four parallel workers and the fixed template survives restarts',()=>{
   const {send,approveMaster,output,progress,n}=session()
-  send('template',undefined,{images:['ref']})
+  n('previews').outputs.template='ref'
   approveMaster()
   assert.equal(previewSlots.length,10)
   for(const slot of previewSlots.slice(0,-1))output('previews',slot,slot)
@@ -153,12 +153,13 @@ test('a complete preview sheet gates four parallel workers and template replacem
   send('approve','previews')
   for(const key of ['head','body','hair','clothing'])assert.equal(n(key).status,'ready')
   progress('body','done')
-  send('template',undefined,{images:['other']})
-  assert.deepEqual(n('previews').outputs,{template:'other'})
+  assert.throws(()=>send('template',undefined,{images:['other']}))
+  send('restart','previews')
+  assert.deepEqual(n('previews').outputs,{template:'ref'})
   assert.equal(n('body').status,'locked')
   assert.equal(n('ideation').status,'approved')
   send('restart','ideation')
-  assert.deepEqual(n('previews').outputs,{template:'other'})
+  assert.deepEqual(n('previews').outputs,{template:'ref'})
   assert.equal(n('previews').status,'locked')
   assert.deepEqual(n('ideation').messages[0].images,['ref'])
 })

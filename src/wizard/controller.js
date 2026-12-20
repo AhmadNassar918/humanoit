@@ -2,7 +2,7 @@ import {isApparel} from './apparel.js'
 import {bindApparel,ensureApprovedOutfit} from './apparel-binding.js'
 import {CommandError} from '../automation/errors.js'
 import {projectStore} from '../app/project-catalog.js'
-import {captureBranchId,checkSubmission,createWizard,fitReferences,isBranchReview,previewsComplete,reduceWizard,restoreBranchDecisions} from './model.js'
+import {captureBranchId,checkSubmission,createWizard,fitReferences,fittingTemplateId,isBranchReview,previewsComplete,reduceWizard,restoreBranchDecisions} from './model.js'
 import {loadWizard,saveWizard} from './storage.js'
 import {generate,generationPlan} from './generation.js'
 import {checkHeadOrder,headStamp,faceViews} from './head.js'
@@ -36,7 +36,7 @@ function show(next,added){
     urls.delete(id)
     blobs.delete(id)
   }
-  for(const [id,file] of added)if(kept.has(id)){
+  for(const [id,file] of added)if(kept.has(id)&&!urls.has(id)){
     blobs.set(id,file)
     urls.set(id,URL.createObjectURL(file))
   }
@@ -56,6 +56,7 @@ function interrupted(node){
 }
 async function commit(next,added=new Map()){
   const used=new Set()
+  if(next.previousTemplate)used.add(next.previousTemplate)
   for(const node of Object.values(next.nodes)){
     for(const id of Object.values(node.outputs))used.add(id)
     for(const message of node.messages)for(const id of message.images)used.add(id)
@@ -103,15 +104,24 @@ async function attach(before,event,added){
   }
   return reduceWizard({...before,images},{...event,images:ids,time:Date.now()})
 }
+// Install the editor asset as a normal local attachment, including for MCP
+// image reads. Never restart a saved step or discard an older user upload.
+async function installTemplate(next,added,signal){
+  const {outputs}=next.nodes.previews
+  if(outputs.template===fittingTemplateId)return false
+  const response=await fetch('/wizard/fitting-template.png',{signal,redirect:'error'})
+  const blob=await response.blob()
+  if(!response.ok||blob.type!=='image/png')throw Error('Cannot load the built-in fitting template. Reload the editor.')
+  const file=new File([blob],'fitting-template.png',{type:blob.type})
+  if(outputs.template)next.previousTemplate=outputs.template
+  next.images={...next.images,[fittingTemplateId]:{id:fittingTemplateId,mimeType:file.type,name:file.name}}
+  outputs.template=fittingTemplateId
+  added.set(fittingTemplateId,file)
+  return true
+}
 async function fresh(){
-  let next=createWizard()
-  const added=new Map()
-  if(import.meta.env.DEV&&import.meta.env.VITE_WIZARD_TEMPLATE==='local'){
-    const response=await fetch('/api/humanoit/wizard/template',{headers:{'X-Humanoit':'wizard'},cache:'no-store'})
-    if(!response.ok)throw Error('Could not read the local fitting template.')
-    const file=new File([await response.blob()],'fitting-template.png',{type:'image/png'})
-    next=await attach(next,{type:'template',files:[file]},added)
-  }
+  const next=createWizard(),added=new Map()
+  await installTemplate(next,added)
   return commit(next,added)
 }
 export const newWizard=()=>enqueue(fresh)
@@ -149,14 +159,15 @@ async function restore(wizardId,signal){
   // Agent progress survives a reload. Only a job owned by a lost editor
   // needs intervention, and replaying one could bill or edit a second time.
   const pending=Object.values(next.nodes).filter(node=>node.job)
+  const templateChanged=await installTemplate(next,stored.blobs,signal)
   const previewChanged=restorePreviewDecision(next)
   const branchChanged=restoreBranchDecisions(next)
-  if(previewChanged||branchChanged||pending.length){
+  if(templateChanged||previewChanged||branchChanged||pending.length){
     async function recover(){
       signal?.throwIfAborted()
       for(const node of pending)interrupted(node)
       next.revision++
-      await saveWizard(stored.state,next)
+      await saveWizard(stored.state,next,stored.blobs)
     }
     if(navigator.locks)await navigator.locks.request(jobLock(next.id),{ifAvailable:true},lock=>{
       if(!lock)throw new CommandError('This wizard is working in another tab. Use that editor to check progress.')
