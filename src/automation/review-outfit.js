@@ -1,3 +1,4 @@
+import {garmentInfo} from '../studio/garment-meshes.js'
 import {committedBody} from '../app/committed-body.js'
 import {fittedBandKeys} from '../clothing/contact.js'
 import {createLayerLight} from '../clothing/layer-light.js'
@@ -43,7 +44,7 @@ export function reviewOutfit(ctx,figure,model,look,instances){
     const preview=live.get(item.id)?.rest?.snapshot().preview
     if(preview)layer.rest?.apply(structuredClone(preview))
     const {group}=layer
-    group.userData.ultrahumanGarment={id:item.id,type:item.type,name:item.name}
+    group.userData.ultrahumanGarment=garmentInfo(item)
     figure.group.add(group)
     layer.update(frame,item,0,'',layers,null,item.type==='skirt'||item.type==='dress'?bands:null)
     checkDrape(layer,item,ctx.model,preview)
