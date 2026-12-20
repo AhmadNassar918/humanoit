@@ -89,8 +89,10 @@ test('read-only optional data works independently alongside installed stocking d
   assert.equal((await get(fileRoute(key))).status,404)
   await assert.rejects(readMountedFile(key,pack,root,source),/checksum/)
   await rm(path)
-  await symlink(join(pack,contactKey),path,'file')
-  await assert.rejects(readMountedFile(key,pack,root,source),/link/)
+  let linked=false
+  try{await symlink(join(pack,contactKey),path,'file');linked=true}
+  catch(error){if(process.platform!=='win32'||error.code!=='EPERM')throw error}
+  if(linked)await assert.rejects(readMountedFile(key,pack,root,source),/link/)
 })
 
 test('existing add-ons are reused, while generated models stay in the managed store',async t=>{
