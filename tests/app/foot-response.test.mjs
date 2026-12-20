@@ -11,7 +11,7 @@ test('foot response follows an identity even when keeping the authored toe pose'
   const src=project('neutral')
   Object.assign(src.digits.left,{toeSpring:90,restCurl:42,indextoeRestCurl:0,springDamping:110,
     heelSoftness:168,padResponse:80,calfResponse:65,calfDefinition:46,shinMuscles:29,achillesTransition:82,
-    toeGapScale:-30,footFat:36,footResidual:79})
+    toeGapScale:-30,footFat:36,footResidual:79,calfMass:71,calfFat:24})
   src.look.footDetail={left:{studySkin:93}}
   const item=captureFeet(src,'left'),s=project('asian')
   const other=structuredClone(s.digits.left)
@@ -28,6 +28,8 @@ test('foot response follows an identity even when keeping the authored toe pose'
   assert.equal(copy.digits.right.calfDefinition,46)
   assert.equal(copy.digits.right.shinMuscles,29)
   assert.equal(copy.digits.right.achillesTransition,82)
+  assert.equal(copy.digits.right.calfMass,71)
+  assert.equal(copy.digits.right.calfFat,24)
   assert.equal(copy.look.footDetail.right.studySkin,93)
   assert.ok(usesFootProfile(copy))
 })
@@ -52,6 +54,11 @@ test('soft response can change after rigging while the registered surface stays 
   Object.assign(s.digits.left,{toeSpring:100,padResponse:100,calfResponse:82,calfDefinition:33,
     shinMuscles:47,achillesTransition:64,springStiffness:156})
   assert.equal(identityKey(s),identityKey(base))
+  for(const id of ['calfMass','calfFat']){
+    s.digits.left[id]=60
+    assert.notEqual(identityKey(s),identityKey(base))
+    delete s.digits.left[id]
+  }
   s.digits.left.footResidual=12
   assert.notEqual(identityKey(s),identityKey(base))
   restoreTab(s,base,'Feet','Shape')

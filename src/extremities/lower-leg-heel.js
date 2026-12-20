@@ -28,7 +28,7 @@ export function bindHeel(basis,map,section,ids,rest){
     depth=Math.max(depth,-v.dot(basis.front))
   }
   if(height<.02||depth<.012)return
-  const [x,,width]=section(0)
+  const [x,,width]=section(0,true)
   function local(xOffset,y,z){
     return new Vector3().addScaledVector(basis.out,x+xOffset*width)
       .addScaledVector(basis.up,y*height).addScaledVector(basis.front,z*depth)

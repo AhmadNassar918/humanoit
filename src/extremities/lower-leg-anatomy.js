@@ -144,7 +144,7 @@ export function createLowerLegAnatomy(body,side,rest){
   if(!leg)throw Error('Lower leg anatomy requires a fitted leg with ankle and knee joints.')
   const {section,map}=leg
   const levels=new Map()
-  for(let j=0;j<=98;j++)levels.set(j,{t:j/100,rings:[],section:section(j/100)})
+  for(let j=0;j<=98;j++)levels.set(j,{t:j/100,rings:[],section:section(j/100),cortex:section(j/100,true)})
   // The insertion uses the distal cross section at the ankle, evaluated first.
   for(let j=-1;j>=-insertionSteps;j--)levels.set(j,{t:j/100,rings:[],section:section(0)})
   const parts=shapes.map(spec=>structure(spec,levels,index?-1:1))
@@ -160,7 +160,7 @@ export function createLowerLegAnatomy(body,side,rest){
     const drive=state?.drive??sample.drive
     const fibres=leg.fibres.update(drive,state?.glide)
     const {out,front,ankle,up,length}=space
-    solve(frame.positions,space)
+    solve(leg.envelope(frame,space),space)
     for(const p of parts){
       p.activation=drive[p.key]??0
       if(p.key==='achilles'&&p.kind==='tendon')p.support=support
@@ -170,7 +170,7 @@ export function createLowerLegAnatomy(body,side,rest){
       p.ground=Infinity
     }
     heel?.update(frame,space)
-    for(const {t,rings,section:[cx,cz,rx,rz],cover,posterior} of levels.values()){
+    for(const {t,rings,section:[cx,cz,rx,rz],cortex,cover,posterior} of levels.values()){
       origin.copy(ankle).addScaledVector(up,t*length).addScaledVector(out,cx).addScaledVector(front,cz)
       for(let i=0;i<rings.length;i++){
         const r=rings[i],{part,base}=r
@@ -178,10 +178,15 @@ export function createLowerLegAnatomy(body,side,rest){
         if(part.layer){r.u=u;r.w=w;r.d=d;continue}
         const bulge=part.kind==='muscle'?activity*(.12-.24*Math.abs(t-part.peak)):0
         r.u=u;r.v=z;r.w=w*(1+bulge)
+        r.d=d*(1+bulge-(part.kind==='pad'?.13*activity:0))
         // A deeper posterior muscle belly moves the centre of the
         // fitted section back, not the fibular shaft with it.
-        if(part.key==='fibula')r.v+=Math.max(0,-cz-.022*length)/rz
-        r.d=d*(1+bulge-(part.kind==='pad'?.13*activity:0))
+        if(part.kind==='bone'&&cortex){
+          const [x0,z0,xs,zs]=cortex
+          const shift=part.key==='fibula'?Math.max(0,-z0-.022*length):0
+          r.u=(x0-cx+u*xs)/rx;r.v=(z0-cz+z*zs+shift)/rz
+          r.w=w*xs/rx;r.d=d*zs/rz
+        }
         if(part.key==='soleus'&&part.kind==='muscle')r.v-=.035*activity
         if(part.key==='anterior')r.v+=.032*activity
         r.limits.length=0

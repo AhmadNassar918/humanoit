@@ -6,6 +6,7 @@ import {insertionSteps} from './lower-leg-contours.js'
 import {heelInsertion,legCover} from './leg-cover.js'
 import {calfLayers} from './calf-layers.js'
 import {calfSurface} from './calf-surface.js'
+import {achillesSurface} from './calf-achilles.js'
 import {registerLeg} from './leg-registration.js'
 
 const tau=2*Math.PI
@@ -55,7 +56,8 @@ export function bindLegAtlas(body,side,rest,atlas){
   const map=[]
   for(let i=0;i<body.anchor.length;i+=3)if(body.anchor[i]*(index?-1:1)>0&&body.anchor[i+1]<.67)map.push(i/3)
   const bindings=registerLeg(atlas,body,leg,rest,side)
-  const cover=legCover(body,rest,map)
+  const interior=leg.envelope(rest,basis)
+  const cover=legCover(body,{...rest,positions:interior},map)
   cover.seat(bindings)
   // Digit tendons use the posed phalanges. Retain source order for selection.
   const ordered=bindings.slice().sort((a,b)=>Number(!a.bone)-Number(!b.bone))
@@ -66,9 +68,24 @@ export function bindLegAtlas(body,side,rest,atlas){
   const rows=[]
   for(let i=-insertionSteps;i<=98;i++)rows[i]={section:section(i/100)}
   const field=coverField(body,new Map(Array.from({length:99+insertionSteps},(_,i)=>[i-insertionSteps,rows[i-insertionSteps]])),index)
-  field(rest.positions,basis)
+  field(interior,basis)
   const solve=calfLayers(bindings,basis,rows,distance)
-  if(solve)for(const link of bindings)if(link.part.contact)link.shell=calfSurface(link.part,!!index)
+  const shells=[]
+  if(solve){
+    // Solve from superficial to deep, then lay the exposed tendon over
+    // soleus. This order must not depend on the source's selection order.
+    const find=id=>bindings.find(b=>b.part.id===id)
+    const bones=['tibia','fibula'].map(id=>find(id).part)
+    function install(id,shell){
+      find(id).shell=shell
+      shells.push(shell)
+      return shell.output
+    }
+    const heads=['medial','lateral'].map(id=>install(id,calfSurface(find(id).part,!!index)))
+    install('soleus',calfSurface(find('soleus').part,!!index,bones,heads))
+    const cord=achillesSurface(bindings,!!index,basis,map,cover.faces)
+    if(cord)install('achilles',cord)
+  }
   const buffer=new Vector3(),tmp=new Vector3()
   for(const link of bindings){
     const {bind,part,local,bone}=link
@@ -131,7 +148,8 @@ export function bindLegAtlas(body,side,rest,atlas){
       .addScaledVector(front,-roll*1.88).addScaledVector(out,.011*basis.length*deep)
     motion.ids.get('patella').shift.addScaledVector(up,radius*(1-Math.cos(angle))*.29)
       .addScaledVector(out,.013*basis.length*deep)
-    field(frame.positions,space)
+    const skinPoints=leg.envelope(frame,space)
+    field(skinPoints,space)
     for(const {part,bind,bone,samples,follow} of ordered){
       const {positions:p,key}=part,rig=bone?motion.ids.get(bone):calf
       const activity=part.activation=drive[key]??0
@@ -161,18 +179,19 @@ export function bindLegAtlas(body,side,rest,atlas){
         buffer.toArray(p,i)
       }
       part.thickness=1000*minimum
-      follow(frame.positions)
+      follow(skinPoints)
       if(part.id==='achilles')seatHeel?.(foot)
       if(!bone)contain(p,space,smooth(1.6,2.42,space.flexion-basis.flexion))
     }
     solve?.(space,drive,state?.glide??0,smooth(1.6,2.42,angle),leg.fibres.update(drive,state?.glide))
     for(const {part,shell} of bindings){
-      if(shell){shell.update(space);continue}
+      if(shell)continue
       const p=part.positions
       let floor=Infinity
       for(let k=1;k<p.length;k+=3)floor=Math.min(floor,p[k])
       part.ground=1000*floor
     }
+    for(const shell of shells)shell.update(space,skinPoints)
   }
   // Calibrate once on the actual rest frame, never on the first scrubbed pose.
   if(solve)update(rest)

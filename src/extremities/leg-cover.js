@@ -97,7 +97,7 @@ export function legCover(body,rest,map){
       if(Number.isFinite(min))part.thickness=Math.min(part.thickness,min*1000)
     }
   }
-  return {seat,couple,dispose:()=>geometry.dispose()}
+  return {seat,couple,faces,dispose:()=>geometry.dispose()}
 }
 
 // Seat the Achilles insertion on the fitted calcaneus itself. The overlying

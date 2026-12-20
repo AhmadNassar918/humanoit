@@ -143,10 +143,10 @@ export function registerLeg(atlas,body,leg,rest,side){
       return [a+dx*.8*width,b+(dy*.74-2)*height,c+Math.max(0,z-joint-.25*(joint-start))*.73*reach]
     }}
   })
-  function fit(x,h,z,id,digit){
+  function fit(x,h,z,id,digit,rigid){
     const t=clamp(h/knee,0,1),f=t*steps,i=Math.min(steps-1,Math.floor(f))
     const [a,b,c,d]=rows[i].map((n,j)=>lerp(n,rows[i+1][j],f-i))
-    const [cx,cz,rx,rz]=section(t)
+    const [cx,cz,rx,rz]=section(t,rigid)
     const mx=cx+rx*1.68*(x-(a+b)*.5)/(b-a)
     const mz=cz+rz*1.72*(z-(c+d)*.5)/(d-c)
     const foot=smooth(57,-4,h),fore=smooth(15,110,z)
@@ -203,7 +203,7 @@ export function registerLeg(atlas,body,leg,rest,side){
       }else bone='foot'
     }
     for(let j=0;j<n;j++){
-      const [x,y,z]=fit(...vertices[j],id,digit)
+      const [x,y,z]=fit(...vertices[j],id,digit,kind==='bone')
       const k=j*3
       local[k]=x;local[k+1]=y;local[k+2]=z
       v.copy(ankle).addScaledVector(out,x).addScaledVector(up,y).addScaledVector(front,z).toArray(bind,k)

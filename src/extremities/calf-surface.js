@@ -1,5 +1,5 @@
 import {Vector3} from 'three'
-import {enclosedVolume} from './calf-layers.js'
+import {enclosedVolume,raster} from './calf-layers.js'
 
 // The contact solve transports an irregular cloud. In a tight fold several
 // material samples can share a contact point. Do not render the old triangle
@@ -11,7 +11,8 @@ import {enclosedVolume} from './calf-layers.js'
 const steps=120,cols=24,stride=cols+1,plane=(steps+1)*stride
 const lerp=(a,b,f)=>a+(b-a)*f
 
-function topology(right){
+export function pairedFaces(right,steps,cols){
+  const stride=cols+1,plane=(steps+1)*stride
   const triangles=[]
   function quad(a,b,c,d){triangles.push(a,b,c,a,c,d)}
   for(let i=0;i<steps;i++)for(let j=0;j<cols;j++){
@@ -32,10 +33,40 @@ function topology(right){
   return Uint16Array.from(right?triangles.reverse():triangles)
 }
 
-export function calfSurface(part,right){
+// Interpolation and relaxation on two independent meshes can undo a
+// contact near a thin edge. Recheck the final soleus grid against the
+// reconstructed heads and rigid cortices before closing the surfaces.
+function corridor(solids,heads){
+  const lower=new Float32Array(plane),upper=lower.slice()
+  const limiting=[...solids,...heads]
+  const points=new Float32Array(Math.max(...limiting.map(p=>p.positions.length)))
+  const left=new Float32Array(steps+1),dx=left.slice(),q=new Vector3()
+  function fit(space,start,dy,l,r){
+    lower.fill(-Infinity);upper.fill(Infinity)
+    for(let i=0;i<=steps;i++){
+      dx[i]=(r[i]-l[i])/(cols+.5)
+      left[i]=l[i]+.25*dx[i]
+    }
+    for(const part of limiting){
+      const {positions:p,indices}=part
+      for(let i=0;i<p.length;i+=3){
+        q.fromArray(p,i).sub(space.ankle)
+        points[i]=q.dot(space.out)
+        points[i+1]=(q.dot(space.up)-start)/dy
+        points[i+2]=-q.dot(space.front)
+      }
+      if(heads.includes(part))raster(points,indices,null,upper,stride,steps+1,{left,dx})
+      else raster(points,indices,lower,null,stride,steps+1,{left,dx})
+    }
+  }
+  return {fit,lower,upper}
+}
+
+export function calfSurface(part,right,solids,heads){
+  const limits=solids&&corridor(solids,heads)
   const {positions:source,indices:faces}=part
   const positions=new Float32Array(6*plane),contact=new Float32Array(2*plane)
-  const uv=new Float32Array(4*plane),indices=topology(right)
+  const uv=new Float32Array(4*plane),indices=pairedFaces(right,steps,cols)
   const local=new Float32Array(source.length),q=new Vector3()
   const output={...part,positions,indices,uv,contact}
   const near=new Float32Array(plane),far=near.slice()
@@ -95,13 +126,26 @@ export function calfSurface(part,right){
         near[k]=Math.min(near[k],d);far[k]=Math.max(far[k],d)
       }
     }
+    limits?.fit(space,start,dy,left,rightEdge)
     let floor=Infinity
     for(let j=0;j<=steps;j++){
       const dx=(rightEdge[j]-left[j])/(cols+.5),y=start+j*dy
       for(let k=0;k<=cols;k++){
         const i=j*stride+k,x=left[j]+(k+.25)*dx
-        const a=near[i],b=far[i],mid=Number.isFinite(a)?(a+b)/2:(s0[j]+s1[j])/2
-        const r=Math.max(.000085,.5*(b-a)-.000085)
+        const a=near[i],b=far[i]
+        let mid=Number.isFinite(a)?(a+b)/2:(s0[j]+s1[j])/2
+        let r=Math.max(.000085,.5*(b-a)-.000085)
+        if(limits){
+          // Include the adjoining cells: the stitched side can cross a
+          // convex cortex even when both endpoints are in free space.
+          const edge=Math.max(limits.lower[i],limits.lower[k?i-1:i],limits.lower[k<cols?i+1:i])
+          const lo=edge+.0013,hi=limits.upper[i]-.0008
+          if(hi>lo+.00017){
+            const u=Math.min(hi-.00017,Math.max(lo,mid-r))
+            const v=Math.max(u+.00017,Math.min(hi,mid+r))
+            mid=.5*(u+v);r=.5*(v-u)
+          }
+        }
         for(let h=0;h<2;h++){
           const at=i+h*plane,z=mid+(h?1:-1)*r
           q.copy(ankle).addScaledVector(up,y).addScaledVector(out,x).addScaledVector(front,-z)

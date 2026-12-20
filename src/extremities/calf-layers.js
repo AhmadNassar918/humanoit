@@ -30,25 +30,27 @@ export function enclosedVolume(p,faces){
   return Math.abs(sum)/6
 }
 
-// Project the actual bone triangles once. Both bones remain rigid in
-// this frame. A contact cell has no permission to displace either one.
-function raster(p,faces,roof,floor){
+// Project triangle depths on an ordered grid. Uniform stations serve
+// the muscle solver; a per-row origin and spacing follow narrow layers.
+export function raster(p,faces,roof,floor,stride=width,lines=height,chart){
   for(let i=0;i<faces.length;i+=3){
     const a=3*faces[i],b=3*faces[i+1],c=3*faces[i+2]
     const x=p[a],y=p[a+1],z=p[a+2]
     const u=p[b]-x,v=p[b+1]-y,r=p[c]-x,s=p[c+1]-y
     const den=u*s-v*r
     if(Math.abs(den)<1e-9)continue
-    const xmax=Math.min(width-1,Math.max(x,p[b],p[c]))
-    const ymax=Math.min(height-1,Math.max(y,p[b+1],p[c+1]))
-    const xmin=Math.max(0,Math.ceil(Math.min(x,p[b],p[c])))
+    const xmax=Math.max(x,p[b],p[c]),xmin=Math.min(x,p[b],p[c])
+    const ymax=Math.min(lines-1,Math.max(y,p[b+1],p[c+1]))
     for(let h=Math.max(0,Math.ceil(Math.min(y,p[b+1],p[c+1])));h<=ymax;h++){
-      for(let l=xmin;l<=xmax;l++){
-        const j=(s*(l-x)-r*(h-y))/den,k=(u*(h-y)-v*(l-x))/den
+      const start=chart?chart.left[h]:0,dx=chart?chart.dx[h]:1
+      const end=Math.min(stride-1,(xmax-start)/dx)
+      for(let l=Math.max(0,Math.ceil((xmin-start)/dx));l<=end;l++){
+        const d=start+dx*l-x
+        const j=(s*d-r*(h-y))/den,k=(u*(h-y)-v*d)/den
         if(j<0||k<0||j+k>1)continue
-        const o=l+width*h
+        const o=l+stride*h
         const depth=z+(p[b+2]-z)*j+(p[c+2]-z)*k
-        roof[o]=Math.max(roof[o],depth)
+        if(roof)roof[o]=Math.max(roof[o],depth)
         if(floor)floor[o]=Math.min(floor[o],depth)
       }
     }
@@ -175,7 +177,10 @@ export function calfLayers(bindings,space,rows,skinRadius){
         b[k]=-cz-Math.sin(angle)*radius
       }
       left[j]=a[24]+.0027
-      right[j]=a[0]-.0027-.012*bend*smooth(72,79,j)*smooth(94,87,j)
+      // Reserve space for the turned lateral head before thigh
+      // contact starts, not only once the joint is fully closed.
+      const turn=flex*(1-bend)*smooth(79,87,j)
+      right[j]=a[0]-.0027-(.012*bend+.007*turn)*smooth(72,79,j)*smooth(96,89,j)
       for(let i=start;i<start+width;i++){
         inner[i]=-cz;outer[i]=-cz
       }
@@ -387,7 +392,10 @@ export function calfLayers(bindings,space,rows,skinRadius){
       const v=length*(.026+.078*smooth(.94,1.13,t))+.48*h
       const xt=mix(x,r,wrapWeight)
       const yt=mix(y,mix(t*length,u,turn),wrapWeight)
-      const zt=mix(d,mix(h,v,turn),wrapWeight)
+      // Let the short proximal tendons pass behind the condyles
+      // before the remaining clearance is taken up laterally.
+      const arch=.022*span*smooth(.885,1.04,t)*smooth(1.13,1.04,t)*smooth(.153,.074,h/span)
+      const zt=mix(d,mix(h+arch,v,turn),wrapWeight)
       point.copy(ankle).addScaledVector(out,xt).addScaledVector(up,yt).addScaledVector(front,-zt)
       p[i]=mix(p[i],point.x,w);p[i+1]=mix(p[i+1],point.y,w);p[i+2]=mix(p[i+2],point.z,w)
       peak[i]=p[i]-front.x*w*offset

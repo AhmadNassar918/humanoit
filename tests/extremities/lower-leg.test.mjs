@@ -2,12 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {BufferAttribute,BufferGeometry,Matrix4,Quaternion,Vector3} from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
-import {applyLowerLeg,beforeLegIK,finishKnees,lowerLeg,lowerLegDrive,motionLegInputs} from '../../src/extremities/lower-leg.js'
+import {applyLowerLeg,beforeLegIK,finishKnees,lowerLeg,lowerLegDrive,motionLegInputs,shapeCalves} from '../../src/extremities/lower-leg.js'
 import {createLowerLegAnatomy} from '../../src/extremities/lower-leg-anatomy.js'
 import {heelInsertion} from '../../src/extremities/leg-cover.js'
 import {bindLegAtlas} from '../../src/extremities/leg-atlas.js'
 import {calfLayers,enclosedVolume} from '../../src/extremities/calf-layers.js'
 import {calfSurface} from '../../src/extremities/calf-surface.js'
+import {achillesSurface} from '../../src/extremities/calf-achilles.js'
 import {calfStep} from '../../src/extremities/lower-leg-motion.js'
 
 // Mirrored tapered tubes. No character, foot pack or pose assets.
@@ -42,6 +43,35 @@ function fixture(){
   }
   return {body,rest,frame}
 }
+
+test('muscle and padding change the bind independently without resizing the skeleton',()=>{
+  const {body,rest,frame}=fixture()
+  const original=rest.positions.slice()
+  assert.equal(shapeCalves(body,rest,[null,null]),rest)
+  const edit=(calfMass,calfFat)=>shapeCalves(body,rest,[{calfMass,calfFat},null])
+  const built=edit(90,0),soft=edit(0,100),mixed=edit(90,100)
+  assert.deepEqual(rest.positions,original)
+  assert.deepEqual(mixed.calfCore,built.positions)
+  const base=lowerLeg(body,rest,0),muscle=lowerLeg(body,built,0),padded=lowerLeg(body,soft,0)
+  assert.deepEqual(base.section(.64),muscle.section(.64,true))
+  assert.deepEqual(base.section(.64),padded.section(.64))
+  assert.ok(muscle.section(.64)[3]>base.section(.64)[3])
+  for(let j=0;j<original.length;j+=3)if(original[j]<0||original[j+1]<.11||original[j+1]>.47){
+    for(let k=j;k<j+3;k++)assert.equal(mixed.positions[k],original[k])
+  }
+  const digits={left:{calfResponse:100}}
+  const map=Int32Array.from({length:original.length/3},(_,i)=>i)
+  const lift=leg=>leg.skinLift(frame,digits,map,new Float32Array(map.length)).peak
+  assert.ok(lift(base)>lift(padded)&&lift(padded)>0)
+  const bones=skin=>{
+    const model=createLowerLegAnatomy(body,'left',skin)
+    model.update(skin)
+    return model.parts.filter(p=>p.kind==='bone').map(p=>p.positions)
+  }
+  const ref=bones(rest)
+  for(const [i,bone] of bones(mixed).entries())
+    assert.ok(bone.every((v,k)=>Math.abs(v-ref[i][k])<1e-6))
+})
 
 test('load, knee flexion and ankle pitch drive different compartments',()=>{
   const rest={pitch:.37,flexion:.02}
@@ -470,6 +500,33 @@ test('atlas fitting separates the two legs, preserves bone lengths and resets ac
   left.update(rest)
   assert.deepEqual(a,initial)
   assert.deepEqual(atlas,original)
+})
+
+test('the exposed Achilles sheet spans heel to soleus even with a folded guide',()=>{
+  const space={ankle:new Vector3(),out:new Vector3(1,0,0),up:new Vector3(0,1,0),front:new Vector3(0,0,1),length:.4}
+  const faces=Uint16Array.of(0,1,2,0,2,3)
+  const sheet=(id,base,top,z)=>{
+    const positions=Float32Array.of(-.04,base,z,.04,base,z,.04,top,z,-.04,top,z)
+    return {id,positions,indices:faces}
+  }
+  const bone=sheet('calcaneus',-.04,-.02,-.032)
+  const guide=sheet('achilles',.10,-.03,-.03)
+  guide.positions[4]=-.025;guide.positions[7]=.12
+  const skin=sheet('skin',-.06,.20,-.048)
+  const links=[{part:bone,bind:bone.positions.slice()},{part:guide}]
+  for(const id of ['medial','lateral','soleus']){
+    const part=sheet(id,id==='soleus'?.045:.14,.18,-.03)
+    links.push({part,shell:{output:part}})
+  }
+  const cord=achillesSurface(links,false,space,[0,1,2,3],faces)
+  for(const delta of [0,.02,0]){
+    for(let i=1;i<bone.positions.length;i+=3)bone.positions[i]=links[0].bind[i]+delta
+    cord.update(space,skin.positions)
+    const p=cord.output.positions
+    assert.equal(crossings(cord.output),0)
+    assert.ok(Math.abs(p[1]-bone.positions[1])<1e-6)
+    assert.ok(p.every((v,i)=>i%3!==2||v>-.048&&(p[i-1]<.045||v<-.03)))
+  }
 })
 
 test('the Achilles insertion follows the heel while the free end can slide',()=>{

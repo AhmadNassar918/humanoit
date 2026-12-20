@@ -35,6 +35,28 @@ export const paths={
 
 const mix=(a,b,w)=>a+(b-a)*w
 const bell=x=>Math.exp(-x*x)
+
+// Extra radii in shin lengths, measured in an elliptical shin section.
+// The longer medial belly rounds out below the lateral one. Soleus is
+// visible around their edges, not as a third bump down the midline.
+export function calfShape(t,a,b){
+  const back=smooth(.32,-.69,b)
+  const end=smooth(.085,.32,t)*smooth(.94,.81,t)
+  function head(id,axis,spread){
+    const d=t-calfPeaks[id]
+    const along=bell(d/(d<0?spread:.175))
+    return along*bell((a-axis)/.55)
+  }
+  const heads=.046*head('medial',-.46,.205)+.038*head('lateral',.49,.178)
+  const flank=bell((t-calfPeaks.soleus)/.216)*bell((b+.38)/.62)
+  const sole=.026*flank*smooth(.28,.91,Math.abs(a))
+  const bulk=end*(back*heads+sole+.006*bell((t-.64)/.24)*smooth(.85,-.25,b))
+  // A continuous cover, with less on the tibial crest and a longer
+  // distal taper than the active muscle. Leave both joint cuffs alone.
+  const pad=smooth(.085,.32,t)*smooth(.94,.74,t)*(.013+.014*bell((t-.55)/.31))*(1-.42*smooth(.32,.96,b))
+  return [bulk,pad]
+}
+
 export function profile(rows,t){
   let j=1
   while(rows[j][0]<t)j++
@@ -62,7 +84,7 @@ export function surfaceModes(t,a,b){
   const inner=head(medial,calfPeaks.medial)
   const outerHead=head(lateral,calfPeaks.lateral)
   const seam=(medial[0]+medial[2]+lateral[0]-lateral[2])*.5
-  const cleft=back*bell((a-seam)/.18)*bell((t-.753)/.125)
+  const cleft=back*bell((a-seam)/.21)*bell((t-.738)/.15)
   const waist=back*bell((t-.411)/.139)
   const flank=bell((b+.54)/.38)*smooth(.39,.86,Math.abs(a))
   const sole=flank*bell((t-calfPeaks.soleus)/.157)*soleus[2]/.72
@@ -74,11 +96,11 @@ export function surfaceModes(t,a,b){
   // The narrow cord fans out at the aponeurosis. Two shallow gutters
   // join it to the flanking soleus, fading where foot relief takes over.
   const x=(a-cord[0])/(cord[2]+.078)
-  const tendon=back*bell((t-.256)/.153)*(bell(x)-.57*bell((Math.abs(x)-1.69)/.86))
-  const calfRelief=.063*inner+.056*outerHead-.022*cleft+.033*sole-.025*waist
+  const tendon=back*bell((t-.211)/.16)*(bell(x)-.61*bell((Math.abs(x)-1.73)/.96))
+  const calfRelief=.076*inner+.069*outerHead-.047*cleft+.042*sole-.022*waist
   const shinRelief=.039*tibial+.029*fibular-.023*front*bell((a-crest+.35)/.174)
     -.019*smooth(.4,.9,a)*bell((b-.53)/.204)*bell((t-.563)/.216)
   // The posterior response comes from the moving internal fibre cages.
   return [.078*tibial,.068*fibular,.048*tendon,
-    calfRelief,shinRelief,.068*tendon]
+    calfRelief,shinRelief,.082*tendon]
 }

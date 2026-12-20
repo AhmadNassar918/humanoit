@@ -31,7 +31,7 @@ function raster(p,faces,field,lower,w,h,sign,z,far){
 
 // The two faces meeting at the knee are a continuous skin, not an
 // additional support. Fade in contact behind that fold.
-function kneelPatch(lower,upper,w,h,length,compliance,braced){
+function kneelPatch(lower,upper,w,h,length,compliance,braced,padding){
   const rows=[]
   let calf=0,heel=0,area=0,depth=0
   for(let j=0;j<h;j++){
@@ -42,7 +42,9 @@ function kneelPatch(lower,upper,w,h,length,compliance,braced){
     // The fibular head and calcaneus leave less compressible cover
     // than the belly. Shift indentation to the opposing soft tissue.
     const belly=.26+.74*fade((t-.17)/.13)
-    const bottom=(1-rear)*belly*(braced?.25:.50)+rear*.08,top=.58
+    // An extra passive layer in series yields even if the muscle braces.
+    // Do not soften the bony heel with the calf control.
+    const bottom=(1-rear)*belly*((braced?.25:.50)+.28*padding)+rear*.08,top=.58
     let force=0,plane=0,center=0,max=0,near=-Infinity,index,crest=-Infinity
     for(let i=0;i<w;i++){
       const q=j*w+i,d=lower[q]-upper[q]
@@ -148,6 +150,7 @@ function compress(p,vertices,sign,z,patch){
 
 export function bindKneel(body,rest,side){
   const sign=side==='l'?1:-1
+  const padding=rest.calfPadding?.[side==='l'?0:1]??0
   const joint=name=>3*body.jointNames.indexOf(name+'_'+side)
   const knee=joint('calf'),ankle=joint('foot'),hip=joint('thigh')
   const {anchor,triangles}=body,base=rest.positions
@@ -171,7 +174,7 @@ export function bindKneel(body,rest,side){
     const z=joints[knee+2]
     raster(p,faces[0],lower,true,w,h,sign,z,apply?shin:null)
     raster(p,faces[1],upper,false,w,h,sign,z,apply?quad:null)
-    const patch=kneelPatch(lower,upper,w,h,length,compliance,braced)
+    const patch=kneelPatch(lower,upper,w,h,length,compliance,braced,padding)
     if(apply){
       for(const [j,r] of patch.rows.entries())if(r.force){
         r.calf=stretch(lower,shin,j,w,r.plane,-1)

@@ -2,10 +2,10 @@
 // t = 0 at the ankle, 1 at the knee. x points out of the body, z towards the
 // toes. Do not use world height to locate the calf on a posed character.
 import {Quaternion,Vector3} from 'three'
-import {smooth,clamp} from '../math/mesh.js'
+import {smooth,clamp,normals} from '../math/mesh.js'
 import {bindHeel} from './lower-leg-heel.js'
 import {lowerLegControls} from './foot-response.js'
-import {paths,profile,surfaceModes} from './lower-leg-contours.js'
+import {paths,profile,surfaceModes,calfShape} from './lower-leg-contours.js'
 import {calfStep} from './lower-leg-motion.js'
 import {calfFibres} from './calf-fibres.js'
 import {kneeFold} from './knee-fold.js'
@@ -132,7 +132,8 @@ function bindLeg(body,rest,index){
   const basis=axes(rest,ids,sign),{ankle,up,front,out,length}=basis
   if(!(length>.01&&out.lengthSq()>.9))return
   const points=[],map=[],samples=[],region=[],v=new Vector3()
-  const {anchor}=body,p=rest.positions
+  const padded=rest.calfPadding?.[index]&&rest.calfCore
+  const {anchor}=body,p=padded||rest.positions,pad=new Vector3()
   for(let k=0;k<anchor.length;k+=3){
     if(anchor[k]*sign<=0||anchor[k+1]>.67)continue
     region.push(k/3)
@@ -160,9 +161,10 @@ function bindLeg(body,rest,index){
     rows.push([(x1+x0)/2,(z1+z0)/2,(x1-x0)/2,(z1-z0)/2])
   }
   const sections=rows.map((r,i)=>r.map((a,j)=>.5*a+.25*((rows[i-1]??r)[j]+(rows[i+1]??r)[j])))
-  function section(t){
+  function section(t,rigid=false){
+    const rows=rigid&&rest.calfSkeleton?.[index]||sections
     const f=clamp(t,0,1)*stations,i=Math.min(stations-1,Math.floor(f))
-    return sections[i].map((a,k)=>a+(sections[i+1][k]-a)*(f-i))
+    return rows[i].map((a,k)=>a+(rows[i+1][k]-a)*(f-i))
   }
   for(const {k,t,x,z} of samples){
     if(t<=.085||t>=.94)continue
@@ -175,7 +177,9 @@ function bindLeg(body,rest,index){
     const weights=surfaceModes(t,a,b).map(x=>x*size)
     const height=(t-.38)/.24
     const belly=smooth(.22,-.7,b)*smooth(.24,.54,t)*smooth(.933,.724,t)
+    const cover=padded?v.fromArray(rest.positions,k).sub(pad.fromArray(p,k)):null
     points.push({k,t,a,b,weights,belly,flux:0,fill:size*belly*.03,
+      padX:cover?.dot(out),padZ:cover?.dot(front),
       balance:size*smooth(.82,-.18,b)*(.26+.74*Math.exp(-height*height))})
   }
   // Subtract each mode's first-order volume change in the character's
@@ -207,8 +211,25 @@ function bindLeg(body,rest,index){
   const excursion=calfExcursion(rest,basis,section,ids,heel)
   const contact=plantarSupport(anchor,map)
   const joints=Object.values(ids)
-  const skin=snapshot(p,region,3),pivots=snapshot(rest.joints,joints,3),turns=snapshot(rest.rotations,joints,4)
+  const skin=snapshot(rest.positions,region,3),pivots=snapshot(rest.joints,joints,3),turns=snapshot(rest.rotations,joints,4)
   const current=other=>skin(other?.positions)&&pivots(other.joints)&&turns(other.rotations)
+  // The inspector binds to the muscle envelope, not the outside of the
+  // padding. Carry its offset in the rotating shin frame. Under a folded
+  // thigh the cover is compressed, mainly on the posterior side.
+  let inside
+  function envelope(frame,space){
+    if(!padded)return frame.positions
+    if(frame===rest)return p
+    inside??=new Float32Array(p.length)
+    inside.set(frame.positions)
+    const flex=smooth(1.7,2.65,space.flexion-basis.flexion)
+    for(const {k,padX,padZ,belly} of points){
+      const r=1-.5*flex*belly
+      v.fromArray(inside,k).addScaledVector(space.out,-r*padX)
+        .addScaledVector(space.front,-r*padZ).toArray(inside,k)
+    }
+    return inside
+  }
   function sample(frame,loads,pressure=frame.dynamics?.pressure??frame.footPressure){
     const space=axes(frame,ids,sign,basis)
     let load=loads?.[index]
@@ -228,8 +249,9 @@ function bindLeg(body,rest,index){
     return {space,drive,delta,support,load,impact:Number.isFinite(impact)?unit(impact):0}
   }
   const fibres=calfFibres(section,length,points,area)
+  const transmission=1-.66*(rest.calfPadding?.[index]??0)
   function skinLift(frame,digits,indices,values){
-    const gain=.01*value(digits,sides[index],'calfResponse')
+    const gain=.01*value(digits,sides[index],'calfResponse')*transmission
     const state=frame.calfMotion?.[index]
     const drive=state?.drive??sample(frame,frame.dynamics?.loads??frame.footLoads).drive
     fibres.push(drive,state?.glide??0)
@@ -244,7 +266,38 @@ function bindLeg(body,rest,index){
     }
     return {peak,gain}
   }
-  return {ids,basis,map,points,section,sample,heel,current,fibres,skinLift}
+  return {ids,basis,map,points,section,sample,heel,current,fibres,skinLift,transmission,envelope}
+}
+
+// Shape once, before posing. The two controls are additive edits to the
+// fitted character, not estimates of composition from a circumference.
+export function shapeCalves(body,rest,controls){
+  if(!controls.some(c=>c?.calfMass||c?.calfFat))return rest
+  const calfPadding=controls.map(c=>(c?.calfFat||0)*.01)
+  const calfSkeleton=[]
+  const positions=rest.positions.slice()
+  const calfCore=calfPadding.some(Boolean)?positions.slice():null
+  for(const [i,c] of controls.entries()){
+    if(!c?.calfMass&&!c?.calfFat)continue
+    const leg=lowerLeg(body,rest,i)
+    if(!leg)continue
+    const {out,front,length}=leg.basis
+    // Fit the rigid parts to the unedited shin, even at maximum bulk.
+    if(c.calfMass)calfSkeleton[i]=Array.from({length:stations+1},(_,j)=>leg.section(j/stations))
+    const direction=new Vector3()
+    for(const {k,t,a,b} of leg.points){
+      const [bulk,pad]=calfShape(t,a,b)
+      const muscle=length*bulk*.01*(c.calfMass||0)
+      const cover=length*pad*calfPadding[i]
+      direction.copy(out).multiplyScalar(a).addScaledVector(front,b)
+      for(let j=0;j<3;j++){
+        const axis=direction.getComponent(j)
+        if(calfCore)calfCore[k+j]+=muscle*axis
+        positions[k+j]+=(muscle+cover)*axis
+      }
+    }
+  }
+  return {...rest,positions,calfCore,calfPadding,calfSkeleton,normals:normals(positions,body.triangles)}
 }
 
 export function lowerLeg(body,rest,index){
@@ -321,7 +374,7 @@ export function applyLowerLeg(body,rest,frame,digits,loads,pressure,motion){
     const sample=leg.sample(frame,loads,pressure)
     const {space:{out,front,up}}=sample
     const gain=id=>scale*.01*value(digits,side,id)
-    const response=gain('calfResponse')
+    const response=gain('calfResponse')*leg.transmission
     let state
     if(motion?.undo)state=frame.calfMotion?.[i]
     else if(response&&Number.isFinite(motion?.time)){
@@ -334,7 +387,7 @@ export function applyLowerLeg(body,rest,frame,digits,loads,pressure,motion){
     const travel=response*(state?.glide??0),volume=response*(state?.fullness??0)
     if(response)leg.fibres.push(drive,state?.glide??0)
     const mix=['anterior','lateral','achilles'].map(k=>response*drive[k])
-    mix.push(gain('calfDefinition'),gain('shinMuscles'),gain('achillesTransition'))
+    for(const key of ['calfDefinition','shinMuscles','achillesTransition'])mix.push(gain(key)*leg.transmission)
     const p=frame.positions
     for(const {k,a,b,weights:w,belly,fill,lift} of leg.points){
       let r=volume*fill+response*lift

@@ -11,6 +11,7 @@ const mix=(a,b,f)=>a+(b-a)*f
 function fibre(id,section){
   const path=paths[id],peak=calfPeaks[id]
   const deep=id==='soleus'
+  const lift=new Float32Array(slices+1)
   const lo=.01*path[0][0],hi=.01*path.at(-1)[0]
   const rows=Array.from({length:slices+1},(_,i)=>{
     const t=i/slices,at=clamp(t,lo,hi)
@@ -35,11 +36,18 @@ function fibre(id,section){
       r.scale=1/Math.sqrt(clamp(stretch,.55,1.8))
     }
     let j=0
-    for(const r of rows){
+    for(let i=0;i<=slices;i++){
+      const r=rows[i]
       while(j<slices-1&&rows[j+1].t+rows[j+1].shift<r.t)j++
       const a=rows[j],b=rows[j+1]
       const u=(r.t-a.t-a.shift)/(b.t+b.shift-a.t-a.shift)
-      r.lift=mix(a.radius*a.scale,b.radius*b.scale,u)-r.radius
+      lift[i]=mix(a.radius*a.scale,b.radius*b.scale,u)-r.radius
+    }
+    // Distribute a section's lift along neighbouring fascicles too.
+    // Without this, a change in slope reads as a hard transverse ridge.
+    for(let i=0;i<=slices;i++){
+      const a=Math.max(0,i-2),b=Math.min(slices,i+2)
+      rows[i].lift=(lift[a]+lift[b]+4*(lift[Math.max(i-1,0)]+lift[Math.min(i+1,slices)])+6*lift[i])/16
     }
   }
   return {rows,deep,update}

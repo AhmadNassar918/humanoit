@@ -83,7 +83,7 @@ export function kneeFold(body,rest,leg,index){
       delta[4*j]=i
       for(let d=0;d<3;d++)delta[4*j+1+d]=p[i+d]
     }
-    fair(p,patch,6,.84*amount)
+    fair(p,patch,6+Math.round(4*(rest.calfPadding?.[index]??0)),.84*amount)
     for(const [j,{i,next,slide}] of patch.entries()){
       next.addScaledVector(n,amount*slide).toArray(p,i)
       if(delta)for(let d=0;d<3;d++)delta[4*j+1+d]-=p[i+d]

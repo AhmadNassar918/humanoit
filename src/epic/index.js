@@ -5,7 +5,7 @@ import {updateHelpers} from './bind.js'
 import {fitSections} from '../survey/sections.js'
 import {applySurveyCorrection} from "../survey/correct.js"
 import {createExtremities} from '../extremities/index.js'
-import {applyLowerLeg,finishKnees} from '../extremities/lower-leg.js'
+import {applyLowerLeg,finishKnees,shapeCalves} from '../extremities/lower-leg.js'
 import {footResidualRevision} from '../extremities/foot-residual.js'
 import {controlsFor} from '../extremities/controls.js'
 import {createRanges,bodyGroups} from './ranges.js'
@@ -112,13 +112,15 @@ export async function loadEpic(options={}){
     const residual=digitShape.some(c=>c?.footResidual)?footResidualRevision:0
     const sculptKey=JSON.stringify([shapeKey,digitShape,proportions,proportionVersion,residual])
     if(sculptKey!==digitKey){
-      digitRest=options.digits?digits.sculpt(anatomy,options.digits):anatomy
+      // Fit the cover to the final shin, including proportion and contour edits.
+      digitRest=options.digits?digits.sculpt(anatomy,options.digits,{deferCalves:true}):anatomy
       digitRest=shapeProportions(data,digitRest,proportions,proportionVersion)
       digitKey=sculptKey
     }
     const profileKey=JSON.stringify([sculptKey,localContours])
     if(profileKey!==contourKey){
       contourRest=shapeContour(data,digitRest,localContours)
+      contourRest=shapeCalves(data,contourRest,digitShape)
       contourKey=profileKey
     }
     const facePreview=options.posePreview?.face
