@@ -1,3 +1,4 @@
+import {meshComparison,sameComparison} from '../clothing/mesh-snapshot.js'
 import {inspectSewing} from './sewing.js'
 import {preparePattern,readPattern} from './pattern.js'
 import {addGarmentPreset,garmentPresets} from '../clothing/atelier.js'
@@ -14,9 +15,9 @@ const versions=new WeakMap()
 // wardrobe to a client: it can include private maps, patterns and baked data.
 export function versionOf(ctx){
   const {wardrobe,look:{clothing,shade,skirt,stockings}}=ctx.s
-  const snapshot=JSON.stringify([packWardrobe(wardrobe),clothing,shade,skirt,stockings])
+  const snapshot=meshComparison({wardrobe:packWardrobe(wardrobe),clothing,shade,skirt,stockings})
   const prev=versions.get(ctx.s)
-  if(prev?.snapshot===snapshot)return prev.version
+  if(prev&&sameComparison(prev.snapshot,snapshot))return prev.version
   const version=crypto.randomUUID()
   versions.set(ctx.s,{snapshot,version})
   return version
