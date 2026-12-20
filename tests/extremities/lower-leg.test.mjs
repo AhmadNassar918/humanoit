@@ -10,6 +10,7 @@ import {calfLayers,enclosedVolume} from '../../src/extremities/calf-layers.js'
 import {calfSurface} from '../../src/extremities/calf-surface.js'
 import {achillesSurface} from '../../src/extremities/calf-achilles.js'
 import {calfStep} from '../../src/extremities/lower-leg-motion.js'
+import {calfMechanics} from '../../src/dynamics/calf-mechanics.js'
 
 // Mirrored tapered tubes. No character, foot pack or pose assets.
 function fixture(){
@@ -43,6 +44,28 @@ function fixture(){
   }
   return {body,rest,frame}
 }
+
+test('a force-driven probe loads both mirrored calves without crossing the skin or modifying a pose',()=>{
+  const {body,rest}=fixture()
+  const frame=structuredClone(rest),original=frame.positions.slice()
+  const run=(side,force)=>{
+    const lab=calfMechanics(body,rest,side)
+    const state=lab.solve(frame,{probe:{force},iterations:200,vertical:330,cop:.08})
+    const {contact,volume,minJ,interface:tip}=state.tissue
+    assert.ok(Math.abs(contact.force-force)<.08)
+    assert.ok(minJ>0&&Math.abs(volume-1)<.025)
+    assert.ok(tip.remaining<.000003)
+    const p=state.positions,t=new Vector3()
+    for(const i of lab.leg.map)assert.ok(t.fromArray(p,3*i).distanceTo(state.tool)>.027-.000004)
+    return contact.depth
+  }
+  const shallow=run('left',3),deep=run('left',11)
+  assert.ok(deep>shallow&&Math.abs(deep-run('right',11))<.0001)
+  const lab=calfMechanics(body,rest,'left')
+  const {tissue}=lab.solve(frame,{probe:{depth:deep},iterations:200,vertical:330,cop:.08})
+  assert.ok(Math.abs(tissue.contact.force-11)<.1&&tissue.residual<.1)
+  assert.deepEqual(frame.positions,original)
+})
 
 test('muscle and padding change the bind independently without resizing the skeleton',()=>{
   const {body,rest,frame}=fixture()

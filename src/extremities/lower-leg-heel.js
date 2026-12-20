@@ -73,7 +73,7 @@ export function heelAttachment({basis,heel}){
     bone('Talus · ankle landmark',talus),
     bone('Calcaneus · heel landmark',calcaneus)
   ]
-  const insertion=new Vector3(),rear=new Vector3(),across=new Vector3()
+  const insertion=new Vector3(),rear=new Vector3(),across=new Vector3(),proximal=new Vector3()
   function update(frame,space){
     locate(frame,space,insertion,rot)
     for(const {bind,part} of bones){
@@ -84,12 +84,15 @@ export function heelAttachment({basis,heel}){
     }
     rear.copy(basis.front).negate().applyQuaternion(rot)
     across.copy(basis.out).applyQuaternion(rot)
+    proximal.copy(basis.up).applyQuaternion(rot)
   }
   // Fan the insertion over the posterior surface, not through the heel.
   // The distal cap centre is the contact point on the calcaneus.
   function attach(target,ankleRing,offset,t,x,z){
     return target.fromArray(ankleRing,offset).lerp(insertion,t)
-      .addScaledVector(across,t*x).addScaledVector(rear,t*(.0016-z*.3+depth*.085*(1-t)))
+      // Keep the last ring proximal to its cap. If both lie in the
+      // insertion plane, the fan folds through the anterior wall.
+      .addScaledVector(proximal,t*.0025).addScaledVector(across,t*x).addScaledVector(rear,t*(.0016-z*.3+depth*.085*(1-t)))
   }
   return {parts:bones.map(b=>b.part),update,attach,insertion}
 }

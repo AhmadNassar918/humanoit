@@ -138,6 +138,12 @@ With the atlas installed, both gastrocnemius heads and the soleus share a slidin
 
 Select a participating muscle for **Slide** (mean travel along the shin, positive toward the knee) and **Volume** (enclosed surface volume relative to its own fitted rest). When space runs out, volume can drift rather than forcing the muscle through its neighbours. The detailed atlas and the skin share the same muscle motion. The optional atlas is not a second physics pass on the character, nor does it solve contact between every pair of structures.
 
+## Compare lower leg mechanics
+
+In **Feet → Test motion**, choose **Mechanics**. **Pressure** opens a cross section. Change the probe force or height, then switch to **Difference** to see where the skin moves. **Heel raise** estimates forces for a prescribed movement. **Muscle drive** does the reverse: change the resisting moment to see how far the same muscle input rotates the ankle.
+
+Both panels show the same character, angle and camera. The inspector is independent of the saved project, animation timeline and export. See [Calf mechanics](calf-mechanics.md) for units, controls and limits.
+
 ## Paint a streak of color
 
 To try the [two-tone tint](images/hair.webp), choose **Shadow Blonde · Layered Waves** in **Hair → Hairstyle → Library**. Open **Edit hairstyle → Edit** and set **Color** to `#115775`. Choose **Strands → Tint** and set **Accent color** to `#D65BF5`. Start with **Radius** at 52 px and **Strength** at 80%. Click a few neighboring locks. Hold <kbd>Alt</kbd> while dragging to turn the head without painting.

@@ -12,6 +12,12 @@ export function footTestsPanel(ctx){
   },icon,'link',hint)
   const inspect=inspector('Anatomy',false,'Bone','Inspect the current foot and its internal structures')
   const calf=inspector('Calf',true,'Activity','Inspect the shin, calf and Achilles tendon without a foot study package')
+  const mechanics=button('Mechanics',async()=>{
+    try{
+      const {openCalfLab}=await import('./calf-dialog.js')
+      if(ctx.tab==='Feet'&&panel.isConnected)openCalfLab(ctx)
+    }catch(error){ctx.error(error)}
+  },'','chip','Compare muscle forces and soft contact on the current lower leg')
   const entries=[...Object.entries(footTests),['Footsie',{label:'Footsie 2'}]]
   let prior
   function restore(){
@@ -56,7 +62,7 @@ export function footTestsPanel(ctx){
     m.redraw()
   },'','chip','Compare a firmer calf at the same body weight')
   const panel=div('stack',titleRow('Test motion',calf,inspect),
-    attr(div('chip-grid',buttons),{role:'group','aria-label':'Foot motion tests'}),bar,brace,balance)
+    attr(div('chip-grid',[...buttons,mechanics]),{role:'group','aria-label':'Foot motion tests'}),bar,brace,balance)
   function refresh(){
     const active=m.feet&&(m.active||m.loading)
     bar.hidden=!active

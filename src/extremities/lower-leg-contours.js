@@ -3,6 +3,16 @@ import {clamp,smooth} from '../math/mesh.js'
 // Superficial sections in ankle-to-knee percent, then local centre and
 // half-widths as fractions of the fitted section. The skin and inspector
 // share these paths; the renderer does not need to construct organ meshes.
+// Shared schematic cortex landmarks. The active volume is constrained
+// by the same two bone paths used by the procedural inspector.
+export const shinBones=[
+  ['bone','Tibia','',[
+    [0,-.24,.18,.4,.35],[6,-.23,.18,.4,.4],[25,-.24,.31,.29,.32],
+    [57,-.21,.43,.25,.31],[81,-.19,.42,.33,.35],[94,-.045,.175,.503,.42],[97,-.03,.15,.54,.41],[98,-.027,.14,.48,.36]]],
+  ['bone','Fibula','fibula',[
+    [0,.63,-.01,.19,.23],[8,.58,0,.155,.18],[34,.51,.06,.095,.114],
+    [74,.46,.04,.097,.125],[90,.56,.05,.146,.17],[93,.58,.06,.115,.12],[94,.58,.06,.066,.064]]]
+]
 export const insertionSteps=9
 export const calfPeaks={medial:.654,lateral:.711,soleus:.47,anterior:.57,lateralShin:.56}
 export const paths={

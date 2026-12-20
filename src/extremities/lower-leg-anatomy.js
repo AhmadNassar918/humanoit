@@ -1,6 +1,6 @@
 import {Vector3} from 'three'
 import {lowerLeg} from './lower-leg.js'
-import {calfPeaks,paths,profile,insertionSteps} from './lower-leg-contours.js'
+import {shinBones,calfPeaks,paths,profile,insertionSteps} from './lower-leg-contours.js'
 import {heelAttachment} from './lower-leg-heel.js'
 import {posteriorSection,posteriorDepth} from './lower-leg-posterior.js'
 
@@ -9,12 +9,7 @@ import {posteriorSection,posteriorDepth} from './lower-leg-posterior.js'
 // in units of the fitted section. The two gastrocnemius heads end at
 // different levels over a common, deeper soleus. No foot atlas required.
 const shapes=[
-  ['bone','Tibia','',[
-    [0,-.24,.18,.4,.35],[6,-.23,.18,.4,.4],[25,-.24,.31,.29,.32],
-    [57,-.21,.43,.25,.31],[81,-.19,.42,.33,.35],[94,-.045,.175,.503,.42],[97,-.03,.15,.54,.41],[98,-.027,.14,.48,.36]]],
-  ['bone','Fibula','fibula',[
-    [0,.63,-.01,.19,.23],[8,.58,0,.155,.18],[34,.51,.06,.095,.114],
-    [74,.46,.04,.097,.125],[90,.56,.05,.146,.17],[93,.58,.06,.115,.12],[94,.58,.06,.066,.064]]],
+  ...shinBones,
   ['muscle','Tibialis posterior','soleus',[
     [16,-.41,-.12,.035,.04],[37,-.04,-.062,.15,.16],[66,.09,.079,.175,.15],[87,.18,.035,.025,.036]]],
   ['muscle','Flexor hallucis longus','soleus',[
@@ -70,8 +65,8 @@ function separate(a,b){
   b.limits.push([-x,-z,Math.max(.006,rb-(1-share)*overlap)])
 }
 
-function structure([kind,label,key,rows,peak=peaks[key]],levels,sign,layout){
-  const layer=posterior.get(rows),count=layer?48:24
+function structure([kind,label,key,rows,peak=peaks[key]],levels,sign,layout,resolution){
+  const layer=posterior.get(rows),count=layer?resolution:24
   if(layer){
     rows=layout.paths[layer]
     peak=layout.peaks[layer]??peak
@@ -142,7 +137,7 @@ export function coverField(body,levels,index){
   }
 }
 
-export function createLowerLegAnatomy(body,side,rest){
+export function createLowerLegAnatomy(body,side,rest,resolution=48){
   const index=side==='right'?1:0
   const leg=lowerLeg(body,rest,index)
   if(!leg)throw Error('Lower leg anatomy requires a fitted leg with ankle and knee joints.')
@@ -151,7 +146,7 @@ export function createLowerLegAnatomy(body,side,rest){
   for(let j=0;j<=98;j++)levels.set(j,{t:j/100,rings:[],section:section(j/100),cortex:section(j/100,true)})
   // The insertion uses the distal cross section at the ankle, evaluated first.
   for(let j=-1;j>=-insertionSteps;j--)levels.set(j,{t:j/100,rings:[],section:section(0)})
-  const parts=shapes.map(spec=>structure(spec,levels,index?-1:1,leg.layout))
+  const parts=shapes.map(spec=>structure(spec,levels,index?-1:1,leg.layout,resolution))
   for(const level of levels.values())level.posterior=posteriorSection(level)
   const heel=heelAttachment(leg)
   if(heel)parts.push(...heel.parts)
