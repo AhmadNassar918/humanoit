@@ -205,3 +205,18 @@ test('chin coverage and independent mustache density share a reversible MCP edit
   assert.equal(list(chin.id)[0].value,100)
   assert.equal(list(mustache.id)[0].value,-1)
 })
+
+test('under-lip stubble is independently editable, undoable and resettable',()=>{
+  const {ctx,list,set}=fixture({beardDensity:0,beardChin:30,beardMustacheDensity:64})
+  const before=structuredClone(ctx.s),id='appearance.beardSoulPatchDensity'
+  const [control]=list(id)
+  assert.equal(control.value,-1)
+  assert.equal(control.min,-1)
+  set({id,value:85,expected:-1})
+  assert.equal(ctx.s.look.beardSoulPatchDensity,85)
+  assert.equal(ctx.s.look.beardChin,30)
+  assert.equal(ctx.s.look.beardMustacheDensity,64)
+  assert.deepEqual(ctx.undo,[before])
+  restoreTab(ctx.s,before,'Hair','Brows & lashes')
+  assert.equal(list(id)[0].value,-1)
+})

@@ -32,7 +32,12 @@ function follicles({anchor,triangles}){
       const edge=smooth(-108,-95,y)*smooth(74,65,x)*smooth(38,54,z)*
         smooth(-36+Math.max(0,x-38)*1.14,-52+Math.max(0,x-38)*1.14,y)
       if(!(rng()<weight*edge))continue
-      roots.push({j,k,l,u,v,mustache,cheek:smooth(17,41,x),rank:rng(),
+      // A small tapered patch below the lower lip. Anchor its feathered
+      // border to the neutral lip contour so opening the jaw cannot reseed it.
+      const below=bottom-y
+      const patch=!mustache&&x<13&&below>1&&below<15
+        ?smooth(1,4,below)*smooth(15,9,below)*smooth(13,7,x+Math.max(0,below-5)*.54):0
+      roots.push({j,k,l,u,v,mustache,patch,cheek:smooth(17,41,x),rank:rng(),
         length:.67+.56*rng(),sweep:(mustache?.85:-.16)*Math.sign(X)+rng()*.6-.3})
     }
   }
@@ -49,8 +54,9 @@ export function createBeard(data,face,followerMatrix=new Matrix4()){
     // that setting while an absolute override is active so relinking is exact.
     const override=options.beardMustacheDensity??-1
     const mustache=override<0?density*sat((options.beardMustache??85)*.01):sat(override*.01)
+    const patch=options.beardSoulPatchDensity??-1
     if(mesh)mesh.visible=false
-    if(!head||(!density&&!mustache)||options.mode==='wire')return
+    if(!head||(!density&&!mustache&&patch<=0)||options.mode==='wire')return
     if(!mesh){
       roots=follicles(data)
       const geometry=new BufferGeometry()
@@ -70,7 +76,8 @@ export function createBeard(data,face,followerMatrix=new Matrix4()){
     local.copy(followerMatrix).invert()
     let count=0,triangle
     for(const r of roots){
-      const coverage=r.mustache?mustache:density*(chin-r.cheek*(chin-cheeks))
+      const base=r.mustache?mustache:density*(chin-r.cheek*(chin-cheeks))
+      const coverage=patch<0||!r.patch?base:base+r.patch*(sat(patch*.01)-base)
       if(r.rank>=coverage)continue
       // Adjacent roots share a triangle. Never cache across animation frames.
       if(!triangle||triangle.j!==r.j||triangle.k!==r.k||triangle.l!==r.l){

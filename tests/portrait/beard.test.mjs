@@ -118,3 +118,40 @@ test('chin coverage and absolute mustache density preserve the linked legacy loo
   assert.deepEqual(sample({beardDensity:0,beardMustache:0,beardMustacheDensity:100}),{chin:[],mustache:sparse.mustache})
   assert.deepEqual(sample({...look,beardMustacheDensity:0}),{chin:linked.chin,mustache:[]})
 })
+
+test('an isolated soul patch follows the jaw and never reseeds the chin, cheeks or lips',()=>{
+  const anchor=new Float32Array(24049*3)
+  // Two triangles for the chin and a separate upper lip.
+  anchor.set([-.025,1.502,.11,.025,1.502,.11,-.025,1.53,.11,.025,1.53,.11,
+    .002,1.548,.11,.015,1.548,.11,.002,1.554,.11])
+  for(const [a,b,y] of [[12104,21062,1.542],[2878,6130,1.53]]){
+    anchor.set([0,y,.11],a*3)
+    anchor.set([.025,y,.11],b*3)
+  }
+  const face=new Group(),update=createBeard({anchor,triangles:[0,1,2,2,1,3,4,5,6]},face)
+  function sample(options,positions=anchor){
+    update({anchor},options,positions)
+    const [mesh]=face.children,roots=[]
+    if(mesh?.visible){
+      const p=mesh.geometry.attributes.position
+      for(let i=0;i<mesh.geometry.drawRange.count;i+=3)roots.push([p.getX(i),p.getY(i)])
+    }
+    return roots
+  }
+  const patch={beardSoulPatchDensity:100}
+  const isolated=sample(patch)
+  assert.ok(isolated.length>100)
+  assert.ok(isolated.every(([x,y])=>Math.abs(x)<.0132&&y<1.5291&&y>1.5149))
+  assert.equal(sample({beardSoulPatchDensity:0}).length,0)
+  const moved=anchor.slice()
+  for(let i=1;i<12;i+=3)moved[i]-=.012
+  const opened=sample(patch,moved)
+  assert.equal(opened.length,isolated.length)
+  assert.ok(opened.every(([x,y],i)=>x===isolated[i][0]&&Math.abs(y+.012-isolated[i][1])<1e-6))
+  const look={beardDensity:55,beardChin:20}
+  const original=sample(look)
+  assert.deepEqual(sample({...look,beardSoulPatchDensity:-1}),original)
+  const outside=roots=>roots.filter(([x,y])=>Math.abs(x)>.014||y>1.53||y<1.514)
+  assert.deepEqual(outside(sample({...look,...patch})),outside(original))
+  assert.deepEqual(sample(look),original)
+})
