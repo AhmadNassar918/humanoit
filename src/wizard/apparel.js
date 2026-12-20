@@ -252,5 +252,6 @@ export function apparelDecision(nodes,node,event,revision){
     node.agents=[]
   }
   node.apparel={...a,draft,exceptions,decisions:[...a.decisions,{revision,decision,exceptions}]}
+  if(!draft&&!reject&&event.fitStamp)node.apparel.fitStamp=event.fitStamp
   if(reject)defect(node,revision,'REWORK',event.text?.trim()||node.messages.findLast(m=>m.role==='user')?.text||'Artist requested changes.')
 }

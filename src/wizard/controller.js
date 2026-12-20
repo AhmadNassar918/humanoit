@@ -1,7 +1,7 @@
 import {bodyEdit,bodyViews,checkBodyCopy} from './body.js'
 import {jobFailure,moduleFailure} from '../platform/module-errors.js'
 import {isApparel} from './apparel.js'
-import {bindApparel,ensureApprovedOutfit} from './apparel-binding.js'
+import {bindApparel,ensureApprovedOutfit,retainVerifiedFits} from './apparel-binding.js'
 import {CommandError} from '../automation/errors.js'
 import {projectStore} from '../app/project-catalog.js'
 import {captureBranchId,checkSubmission,createWizard,fitReferences,fittingTemplateId,isBranchReview,previewsComplete,reduceWizard,restoreBranchDecisions} from './model.js'
@@ -184,13 +184,14 @@ export function openWizard(){
   if(state)return Promise.resolve(state)
   return opening??=enqueue(async()=>state||await restore()||fresh()).finally(()=>opening=null)
 }
-async function apply(event,signal){
+async function apply(event,signal,ctx){
   const {nodeId,type}=event
   if(jobs.has(nodeId)&&!['pause','message','reply','restart'].includes(type))
     throw Error('Wait for this request to finish or pause it first.')
   const added=new Map()
   const next=event.files?.length?await attach(state,event,added):
     reduceWizard(state,{...event,time:Date.now()})
+  if(ctx)await retainVerifiedFits(ctx,next.nodes)
   signal?.throwIfAborted()
   return commit(next,added)
 }
@@ -590,7 +591,7 @@ export async function wizardCommand(name,args,signal,ctx,options={}){
         signal.throwIfAborted()
       }
       const next=await (isBranchReview(event)||event.type==='fitPreview'?submitComparison(ctx,event,{guard(){},...options,signal}):
-        Object.hasOwn(grants,event.type)?begin(event,signal,ctx,options):apply(event,signal))
+        Object.hasOwn(grants,event.type)?begin(event,signal,ctx,options):apply(event,signal,ctx))
       return {id,revision:next.revision}
     }catch(error){
       if(error.constructor===Error)throw new CommandError(error.message)

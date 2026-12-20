@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {BoxGeometry,Group,Mesh} from 'three'
 import {createGarment,normalizeWardrobe,packWardrobe} from '../../src/clothing/wardrobe.js'
-import {apparelBindings,apparelHints,bindApparel,ensureApprovedOutfit} from '../../src/wizard/apparel-binding.js'
+import {apparelBindings,apparelHints,bindApparel,ensureApprovedOutfit,retainVerifiedFits} from '../../src/wizard/apparel-binding.js'
+import {apparelDecision} from '../../src/wizard/apparel.js'
 
 function setup(){
   const skirt=createGarment('skirt',{id:'skirt'})
@@ -62,6 +64,92 @@ test('a new outer layer invalidates pending images, while an approved inner laye
   await bindApparel(ctx,nodes,{nodeId:'clothing',type:'acceptDraft'})
   skirt.regions.whole.material.color='#113355'
   await assert.rejects(bindApparel(ctx,nodes,{nodeId:'clothing',type:'acceptDraft'}),/changed after approval/)
+})
+
+function accessories(){
+  const state=setup(),{ctx,s,piece,parent,nodes,read}=state
+  const group=new Group()
+  ctx.stage={figure:{group}}
+  const items=s.wardrobe.items=[]
+  function wear(id,y,anchor){
+    const type=anchor?'projectProp':'projectGarment'
+    const geometry={version:1,anchor,parts:[{region:'metal',positions:[0,0,0,10,0,0,0,10,0],indices:[0,1,2]}]}
+    const item=createGarment(type,{geometry,id})
+    items.push(item)
+    const g=new Group()
+    g.userData.ultrahumanGarment={id,type}
+    g.add(new Mesh(new BoxGeometry(.08,.08,.08)))
+    g.position.y=y
+    group.add(g)
+    return {item,g}
+  }
+  piece.title='Belt'
+  const belt=wear('belt',1),near=wear('lining',1.03),shoes=wear('shoes',.1),prop=wear('prop',1.7,'head')
+  const binding=()=>read(piece,['belt'])
+  const confirm=()=>bindApparel(ctx,nodes,{nodeId:parent.id,type:'approve'})
+  return {...state,belt,near,shoes,prop,binding,confirm}
+}
+
+test('a remote attachment can change after approval, never during review or after outfit signoff',async()=>{
+  const {ctx,nodes,piece,parent,binding,confirm,prop,shoes,near,belt}=accessories()
+  const before=await binding()
+  piece.apparel={...before,verdict:'PASS',proofs:[],decisions:[]}
+  delete piece.apparel.fitStamp
+  const edit=layer=>layer.item.regions.whole.material.color='#ff1234'
+  piece.status='review'
+  edit(prop)
+  const hints={...nodes}
+  await apparelHints(ctx,hints)
+  assert.equal(hints[piece.id].apparel.verdict,'UNVERIFIED')
+  const submitted=await binding()
+  piece.apparel.stamp=submitted.stamp
+  piece.apparel.dependencyStamp=submitted.dependencyStamp
+  apparelDecision(nodes,piece,{type:'approve',...submitted},3)
+  assert.ok(piece.apparel.fitStamp)
+  piece.status='approved'
+  parent.status='approved'
+  parent.apparel=await apparelBindings(ctx,nodes)(parent)
+  edit(shoes)
+  await confirm()
+  await assert.rejects(ensureApprovedOutfit(ctx,nodes),/Outfit changed/)
+  prop.g.position.y=1.18
+  await assert.rejects(confirm(),/Belt changed/)
+  prop.g.position.y=1.7
+  prop.g.visible=false
+  await assert.rejects(confirm(),/Belt changed/)
+  prop.g.visible=true
+  shoes.item.baseCoverage='bottom'
+  await assert.rejects(confirm(),/Belt changed/)
+  delete shoes.item.baseCoverage
+  await confirm()
+  for(const layer of [belt,near]){
+    const old=layer.item.regions.whole.material.color
+    edit(layer)
+    await assert.rejects(confirm(),/Belt changed/)
+    layer.item.regions.whole.material.color=old
+  }
+  piece.apparel.draft=true
+  await assert.rejects(confirm(),/Belt changed/)
+})
+
+test('saved approvals gain a local fit key only while the original dependencies match',async()=>{
+  const {ctx,nodes,piece,binding,prop,confirm}=accessories()
+  const {fitStamp,...legacy}=await binding()
+  assert.ok(fitStamp)
+  piece.apparel=legacy
+  piece.status='approved'
+  prop.item.regions.whole.fit.turn=15
+  await retainVerifiedFits(ctx,nodes)
+  assert.equal(piece.apparel.fitStamp,undefined)
+  await assert.rejects(confirm(),/Belt changed/)
+  prop.item.regions.whole.fit.turn=0
+  await retainVerifiedFits(ctx,nodes)
+  assert.equal(legacy.fitStamp,undefined)
+  assert.equal(piece.apparel.fitStamp,fitStamp)
+  prop.item.regions.whole.fit.turn=15
+  await confirm()
+  ctx.s.look.lightAngle=25
+  await assert.rejects(confirm(),/Belt changed/)
 })
 
 test('reject missing or hidden layers, flag legacy appearances and keep previews available before baking',async()=>{
