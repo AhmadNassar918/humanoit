@@ -9,7 +9,7 @@ function session(){
   for(const id of ['ref','other','candidate','garment',...previewSlots])
     state.images[id]={id,name:id+'.png',mimeType:'image/png'}
   const send=(type,nodeId,options={})=>{
-    state=reduceWizard(state,{type,nodeId,time:1700000000000,stamp:state.nodes[nodeId]?.apparel?.stamp,...options})
+    state=reduceWizard(state,{type,nodeId,time:1700000000000,stamp:nodeId==='head'?'v1':state.nodes[nodeId]?.apparel?.stamp,...options})
     return state
   }
   const output=(nodeId,slot,id='candidate')=>send('output',nodeId,{slot,images:[id]})
@@ -34,6 +34,12 @@ function session(){
     if(isFittingBranch(nodeId)&&['review','done'].includes(status)){
       if(isApparel(nodeId)&&!(nodeId==='clothing'&&Object.values(state.nodes).some(n=>n.id.startsWith('apparel-')&&n.status!=='approved')))
         verify(nodeId)
+      if(nodeId==='head'){
+        for(const slot of ['triptych','eyes','lips'])output('head',slot)
+        send('fitPreview','head',{images:['candidate']})
+        for(const role of ['critic','lead'])send('headVerdict','head',{role,reviewer:role,preview:'candidate',verdict:'PASS',
+          notes:'Verified',geometry:'Shape',portrait:'Skin',motion:'Smile'})
+      }
       const id='sheet-'+state.revision+'-'+nodeId
       state.images[id]={id,name:id+'.png',mimeType:'image/png'}
       options.images=[id]

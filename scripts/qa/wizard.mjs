@@ -454,6 +454,15 @@ try{
   assert.equal(saved.file,filename)
   assert.equal(project.subarray(0,2).toString(),'PK')
   for(const branch of ['body','head','hair']){
+    if(branch==='head'){
+      await assert.rejects(progress(branch,'review'))
+      for(const [slot,focus] of [['triptych','head'],['eyes','eyes'],['lips','mouth']])
+        await wizard('publish',{nodeId:branch,slot,revision:(await poll()).revision,capture:{focus,angle:slot==='triptych'?slot:'front'}})
+      await preview(branch)
+      const id=(await poll()).nodes.head.outputs['fit-preview']
+      for(const role of ['critic','lead'])await update({type:'headVerdict',nodeId:branch,role,reviewer:role,preview:id,
+        verdict:'PASS',notes:'Synthetic verification',geometry:'Shape',portrait:'Skin',motion:'Smile'})
+    }
     await progress(branch,branch==='hair'?'review':'done')
     const current=(await poll()).nodes
     assert.equal(current[branch].status,'review')
