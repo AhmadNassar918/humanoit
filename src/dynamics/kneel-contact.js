@@ -31,7 +31,7 @@ function raster(p,faces,field,lower,w,h,sign,z,far){
 
 // The two faces meeting at the knee are a continuous skin, not an
 // additional support. Fade in contact behind that fold.
-function kneelPatch(lower,upper,w,h,length,compliance,braced,padding){
+function kneelPatch(lower,upper,w,h,length,compliance,braced,padding,stiffness){
   const rows=[]
   let calf=0,heel=0,area=0,depth=0
   for(let j=0;j<h;j++){
@@ -44,7 +44,7 @@ function kneelPatch(lower,upper,w,h,length,compliance,braced,padding){
     const belly=.26+.74*fade((t-.17)/.13)
     // An extra passive layer in series yields even if the muscle braces.
     // Do not soften the bony heel with the calf control.
-    const bottom=(1-rear)*belly*((braced?.25:.50)+.28*padding)+rear*.08,top=.58
+    const tissue=(1-rear)*belly*((braced?.25:.50)+.28*padding),top=.58
     let force=0,plane=0,center=0,max=0,near=-Infinity,index,crest=-Infinity
     for(let i=0;i<w;i++){
       const q=j*w+i,d=lower[q]-upper[q]
@@ -52,6 +52,10 @@ function kneelPatch(lower,upper,w,h,length,compliance,braced,padding){
       if(d>near){near=d;index=q}
       if(d<=0)continue
       // The thin pad at the heel bottoms out faster than the calf belly.
+      // Local give matters most at first touch. The deeper support takes
+      // over progressively; a soft setting cannot collapse the whole shin.
+      const k=1+(stiffness-1)/(1+(d/.016)**2)
+      const bottom=tissue/k+rear*.08
       const pressure=240000*d*(1+12*d)*(1+2.4*rear)/((bottom+top)*compliance)
       const load=pressure*pitch*pitch*gate
       force+=load
@@ -170,11 +174,11 @@ export function bindKneel(body,rest,side){
   const w=Math.ceil((Math.abs(rest.joints[hip])+length*.55)/pitch),h=Math.ceil(1.28*length/pitch)
   const lower=new Float32Array(w*h),upper=new Float32Array(w*h)
   const shin=new Float32Array(w*h),quad=new Float32Array(w*h)
-  return function contact({positions:p,joints},compliance=1,apply=false,braced=false){
+  return function contact({positions:p,joints},compliance=1,apply=false,braced=false,stiffness=1){
     const z=joints[knee+2]
     raster(p,faces[0],lower,true,w,h,sign,z,apply?shin:null)
     raster(p,faces[1],upper,false,w,h,sign,z,apply?quad:null)
-    const patch=kneelPatch(lower,upper,w,h,length,compliance,braced,padding)
+    const patch=kneelPatch(lower,upper,w,h,length,compliance,braced,padding,stiffness)
     if(apply){
       for(const [j,r] of patch.rows.entries())if(r.force){
         r.calf=stretch(lower,shin,j,w,r.plane,-1)

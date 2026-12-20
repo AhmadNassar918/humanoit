@@ -1,4 +1,5 @@
 import {Euler,Quaternion,Vector3} from 'three'
+import {calfStiffness} from '../extremities/foot-response.js'
 import {bindKneel} from '../dynamics/kneel-contact.js'
 import {applyLowerLeg,lowerLeg} from '../extremities/lower-leg.js'
 import {ankleBridge} from '../extremities/ankle-bridge.js'
@@ -49,6 +50,7 @@ export function heelSitSolver(body,model,s,rig,clip={}){
   // to the standing leg solver or to the preview recorder.
   const footPressure=new Float32Array(body.anchor.length/3)
   let shin=90*rad,foot=158*rad,limit,weight,compliance,braced
+  const stiffness=[1,1]
   const thigh=legs[0][0]
   function pose(angle,rest,d,options){
     setup(d,'relaxed',{angles:{lowerarm_l:[0,0,-75],lowerarm_r:[0,0,-75]}},rest)
@@ -67,7 +69,9 @@ export function heelSitSolver(body,model,s,rig,clip={}){
     // Dynamics uses relative weight, not the subject's measured mass.
     const {weight:mass=100,gravity=100,softness=100,legs:yieldLegs=100}=s.dynamics??{}
     const load=70*9.81*mass*gravity/10000,soft=Math.max(.05,softness*yieldLegs/10000)
-    if(load!==weight||soft!==compliance||braced!==clip.braced){
+    const left=calfStiffness(s.digits,'left'),right=calfStiffness(s.digits,'right')
+    if(load!==weight||soft!==compliance||braced!==clip.braced||left!==stiffness[0]||right!==stiffness[1]){
+      stiffness[0]=left;stiffness[1]=right
       weight=load;compliance=soft;braced=clip.braced
       // Calibrate the shin inclination to this knee and instep. A
       // horizontal bone alone doesn't imply two planted skin contacts.
@@ -87,8 +91,8 @@ export function heelSitSolver(body,model,s,rig,clip={}){
         const f=pose(angle,rest,d,options)
         applyLowerLeg(body,rest,f,s.digits,noSoleLoad)
         let force=0
-        for(const contact of contacts){
-          const {calf,heel}=contact(f,compliance,false,braced)
+        for(const [i,contact] of contacts.entries()){
+          const {calf,heel}=contact(f,compliance,false,braced,stiffness[i])
           force+=calf+heel
         }
         return force
@@ -101,7 +105,7 @@ export function heelSitSolver(body,model,s,rig,clip={}){
   // Project last, after any shape, motion and muscle detail has been
   // applied. This never writes into the rest mesh or changes joint TRS.
   capture.contact=frame=>{
-    const patches=contacts.map(contact=>contact(frame,compliance,true,braced))
+    const patches=contacts.map((contact,i)=>contact(frame,compliance,true,braced,stiffness[i]))
     const calf=patches[0].calf+patches[1].calf,heel=patches[0].heel+patches[1].heel
     Object.assign(frame.kneel,{calf,heel,remaining:Math.max(0,weight-calf-heel)})
     crease(frame)

@@ -4,8 +4,8 @@
 import {Quaternion,Vector3} from 'three'
 import {smooth,clamp,normals} from '../math/mesh.js'
 import {bindHeel} from './lower-leg-heel.js'
-import {lowerLegControls} from './foot-response.js'
-import {paths,profile,surfaceModes,calfShape} from './lower-leg-contours.js'
+import {calfStiffness,lowerLegControls} from './foot-response.js'
+import {paths,profile,surfaceModes,calfShape,calfLayout} from './lower-leg-contours.js'
 import {calfStep} from './lower-leg-motion.js'
 import {calfFibres} from './calf-fibres.js'
 import {kneeFold} from './knee-fold.js'
@@ -132,6 +132,7 @@ function bindLeg(body,rest,index){
   const basis=axes(rest,ids,sign),{ankle,up,front,out,length}=basis
   if(!(length>.01&&out.lengthSq()>.9))return
   const points=[],map=[],samples=[],region=[],v=new Vector3()
+  const layout=calfLayout(rest.calfOffsets?.[index])
   const padded=rest.calfPadding?.[index]&&rest.calfCore
   const {anchor}=body,p=padded||rest.positions,pad=new Vector3()
   for(let k=0;k<anchor.length;k+=3){
@@ -174,7 +175,7 @@ function bindLeg(body,rest,index){
     const a=u/r,b=w/r
     const edge=smooth(.085,.24,t)*smooth(.94,.8,t)*smooth(.153,.2,anchor[k+1])
     const size=edge*Math.min(rx,rz)
-    const weights=surfaceModes(t,a,b).map(x=>x*size)
+    const weights=surfaceModes(t,a,b,layout).map(x=>x*size)
     const height=(t-.38)/.24
     const belly=smooth(.22,-.7,b)*smooth(.24,.54,t)*smooth(.933,.724,t)
     const cover=padded?v.fromArray(rest.positions,k).sub(pad.fromArray(p,k)):null
@@ -248,7 +249,7 @@ function bindLeg(body,rest,index){
     const impact=frame.footImpacts?.[index]
     return {space,drive,delta,support,load,impact:Number.isFinite(impact)?unit(impact):0}
   }
-  const fibres=calfFibres(section,length,points,area)
+  const fibres=calfFibres(section,length,points,area,layout)
   const transmission=1-.66*(rest.calfPadding?.[index]??0)
   function skinLift(frame,digits,indices,values){
     const gain=.01*value(digits,sides[index],'calfResponse')*transmission
@@ -266,28 +267,36 @@ function bindLeg(body,rest,index){
     }
     return {peak,gain}
   }
-  return {ids,basis,map,points,section,sample,heel,current,fibres,skinLift,transmission,envelope}
+  return {ids,basis,map,points,section,layout,sample,heel,current,fibres,skinLift,transmission,envelope}
 }
 
-// Shape once, before posing. The two controls are additive edits to the
-// fitted character, not estimates of composition from a circumference.
+// Fit the muscle layout before posing. A separate outer layer must not
+// enlarge the muscle envelope or move the underlying bone landmarks.
 export function shapeCalves(body,rest,controls){
-  if(!controls.some(c=>c?.calfMass||c?.calfFat))return rest
+  const calfOffsets=controls.map(c=>{
+    if(!c?.calfMedialLength&&!c?.calfLateralLength&&!c?.soleusHeight)return null
+    // Positive head length reaches distally; positive junction height
+    // exposes more free tendon. Units are fractions of shin length.
+    return {medial:-.0008*(c.calfMedialLength||0),lateral:-.0008*(c.calfLateralLength||0),
+      soleus:.00052*(c.soleusHeight||0)}
+  })
+  if(!controls.some((c,i)=>c?.calfMass||c?.calfFat||calfOffsets[i]))return rest
   const calfPadding=controls.map(c=>(c?.calfFat||0)*.01)
   const calfSkeleton=[]
   const positions=rest.positions.slice()
   const calfCore=calfPadding.some(Boolean)?positions.slice():null
   for(const [i,c] of controls.entries()){
-    if(!c?.calfMass&&!c?.calfFat)continue
+    if(!c?.calfMass&&!c?.calfFat&&!calfOffsets[i])continue
     const leg=lowerLeg(body,rest,i)
     if(!leg)continue
     const {out,front,length}=leg.basis
+    const layout=calfLayout(calfOffsets[i])
     // Fit the rigid parts to the unedited shin, even at maximum bulk.
-    if(c.calfMass)calfSkeleton[i]=Array.from({length:stations+1},(_,j)=>leg.section(j/stations))
+    if(c.calfMass||calfOffsets[i])calfSkeleton[i]=Array.from({length:stations+1},(_,j)=>leg.section(j/stations))
     const direction=new Vector3()
     for(const {k,t,a,b} of leg.points){
-      const [bulk,pad]=calfShape(t,a,b)
-      const muscle=length*bulk*.01*(c.calfMass||0)
+      const [bulk,pad,shift]=calfShape(t,a,b,layout)
+      const muscle=length*(bulk*.01*(c.calfMass||0)+shift)
       const cover=length*pad*calfPadding[i]
       direction.copy(out).multiplyScalar(a).addScaledVector(front,b)
       for(let j=0;j<3;j++){
@@ -297,7 +306,7 @@ export function shapeCalves(body,rest,controls){
       }
     }
   }
-  return {...rest,positions,calfCore,calfPadding,calfSkeleton,normals:normals(positions,body.triangles)}
+  return {...rest,positions,calfCore,calfPadding,calfSkeleton,calfOffsets,normals:normals(positions,body.triangles)}
 }
 
 export function lowerLeg(body,rest,index){
@@ -326,6 +335,10 @@ export function motionLegInputs(digits,base){
     if(!gain)continue
     if(result===base)result={left:{...base?.left},right:{...base?.right}}
     result[side][id]=gain
+    if(id==='calfResponse'){
+      const k=calfStiffness(digits,side)
+      if(k!==1)result[side].calfStiffness=Math.round(100*k)-100
+    }
   }
   return result
 }
@@ -379,7 +392,7 @@ export function applyLowerLeg(body,rest,frame,digits,loads,pressure,motion){
     if(motion?.undo)state=frame.calfMotion?.[i]
     else if(response&&Number.isFinite(motion?.time)){
       const previous=motion.previous?.[i]
-      state=motion.replay&&previous?previous:calfStep(previous,motion.time,sample,motion.settings)
+      state=motion.replay&&previous?previous:calfStep(previous,motion.time,sample,motion.settings,calfStiffness(digits,side))
       states??=[]
       states[i]=state
     }

@@ -38,6 +38,12 @@ export function previewInput(ctx,template,faceOnly=false){
   const {anchor:face,raw,teeth,eyeLeft,eyeRight,lashes}=m.head
   const head={anchor:face,raw,teeth,eyeLeft,eyeRight,lashes,brows:m.head.brows,lashStyle:m.head.lashStyle,scale:m.head.scale}
   const rest={positions:restPositions,joints:restJoints,rotations:restRotations,globals,headProjection,attachmentTransform,breastCages,gluteCages,head}
+  // The outer skin does not encode the muscle/cover split or junctions.
+  // Carry the fitted layers to the worker so the baked response matches.
+  if(m.rest.calfOffsets){
+    const {calfOffsets,calfPadding,calfCore}=m.rest
+    Object.assign(rest,{calfOffsets,calfPadding,calfCore})
+  }
   // The cutter measures the waist in the fitting pose. Without the tape
   // it falls back to a generic height and rescales the entire garment.
   const model={positions,joints,rotations,values,skin,restPositions,restJoints,restRotations,rest,head,

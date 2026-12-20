@@ -73,6 +73,31 @@ test('muscle and padding change the bind independently without resizing the skel
     assert.ok(bone.every((v,k)=>Math.abs(v-ref[i][k])<1e-6))
 })
 
+test('belly length and soleus height move only the selected insertion, not the heel or opposite leg',()=>{
+  const {body,rest}=fixture()
+  function measure(settings){
+    const edit=shapeCalves(body,rest,[settings,null])
+    const model=createLowerLegAnatomy(body,'left',edit)
+    model.update(edit)
+    assert.equal(edit.joints,rest.joints)
+    assert.ok(rest.positions.every((v,i)=>rest.positions[i-i%3]>0||v===edit.positions[i]))
+    const end=name=>{
+      const {positions}=model.parts.find(p=>p.layer===name)
+      let low=Infinity
+      for(let i=1;i<positions.length;i+=3)low=Math.min(low,positions[i])
+      return low
+    }
+    return ['medial','lateral','soleus','achilles'].map(end)
+  }
+  const neutral=measure({})
+  const ids=['calfMedialLength','calfLateralLength','soleusHeight']
+  for(const [i,id] of ids.entries()){
+    const edited=measure({[id]:100})
+    assert.ok(i===2?edited[i]>neutral[i]:edited[i]<neutral[i])
+    for(let j=0;j<4;j++)if(j!==i)assert.equal(edited[j],neutral[j])
+  }
+})
+
 test('load, knee flexion and ankle pitch drive different compartments',()=>{
   const rest={pitch:.37,flexion:.02}
   const raised={...rest,pitch:.81}
@@ -88,6 +113,19 @@ function sample(height,load=1,flexion=0,pitch=0){
   const space={hip:{y:height},ankle:{y:.08},flexion,pitch}
   return {space,load,drive:lowerLegDrive({pitch:0,flexion:0},space,load)}
 }
+
+test('material changes recoil time but not the impulse cue or the resting response',()=>{
+  const hit={...sample(.8,0),impact:.8}
+  const start=calfStep(null,0,sample(.8,0))
+  const step=k=>calfStep(start,.02,hit,undefined,k)
+  const soft=step(.5),firm=step(1.8)
+  assert.equal(soft.drive.gastro,firm.drive.gastro)
+  assert.ok(soft.glide<firm.glide&&firm.glide<0)
+  const digits={calfResponse:100,left:{calfStiffness:-50},right:{calfStiffness:80}}
+  assert.deepEqual(motionLegInputs(digits),{
+    left:{calfResponse:100,calfStiffness:-50},right:{calfResponse:100,calfStiffness:80}})
+  assert.equal(motionLegInputs({calfStiffness:80}),undefined)
+})
 
 test('direction and support distinguish braking from propulsion in the same pose',()=>{
   const target=sample(.7,1,.8)

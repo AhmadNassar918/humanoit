@@ -180,7 +180,7 @@ export function calfLayers(bindings,space,rows,skinRadius){
       // Reserve space for the turned lateral head before thigh
       // contact starts, not only once the joint is fully closed.
       const turn=flex*(1-bend)*smooth(79,87,j)
-      right[j]=a[0]-.0027-(.012*bend+.007*turn)*smooth(72,79,j)*smooth(96,89,j)
+      right[j]=a[0]-.0027-(.0135*bend+.011*turn)*smooth(72,79,j)*smooth(96,89,j)
       for(let i=start;i<start+width;i++){
         inner[i]=-cz;outer[i]=-cz
       }
@@ -201,7 +201,7 @@ export function calfLayers(bindings,space,rows,skinRadius){
         const free=Math.max(inner[i]+.0035-.00055*bend,-cz-rz*(.25+.76*Math.min(1,x)+.36*bend))
         inner[i]=Math.max(core[i],free)
         const safe=-cz+rz*(1.05-.11*smooth(84,95,j)-.24*flex*(1-bend)*smooth(78,88,j))
-        const back=Math.min(outer[i],safe)
+        const back=Math.min(outer[i],safe)-.004*turn
         const limit=mix(back,Math.min(back,(.0435+.0525*smooth(86,93,j))*span),fold)
         outer[i]=Math.max(inner[i]+.002,limit-.00245+.00146*bend*smooth(86,72,j))
       }

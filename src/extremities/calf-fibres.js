@@ -1,5 +1,5 @@
 import {clamp,smooth} from '../math/mesh.js'
-import {paths,profile,calfPeaks} from './lower-leg-contours.js'
+import {profile} from './lower-leg-contours.js'
 
 const names=['medial','lateral','soleus']
 const slices=64
@@ -8,14 +8,14 @@ const mix=(a,b,f)=>a+(b-a)*f
 // A low-resolution material cage for each belly. Keep this in the pose
 // pipeline, not in the optional inspector: installing a study pack or opening
 // a viewport must never change a saved character, export or cached motion.
-function fibre(id,section){
-  const path=paths[id],peak=calfPeaks[id]
+function fibre(id,section,{paths,peaks}){
+  const path=paths[id],peak=peaks[id]
   const deep=id==='soleus'
   const lift=new Float32Array(slices+1)
-  const lo=.01*path[0][0],hi=.01*path.at(-1)[0]
+  const lo=path[0][0]/100,hi=path.at(-1)[0]/100
   const rows=Array.from({length:slices+1},(_,i)=>{
     const t=i/slices,at=clamp(t,lo,hi)
-    const [x,z,w,d]=profile(path,at*100)
+    const [x,z,w,d]=profile(path,Math.min(at*100,path.at(-1)[0]))
     const [,,rx,rz]=section(at)
     const radius=Math.sqrt(rx*rz*w*d)
     const weight=smooth(lo,peak,t)*smooth(hi,peak,t)
@@ -60,8 +60,8 @@ export function fibreSample(layer,t,key){
   return mix(layer.rows[i][key],layer.rows[i+1][key],k-i)
 }
 
-export function calfFibres(section,length,points,area){
-  const layers=names.map(id=>fibre(id,section))
+export function calfFibres(section,length,points,area,layout){
+  const layers=names.map(id=>fibre(id,section,layout))
   const links=[]
   for(const p of points){
     p.lift=0

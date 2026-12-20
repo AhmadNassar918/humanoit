@@ -22,7 +22,7 @@ export function achillesSurface(bindings,right,rest,map,faces){
   const {part}=tendon
   const positions=new Float32Array(6*plane),uv=new Float32Array(4*plane)
   const output={...part,positions,uv,indices:pairedFaces(right,rows-1,cols)}
-  const deep=grid(),skin=grid(),center=grid(),thickness=grid()
+  const deep=grid(),skin=grid(),center=grid(),thickness=grid(),belly=grid()
   const chart={left:line(),dx:line()},path=line(),weight=line()
   const q=new Vector3()
   let scratch=new Float32Array(Math.max(...solids.map(p=>p.positions.length)))
@@ -84,19 +84,25 @@ export function achillesSurface(bindings,right,rest,map,faces){
       q.fromArray(a,k).sub(ankle)
       scratch[k]=q.dot(out);scratch[k+1]=(q.dot(up)-y0)/dy;scratch[k+2]=-q.dot(front)
     }
-    skin.fill(-Infinity);deep.fill(-Infinity)
+    skin.fill(-Infinity);deep.fill(-Infinity);belly.fill(-Infinity)
     for(const i of map)project(p,3*i)
     raster(scratch,faces,skin,null,stride,rows,chart)
     for(const {positions:a,indices} of solids){
       for(let k=0;k<a.length;k+=3)project(a,k)
-      raster(scratch,indices,deep,null,stride,rows,chart)
+      raster(scratch,indices,a===soleus.positions?belly:deep,null,stride,rows,chart)
     }
+    // At a low or high soleus junction its end cap can fall between two
+    // cord stations. Bridge that edge before smoothing or a triangle can
+    // cut the muscle even when both endpoints are clear.
     for(let j=0;j<rows;j++){
       const t=j/(rows-1),fan=smooth(.5,.97,t)
       for(let k=0;k<=cols;k++){
         const i=j*stride+k,u=k*2/cols-1
         const arc=Math.sqrt(1-.99*u*u)
-        deep[i]+=.00045+.00038*fan
+        let lip=-Infinity
+        for(let y=Math.max(0,j-1);y<=Math.min(rows-1,j+1);y++)
+          for(let x=Math.max(0,k-1);x<=Math.min(cols,k+1);x++)lip=Math.max(lip,belly[y*stride+x])
+        deep[i]=Math.max(deep[i],lip+.00035)+.00045+.00038*fan
         if(j===0)deep[i]=Math.max(deep[i],z0+.00045-.001*u*u)
         skin[i]=Number.isFinite(skin[i])?skin[i]-.0012:path[j]+.004
         const w=Math.min(.5*(skin[i]-deep[i]),(.0029-.00225*fan)*arc)

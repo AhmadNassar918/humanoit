@@ -43,6 +43,11 @@ test('contact starts at the opposing surface, not at a prescribed bend or weight
   assert.ok(rear.heel>0)
   assert.equal(rear.calf,0)
   assert.equal(rear.heel,c.contact(c.frame,1,false,true).heel)
+  assert.equal(rear.heel,c.contact(c.frame,1,false,false,.5).heel)
+  const give=b.contact(structuredClone(b.frame),1,true,false,.5)
+  const stiff=b.contact(structuredClone(b.frame),1,true,false,1.8)
+  assert.ok(give.calf<fine.calf&&stiff.calf>fine.calf)
+  assert.ok(give.lowerPeak>stiff.lowerPeak&&give.upperPeak<stiff.upperPeak)
 })
 
 test('both layers yield, bracing transfers deformation, and the rest fit stays untouched',()=>{

@@ -81,7 +81,7 @@ export function bindLegAtlas(body,side,rest,atlas){
       shells.push(shell)
       return shell.output
     }
-    const heads=['medial','lateral'].map(id=>install(id,calfSurface(find(id).part,!!index)))
+    const heads=['medial','lateral'].map(id=>install(id,calfSurface(find(id).part,!!index,bones)))
     install('soleus',calfSurface(find('soleus').part,!!index,bones,heads))
     const cord=achillesSurface(bindings,!!index,basis,map,cover.faces)
     if(cord)install('achilles',cord)

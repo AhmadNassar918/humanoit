@@ -70,16 +70,20 @@ function separate(a,b){
   b.limits.push([-x,-z,Math.max(.006,rb-(1-share)*overlap)])
 }
 
-function structure([kind,label,key,rows,peak=peaks[key]],levels,sign){
-  const lo=rows[0][0],hi=rows.at(-1)[0]
+function structure([kind,label,key,rows,peak=peaks[key]],levels,sign,layout){
   const layer=posterior.get(rows),count=layer?48:24
+  if(layer){
+    rows=layout.paths[layer]
+    peak=layout.peaks[layer]??peak
+  }
+  const lo=Math.round(rows[0][0]),hi=rows.at(-1)[0]
   const n=(hi-lo+1)*count,faces=[]
   const positions=new Float32Array(3*(n+2))
   const part={kind,label,key,peak,layer,count,positions,activation:0,thickness:0}
   const uv=part.uv=new Float32Array(2*(n+2))
   for(let j=lo;j<=hi;j++){
     const start=(j-lo)*count
-    levels.get(j).rings.push({part,start,base:profile(rows,j),limits:[]})
+    levels.get(j).rings.push({part,start,base:profile(rows,Math.max(j,rows[0][0])),limits:[]})
     for(let i=0;i<count;i++){
       const a=start+i,b=start+(i+1)%count
       uv[2*a]=.5+.5*Math.cos(tau*i/count)
@@ -147,7 +151,7 @@ export function createLowerLegAnatomy(body,side,rest){
   for(let j=0;j<=98;j++)levels.set(j,{t:j/100,rings:[],section:section(j/100),cortex:section(j/100,true)})
   // The insertion uses the distal cross section at the ankle, evaluated first.
   for(let j=-1;j>=-insertionSteps;j--)levels.set(j,{t:j/100,rings:[],section:section(0)})
-  const parts=shapes.map(spec=>structure(spec,levels,index?-1:1))
+  const parts=shapes.map(spec=>structure(spec,levels,index?-1:1,leg.layout))
   for(const level of levels.values())level.posterior=posteriorSection(level)
   const heel=heelAttachment(leg)
   if(heel)parts.push(...heel.parts)

@@ -1,6 +1,7 @@
 import {Vector3} from 'three'
 import {clamp,smooth} from '../math/mesh.js'
 import {toes} from './controls.js'
+import {station} from './lower-leg-contours.js'
 
 // BodyParts3D 20130619 · left ankle, tibial plateau and second ray in mm.
 // The atlas is one subject, not the proportions of the edited character.
@@ -146,13 +147,17 @@ export function registerLeg(atlas,body,leg,rest,side){
   function fit(x,h,z,id,digit,rigid){
     const t=clamp(h/knee,0,1),f=t*steps,i=Math.min(steps-1,Math.floor(f))
     const [a,b,c,d]=rows[i].map((n,j)=>lerp(n,rows[i+1][j],f-i))
-    const [cx,cz,rx,rz]=section(t,rigid)
+    // Measure the atlas at its original station, but register the belly
+    // in the section it now occupies. Do not stretch the adjacent bones.
+    const targetT=station(id,t,leg.layout.offsets)
+    const [cx,cz,rx,rz]=section(targetT,rigid)
     const mx=cx+rx*1.68*(x-(a+b)*.5)/(b-a)
     const mz=cz+rz*1.72*(z-(c+d)*.5)/(d-c)
     const foot=smooth(57,-4,h),fore=smooth(15,110,z)
     const fx=lerp((x*.68+1.8)*width,(x-4)*width,fore)
     const fz=lerp(z*footScale*.88,z*reach,smooth(-5,100,z))
     const raw=[lerp(mx,fx,foot),lerp(h*length/knee,h*height*.90,foot),lerp(mz,fz,foot)]
+    raw[1]+=(targetT-t)*length
     const band=smooth(248,353,h)
     raw[0]*=1-.084*band
     raw[2]*=1-.1*band

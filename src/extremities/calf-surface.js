@@ -34,8 +34,8 @@ export function pairedFaces(right,steps,cols){
 }
 
 // Interpolation and relaxation on two independent meshes can undo a
-// contact near a thin edge. Recheck the final soleus grid against the
-// reconstructed heads and rigid cortices before closing the surfaces.
+// contact near a thin edge. Check all three posterior muscles against
+// the bones, then also bound the soleus by the reconstructed heads.
 function corridor(solids,heads){
   const lower=new Float32Array(plane),upper=lower.slice()
   const limiting=[...solids,...heads]
@@ -62,7 +62,7 @@ function corridor(solids,heads){
   return {fit,lower,upper}
 }
 
-export function calfSurface(part,right,solids,heads){
+export function calfSurface(part,right,solids,heads=[]){
   const limits=solids&&corridor(solids,heads)
   const {positions:source,indices:faces}=part
   const positions=new Float32Array(6*plane),contact=new Float32Array(2*plane)
@@ -135,11 +135,16 @@ export function calfSurface(part,right,solids,heads){
         const a=near[i],b=far[i]
         let mid=Number.isFinite(a)?(a+b)/2:(s0[j]+s1[j])/2
         let r=Math.max(.000085,.5*(b-a)-.000085)
-        if(limits){
+        // Beyond the shaft the proximal heads wrap around the condyles;
+        // they no longer lie behind the cortical depth field.
+        if(limits&&(heads.length||y<.88*space.length)){
           // Include the adjoining cells: the stitched side can cross a
           // convex cortex even when both endpoints are in free space.
           const edge=Math.max(limits.lower[i],limits.lower[k?i-1:i],limits.lower[k<cols?i+1:i])
-          const lo=edge+.0013,hi=limits.upper[i]-.0008
+          // At the fibular head the bone turns sharply across successive
+          // rows. Guard that longitudinal edge as well as the lateral one.
+          const lip=Math.max(limits.lower[j?i-stride:i],limits.lower[j<steps?i+stride:i])
+          const lo=Math.max(edge+.0013,lip+.0006),hi=limits.upper[i]-.0008
           if(hi>lo+.00017){
             const u=Math.min(hi-.00017,Math.max(lo,mid-r))
             const v=Math.max(u+.00017,Math.min(hi,mid+r))

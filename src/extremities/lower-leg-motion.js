@@ -6,7 +6,7 @@ const approach=(start,end,dt,rise,fall=rise)=>end+(start-end)*Math.exp(-dt/(end>
 // One immutable sample per leg and solver. Positions are in metres, angles
 // in radians and time in seconds. These gains are visual, not measured EMG,
 // blood flow or tendon forces. Never integrate across a seek or a loop cut.
-export function calfStep(last,time,{space,drive,load,impact=0},settings){
+export function calfStep(last,time,{space,drive,load,impact=0},settings,stiffness=1){
   const {pitch,flexion,hip,ankle}=space
   const next={time,pitch,flexion,hip:hip.y,ankle:ankle.y,load,impact,drive:{...drive},
     fall:0,brake:0,propel:0,glide:0,speed:0,fullness:0}
@@ -46,7 +46,11 @@ export function calfStep(last,time,{space,drive,load,impact=0},settings){
   // ankle, then the motion reverses. Active tissue settles faster.
   const setting=(name,fallback)=>Number.isFinite(settings?.[name])?clamp(settings[name],0,200):fallback
   const inertia=setting('inertia',65)/65*setting('legs',100)*setting('softness',100)*.0001
-  const damping=7+.1*setting('damping',70)+10*target.achilles,omega=36+.16*setting('elasticity',100)
+  // Local stiffness changes the return time, not the impulse or activation.
+  // Scale both rates by sqrt(k) to preserve the damping ratio.
+  const rate=Math.sqrt(stiffness)
+  const damping=(7+.1*setting('damping',70)+10*target.achilles)*rate
+  const omega=(36+.16*setting('elasticity',100))*rate
   const decay=Math.exp(-damping*dt),c=Math.cos(omega*dt),s=Math.sin(omega*dt)
   const x=last.glide,v=last.speed
   const y=(v+damping*x)/omega

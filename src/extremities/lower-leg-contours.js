@@ -36,25 +36,56 @@ export const paths={
 const mix=(a,b,w)=>a+(b-a)*w
 const bell=x=>Math.exp(-x*x)
 
+// Shift each distal end in shin coordinates, keeping its own origin;
+// soleus sets the start of the free Achilles, not its insertion on the heel.
+// Taper to zero before each origin. Even at either limit the mapping is
+// strictly increasing, so material sections cannot trade places.
+export function station(id,t,offsets){
+  if(!offsets)return t
+  if(id==='medial'||id==='lateral')return t+offsets[id]*smooth(.95,.42,t)
+  if(id==='soleus')return t+offsets.soleus*smooth(.78,.19,t)
+  return t
+}
+
+export function calfLayout(offsets){
+  if(!offsets)return {paths,peaks:calfPeaks}
+  const fitted={...paths},peaks={...calfPeaks}
+  for(const id of ['medial','lateral','soleus']){
+    fitted[id]=paths[id].map(([h,...v])=>[100*station(id,h/100,offsets),...v])
+    peaks[id]=station(id,peaks[id],offsets)
+  }
+  return {paths:fitted,peaks,offsets}
+}
+
 // Extra radii in shin lengths, measured in an elliptical shin section.
 // The longer medial belly rounds out below the lateral one. Soleus is
 // visible around their edges, not as a third bump down the midline.
-export function calfShape(t,a,b){
+export function calfShape(t,a,b,layout){
   const back=smooth(.32,-.69,b)
   const end=smooth(.085,.32,t)*smooth(.94,.81,t)
-  function head(id,axis,spread){
-    const d=t-calfPeaks[id]
-    const along=bell(d/(d<0?spread:.175))
-    return along*bell((a-axis)/.55)
+  const flank=bell((b+.38)/.62)*smooth(.28,.91,Math.abs(a))
+  function muscle(fit){
+    // Keep the proximal and distal tapers tied to the corresponding
+    // material landmarks. Lengthening distributes fullness over more skin.
+    function lobe(id,low,high){
+      const peak=fit?fit.peaks[id]:calfPeaks[id]
+      const path=paths[id],base=calfPeaks[id]
+      const edge=t<peak?0:path.length-1
+      const scale=fit?(peak-fit.paths[id][edge][0]*.01)/(base-path[edge][0]*.01):1
+      return bell((t-peak)/((t<peak?low:high)*scale))
+    }
+    const heads=.046*lobe('medial',.205,.175)*bell((a+.46)/.55)
+      +.038*lobe('lateral',.178,.175)*bell((a-.49)/.55)
+    return end*(back*heads+.026*flank*lobe('soleus',.216,.216))
   }
-  const heads=.046*head('medial',-.46,.205)+.038*head('lateral',.49,.178)
-  const flank=bell((t-calfPeaks.soleus)/.216)*bell((b+.38)/.62)
-  const sole=.026*flank*smooth(.28,.91,Math.abs(a))
-  const bulk=end*(back*heads+sole+.006*bell((t-.64)/.24)*smooth(.85,-.25,b))
+  const shaped=muscle(layout)
+  // A length edit redistributes the existing belly even at zero added bulk.
+  const shift=layout?.offsets?shaped-muscle():0
+  const bulk=shaped+end*.006*bell((t-.64)/.24)*smooth(.85,-.25,b)
   // A continuous cover, with less on the tibial crest and a longer
   // distal taper than the active muscle. Leave both joint cuffs alone.
   const pad=smooth(.085,.32,t)*smooth(.94,.74,t)*(.013+.014*bell((t-.55)/.31))*(1-.42*smooth(.32,.96,b))
-  return [bulk,pad]
+  return [bulk,pad,shift]
 }
 
 export function profile(rows,t){
@@ -72,22 +103,22 @@ export function profile(rows,t){
 // Project each compartment onto the skin in the fitted, elliptical section.
 // Width changes with the underlying part. Only the flanks of soleus show
 // through; its middle is covered by the two heads and their aponeurosis.
-export function surfaceModes(t,a,b){
-  const slice=rows=>profile(rows,clamp(100*t,rows[0][0],rows.at(-1)[0]))
-  const medial=slice(paths.medial),lateral=slice(paths.lateral),soleus=slice(paths.soleus)
+export function surfaceModes(t,a,b,{paths:rows,peaks}){
+  const slice=path=>profile(path,clamp(100*t,path[0][0],path.at(-1)[0]))
+  const medial=slice(rows.medial),lateral=slice(rows.lateral),soleus=slice(rows.soleus)
   const cord=slice(paths.achilles),anterior=slice(paths.anterior),outer=slice(paths.outer)
   const back=smooth(.12,-.53,b)
   function head([x,z,w,d],peak){
     const u=x/Math.hypot(x,z)
     return back*bell((a-u)/(.205+.66*w))*bell((t-peak)/.173)*d/.32
   }
-  const inner=head(medial,calfPeaks.medial)
-  const outerHead=head(lateral,calfPeaks.lateral)
+  const inner=head(medial,peaks.medial)
+  const outerHead=head(lateral,peaks.lateral)
   const seam=(medial[0]+medial[2]+lateral[0]-lateral[2])*.5
-  const cleft=back*bell((a-seam)/.21)*bell((t-.738)/.15)
-  const waist=back*bell((t-.411)/.139)
+  const cleft=back*bell((a-seam)/.21)*bell((t-peaks.lateral-.027)/.15)
+  const waist=back*bell((t-.01*rows.medial[0][0]-.001)/.139)
   const flank=bell((b+.54)/.38)*smooth(.39,.86,Math.abs(a))
-  const sole=flank*bell((t-calfPeaks.soleus)/.157)*soleus[2]/.72
+  const sole=flank*bell((t-peaks.soleus)/.157)*soleus[2]/.72
   const crest=anterior[0]/Math.hypot(anterior[0],anterior[1])
   const front=smooth(.09,.69,b)*bell((t-calfPeaks.anterior)/.25)
   const tibial=front*bell((a-crest)/(.184+.74*anterior[2]))
