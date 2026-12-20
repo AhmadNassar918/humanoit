@@ -1010,7 +1010,7 @@ export async function start(choice){
     loading.remove()
     document.documentElement.dataset.ready='true'
     if(!warning)ctx.assistant.restore()
-    if((choice?.wizard||restoreWizard)&&!warning)ctx.newHuman()
+    if(restoreWizard&&!warning)ctx.newHuman()
     if(custom)ctx.customMesh(null,example).catch(e=>ctx.notify(e.message,true))
   }catch(err){
     console.error(err)

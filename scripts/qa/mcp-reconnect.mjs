@@ -101,6 +101,8 @@ async function useOlderBrowserRecord(){
 }
 try{
   await page.goto(origin)
+  await click('New Project')
+  await page.waitForFunction(()=>document.documentElement.dataset.ready==='true',null,{timeout:60000})
   await click('Open wizard')
   await page.locator('.hw-pair').click({timeout:60000})
   for(const name of fields)await toggle(name)

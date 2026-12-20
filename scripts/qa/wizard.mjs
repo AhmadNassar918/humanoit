@@ -131,6 +131,8 @@ try{
     ctx.fillRect(0,0,100,140)
     return canvas.toDataURL()
   }))
+  await click('New Project')
+  await page.waitForFunction(()=>document.documentElement.dataset.ready==='true',null,{timeout:60000})
   await click('Open wizard')
   await page.waitForSelector('.hw-drop',{timeout:60000})
   await checkNavigation()

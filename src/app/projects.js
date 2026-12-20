@@ -274,7 +274,6 @@ export function projectWorkspace(ctx){
       const placeholder=active
       const opened=await open(row)
       if(opened&&closed&&active!==placeholder)await close(placeholder)
-      if(opened&&row.wizard)ctx.newHuman()
       return opened
     }})
   }
