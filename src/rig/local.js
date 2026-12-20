@@ -65,7 +65,7 @@ export async function exportGame(ctx,name,onGarments,options){
       (i,n)=>step('Fitting expressions · '+i+' / '+n))
     ctx.stage.update(m,{...state.look,shade:'studio'},false)
     return await withBakedHair(ctx,()=>glb(ctx.stage,name,ctx.resolution||2048,
-      {state,shapes,game:options||true,progress:step},{onGarments}))
+      {state,shapes,game:options||true,lod:options?.lod,progress:step},{onGarments}))
   }finally{ctx.draw();ctx.repaint()}
 }
 export async function exportAnimation(ctx,name,onGarments){

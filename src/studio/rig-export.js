@@ -232,6 +232,10 @@ export async function glb(stage,title,resolution,rig,{state=rig?.state,onGarment
         const {reduceGameRig}=await import('../rig/game.js')
         reduceGameRig(out,assembly,typeof rig.game==='object'?rig.game:undefined)
       }
+      if(rig.lod){
+        const {optimizeGameScene}=await import('../rig/optimize.js')
+        await optimizeGameScene(out,typeof rig.lod==='object'?rig.lod:{ratio:rig.lod})
+      }
       await rig.progress?.('Writing animation rig…')
     }
     if(garments.included.length||garments.omitted.length)out.userData.ultrahumanGarments=garments
