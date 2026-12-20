@@ -1,6 +1,6 @@
 # Humanoit Companion
 
-The website and [local editor](http://localhost:5848/editor) both require Companion to prepare character files on your computer. Companion also runs cloth simulation and 3D hair generation on your GPU when supported. Projects stay in a browser-selected folder. The static server serves the browser app and installer downloads.
+The [local browser preview](packages.md#browser-preview) opens Petite without Companion. Companion runs native tools such as cloth simulation and 3D hair generation on supported hardware. Projects stay in a browser-selected folder.
 
 ## First use
 
@@ -11,7 +11,7 @@ If you missed the prompt or blocked access in Chrome, click the sliders icon bes
 1. In Chrome or Edge, choose **Copy AI instructions** and paste them into an assistant that can run commands on this computer. Or choose **Copy Terminal command** on Mac or **Copy PowerShell command** on Windows, paste it into that app and press Enter. If the browser blocks copying, copy the selected text manually.
 2. Leave the installer running. It checks the ZIP against the editor’s SHA-256 digest, sets up Node.js and local tools if needed, and starts Companion. Only run commands from an editor you trust. Use **Show command** to inspect the command first. The editor checks for Companion automatically.
 3. Return to the editor. Click **Connect**, allow pop-ups for the trusted site if prompted, verify the exact editor address in the companion window, then select **Allow connection**. The editor resumes the pending operation when its dependencies are ready. The editor needs Companion to display even the default character. The startup dialog stays open until you connect. You can dismiss later prompts without leaving an open workspace.
-4. Review the editor file list and click **Download**. The dialog shows the installer size and the maximum editor file download separately. Node.js and Python tools download separately if needed. Companion downloads and verifies the publisher inputs. See [prerequisites](packages.md#what-a-new-computer-still-needs). Choose a Projects folder in **Open** or **Save As**.
+4. In editions that use a Companion character pack, review the editor file list and click **Download**. The dialog shows the installer size and the maximum editor file download separately. Node.js and Python tools download separately if needed. Companion downloads and verifies the publisher inputs. See [prerequisites](packages.md#what-a-new-computer-still-needs). Choose a Projects folder in **Open** or **Save As**.
 5. Use **Check this computer** in Companion settings to test each native service with small samples. Ordinary editing does not run those tests. The first test may compile kernels. The companion remembers successful tests for one minute and failed ones for two seconds. If setup is incomplete, follow the dialog and use **Check again**.
 6. With **Remember this connection** enabled, this browser reconnects after refreshes and restarts until you choose **Disconnect** in **Settings → Integrations → Companion**. Disconnect revokes this approval and ends the bundled MCP session. Clearing site data, changing browser profiles or using another editor address requires a new approval. Submitted provider jobs can still finish and incur charges. Press **Ctrl+C** in the terminal to stop Companion for every tab.
 
@@ -19,7 +19,7 @@ If you missed the prompt or blocked access in Chrome, click the sliders icon bes
 
 If Companion stops, the editor shows **Start Companion again**. Use either copy button or the restart command printed in the terminal. The command verifies the installed release and starts it without downloading it again. It resumes unfinished tool setup when needed. Leave that terminal open. The editor reconnects automatically with a valid saved approval and never resubmits an interrupted job.
 
-When you open a workspace, the editor checks the connected CLI against its release manifest before mounting packages. The CLI verifies and installs an update in a separate release directory, reloads its services and reconnects the tab using its existing approval. Active jobs defer the update until the next workspace. An interrupted or invalid update leaves the running release available.
+When a workspace mounts Companion packages, the editor checks the connected CLI against its release manifest before mounting packages. The CLI verifies and installs an update in a separate release directory, reloads its services and reconnects the tab using its existing approval. Active jobs defer the update until the next workspace. An interrupted or invalid update leaves the running release available.
 
 The official CLI checks the manifest directly at `https://humanoit.dev/companion/manifest.json` and verifies the archive and installed files. Local development uses a separate channel. `npm run dev` stages the local build under `~/Humanoit/Companion/.local`. A page on localhost can request only the staged digest. The CLI never takes a URL or command from a tab.
 

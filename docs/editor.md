@@ -1,26 +1,20 @@
 # Humanoit editor guide
 
-Start with [Run locally](../README.md#run-locally). This walkthrough uses the Petite template, the standard character packages and a desktop mouse or trackpad.
+Start with [Run locally](../README.md#run-locally). This walkthrough uses the Petite template and a desktop mouse or trackpad.
 
 ## First launch
 
-Humanoit opens in a browser tab. A second program, Companion, prepares the files the editor needs on your computer. The tab waits for Companion before displaying the character.
+Choose **New Project** to load Petite. Once the character appears, you can edit the body and face. The browser caches verified files for future visits. If the character fails to load, check the local preview server and choose **Try again**.
 
-If you see **Allow access to Companion**, click **Request access** and choose **Allow** in the browser prompt. This lets the site find Companion on your computer. You’ll approve the connection separately.
-
-1. In the startup window, review **Show command** and run the displayed command in Terminal or PowerShell. **Copy AI instructions** gives the same setup task to a local assistant that can run commands. Leave Companion running.
-2. When the status changes to **Companion is running**, choose **Connect**. In the approval window check that the address matches your editor tab before choosing **Allow connection**. Only approve an editor you trust.
-3. Review the file list and terms, then choose **Download**. Companion verifies each package and prepares the character locally. If the transfer stops, choose **Download** again to reuse the verified files.
-
-<p align="center"><a href="images/companion.webp"><img src="images/companion.webp" alt="Companion is running and the editor is waiting for Connect" width="680"></a></p>
+For tools that run on your computer, see [Companion setup](companion.md#first-use). The connection prompts below apply when using those tools.
 
 | If you see… | Try this |
 | --- | --- |
-| The startup window again | Check the Companion terminal. Restart it with the original command if it stopped. Use **Show install options** to see the command when Companion is already running. |
+| A Companion connection prompt | Check the Companion terminal. Restart it with the original command if it stopped. Use **Show install options** to see the command when Companion is already running. |
 | A missed prompt or **Access to Companion is blocked** | In Chrome, click the sliders icon beside the site address. Turn on **Apps on device** or open **Site settings** and set **Apps on device** to **Allow**. Return to Humanoit and choose **Check again** if the warning remains. |
 | **Allow JavaScript and site data for this address** | The browser’s saved settings for this address block the editor’s local file service, even with Brave Shields down. In Brave, open `brave://settings/content/javascript` and remove `localhost` from **Not allowed to use JavaScript**. Also check that **Cookies and site data** allows this address. Reload the tab. |
 | No approval window after clicking **Connect** | Allow pop-ups for the trusted editor address and retry **Connect**. |
-| An incomplete download | Open **Settings → Integrations → Packages → Set up editor files**. From the checkout, `npm run packages:check` verifies the installed files. |
+| An incomplete download | Retry the action. For browser assets, check the [preview directory](packages.md#browser-preview). |
 | A missing local service | Open **Settings → Integrations → Companion → Check this computer**. See [hardware support and setup](companion.md#what-runs-where) for each service. |
 
 ## Find your way around
@@ -38,7 +32,7 @@ Choose a tool on the left. Use the viewport to inspect the result and the **Prop
 
 ## Start with Anime
 
-Choose **Explore Templates → Anime** at launch or **Presets → Browse → Anime** in the editor. The character opens in **Full** with the Anime renderer, an illustrated face, a fitted body, a plaid dress, boots and jewelry. The hair uses **Shadow Blonde · Layered Waves** when installed. Otherwise it uses the built-in **Waves** cut. Install the optional style through [Packages](packages.md#humanoit-content-library) and select it in Hair to change an existing project.
+Choose **Explore Templates → Anime** at launch or **Presets → Browse → Anime** in the editor. The character opens in **Full** with the Anime renderer, an illustrated face, a fitted body, a plaid dress, boots and jewelry. The website loads **Shadow Blonde · Layered Waves** when opening Anime. You can also choose it in the [hair library](packages.md#humanoit-content-library).
 
 | What you want to edit | Where to start |
 | --- | --- |
@@ -91,7 +85,7 @@ On a character using the installed character package, open **Hands → Shape →
 4. In **Hand surface**, enable **Detailed skin** and adjust knuckle contours, tendon response, veins and local warmth. Check the result in Full, then turn the hand and flex the fingers to distinguish silhouette changes from reflections.
 5. After changing the pose or free edge, use **Hands → Measure → Check nail overlap**. This checks raised plates against one another and the character's skin, excluding each plate's own finger. It reports intersections in the current pose and leaves the geometry unchanged.
 
-**Save current** in the hand library stores a reusable identity on this site. Use **Save project** to keep the arms, camera, light rig and complexion with the hands. The optional Soft Porcelain skin is installed separately through **Settings → Integrations → Packages**.
+**Save current** in the hand library stores a reusable identity on this site. Use **Save project** to keep the arms, camera, light rig and complexion with the hands. Choose Soft Porcelain in **Style → Skin → Library** to download the skin.
 
 ## Paint a streak of color
 

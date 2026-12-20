@@ -6,7 +6,7 @@ const stride=100,fps=24,opening=5,maxClearance=Math.fround(.016)
 export const footsie={label:'Footsie · Standing',frames:0,fps,length:0,body:true,footsie:true,planted:true}
 
 function check(ok){
-  if(!ok)throw Error('Invalid Footsie barefoot loop. Check the Footsie 2 package in Settings → Integrations → Packages.')
+  if(!ok)throw Error('Invalid Footsie barefoot loop. Reopen the standing study to retry.')
 }
 
 // The original barefoot edit and its extension share a 5 s opening.

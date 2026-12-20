@@ -67,7 +67,7 @@ function prepareSource(stage,title,resolution,rigged,assembly,shapes,items=[]){
     if(!garment){
       assembly?.skin(geometry,name,shapes)
       assembly?.multi?.apply(geometry,name)
-      if(assembly&&mat.normalMap)portableTangents(geometry)
+      if(assembly&&mat.normalMap)portableTangents(geometry,name==='Fitted body'?b.originalLayout:null)
       if(shapes&&name==='Fitted body')shapeNormals(geometry,b,m)
     }
     const mesh=rigged&&geometry.attributes.skinWeight?new T.SkinnedMesh(geometry,mat):new T.Mesh(geometry,mat)

@@ -4,7 +4,7 @@ import {footTopology} from './foot-residual.js'
 // chart. The study exported a horizontal cut through each shin in triangle
 // order. Recover that cut by face count so no private indices live here.
 export function footCageMap(body,fit,side){
-  const {anchor,baseIndex,indices}=body
+  const {anchor}=body,{baseIndex,indices}=body.originalLayout??body
   const sign=side==='left'?1:-1,uv=fit[side]?.map
   const count=fit.position?.length/3
   const mismatch=()=>{throw Error('Footsie 2 requires the matching Humanoit body topology.')}

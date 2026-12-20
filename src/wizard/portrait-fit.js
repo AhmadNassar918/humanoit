@@ -1,5 +1,4 @@
 import {sweep} from '../precision/solve/expression-sweep.js'
-import {packageStatus} from '../platform/packages.js'
 import {facePlacement,slot} from '../app/reference-data.js'
 import {detect} from '../app/auto-align/detect.js'
 import {createView} from '../app/auto-align/features.js'
@@ -114,9 +113,6 @@ export async function fitPortrait({ctx,state,imageUrl,imageId,stage,signal,onPro
       throw Error('The project changed during fitting. Check the character before retrying.')
   }
   guard()
-  const status=await packageStatus(signal).catch(()=>null)
-  signal.throwIfAborted()
-  if(!status?.installed?.includes('face'))throw Error('Install Face landmarks in Settings → Integrations → Packages.')
   const image=new Image()
   image.src=url
   await image.decode().catch(()=>{throw Error('Cannot open the selected portrait.')})
@@ -153,7 +149,7 @@ export async function fitPortrait({ctx,state,imageUrl,imageId,stage,signal,onPro
     const message=result?.error?.message
     if(message&&/^(Use |Choose |Align |Enable |Unable |Too |Crop |No clear )/.test(message)&&!/[/:]/.test(message))
       throw Error(message.slice(0,300))
-    throw Error('Unable to fit '+stage+'. Check the front portrait, local packages and Studio materials.')
+    throw Error('Unable to fit '+stage+'. Check the front portrait and Studio materials.')
   }
   const {head={},look={},message}=result
   if(!Object.keys(head).length&&!Object.keys(look).length)

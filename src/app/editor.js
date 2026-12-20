@@ -1,3 +1,5 @@
+import {prepareAtlas} from '../head/tissue/atlas/index.js'
+import {directLibrary} from '../platform/library-cache.js'
 import {addGarmentPreset} from '../clothing/atelier.js'
 import {starter} from '../content/starter.js'
 import {hasClothing} from '../clothing/visibility.js'
@@ -31,7 +33,7 @@ import {startPrecision} from './precision-panel.js'
 import {rangeDialog} from './range-report.js'
 import {shell,pages,libraryOverlay} from './shell.js'
 import {project} from './models.js'
-import {normalizeProject,lastSavedProject,rememberSavedProject,legacyDraft,listProjects,saveProject,saveOutfit,removeProject,saveAsset,readProject,labelOf,bundle,projectFilename} from './storage.js'
+import {normalizeProject,lastSavedProject,rememberSavedProject,legacyDraft,listProjects,saveProject,saveOutfit,removeProject,saveAsset,readProject,needsPrivateCopy,labelOf,bundle,projectFilename} from './storage.js'
 import {bindRuntime,engineFor,openPreset,stateFor} from './runtime.js'
 import {editorSession} from '../automation/session.js'
 import {projectWorkspace,previousWorkspace,readWorkspaceProject} from './projects.js'
@@ -275,6 +277,7 @@ const ctx={
     const changeEngine=ctx.s?.engine!==state.engine||!ctx.stage
     // Viewpoints belong to saved files. Undoing a tweak or replacing a map
     // should leave the live camera where the artist put it.
+    const importedCopy=!origin&&needsPrivateCopy(state)
     const viewpoint=state.viewpoint
     if(viewpoint){state={...state};delete state.viewpoint}
     if(changeEngine||!restore){
@@ -287,8 +290,9 @@ const ctx={
     if(origin?.state.hairHistoryId)state.hairHistoryId=origin.state.hairHistoryId
     if(isRigged(state))await checkRig(state,getAsset)
     if(state.engine==='epic'){
+      if(directLibrary&&state.head?.tissue)await prepareAtlas()
       const {usesFootProfile,loadFootProfile}=await import('./footsie-profile.js')
-      if(usesFootProfile(state))await loadFootProfile().catch(()=>ctx.notify('Fitted foot details unavailable. Check Settings → Integrations → Packages.'))
+      if(usesFootProfile(state))await loadFootProfile().catch(()=>ctx.notify(directLibrary?'Could not download fitted feet. Reopen to retry.':'Fitted foot details unavailable. Check Settings → Integrations → Packages.'))
     }
     await ctx.openIdentity(state)
     if(state.engine==='epic')ctx.measurements.warm()
@@ -316,6 +320,7 @@ const ctx={
     if(!keep&&!restore||tab&&tab!=='Style'||sub&&sub!=='Textures')ctx.leaveTextureInspection(true)
     await ctx.restoreAssets()
     ctx.origin=origin??resetPoint(state,ctx.saved.find(row=>row.id===id))
+    if(importedCopy)ctx.origin.migration={}
     if(fresh)ctx.origin.fresh=true
     ctx.tab=validTab(tab||ctx.tab,state)?tab||ctx.tab:'Body'
     const list=pages(ctx)[ctx.tab]
@@ -489,7 +494,7 @@ const ctx={
         }
         state=await readProject(bytes,library)
         if(!await ctx.replace(state,{newProject:true}))return false
-        ctx.notify('Opened '+state.name)
+        ctx.notify('Opened '+state.name+(needsPrivateCopy(state)?' · Save As to keep the converted copy.':''))
       }
       ctx.drawer(null)
       return true
@@ -830,7 +835,7 @@ export async function start(choice){
       (params.has('preset')?params.get('study'):preview?.study??draft?.study)==='footsie'
     if(footStudy){
       try{await (await import('./footsie-profile.js')).footsieStudy(state)}
-      catch{warning='Download both Footsie 2 packages in Settings → Integrations → Packages.'}
+      catch{warning=directLibrary?'Could not download Footsie 2. Reopen the study to retry.':'Download both Footsie 2 packages in Settings → Integrations → Packages.'}
     }
     const tryOn=!footStudy&&!study&&!choice&&!requestedFile&&engine==='epic'&&
       starter.bodies.some(body=>body.id===key)&&starter.garments.some(g=>g.id===garment)
@@ -849,7 +854,7 @@ export async function start(choice){
       try{
         const opened=await readWorkspaceProject(workspace.file,data.library)
         state=opened.state;origin=opened.origin;origin.updated??=workspace.updated
-      }catch{warning='Could not reopen '+workspace.file+'. Open a project from the project menu.'}
+      }catch(e){warning='Could not reopen '+workspace.file+'. '+e.message}
     }
     if(!key&&!params.has('engine')&&prev){
       try{
@@ -977,10 +982,13 @@ export async function start(choice){
     if(footStudy)linkedPreset.study='footsie'
     const entry=linked?{presetPreview:linkedPreset}:restoreWorkspace&&workspace&&!choice?{workspace}:null
     history.replaceState(recovered||copy?{...entry,assistantRecovery:recover}:entry,'',location.pathname+(params.size?'?'+params:'')+location.hash)
+    const converting=ctx.origin.migration
+    if(!recovered&&!warning&&converting)await ctx.files.finishMigration()
+    if(!warning&&converting&&!converting.file)notice='Save As to keep the converted copy. The original is unchanged.'
     ctx.files.mark(recovered?ctx.origin.state:ctx.s)
     if(recovered)ctx.files.recovery.resume(recovered)
     if(copy)ctx.files.recovery.keepCopy(recover,{...copy,name:copy.name+' recovered'})
-    if(!warning&&(choice||requestedFile))ctx.files.remember()
+    if(!warning&&(choice||requestedFile||converting))ctx.files.remember()
     ctx.events()
     if(warning&&(choice||requestedFile)&&!custom)ctx.files.show(true)
     if(warning)ctx.notify(warning,true)

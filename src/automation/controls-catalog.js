@@ -122,7 +122,7 @@ export function controlCatalog(ctx,changes=[]){
         })
       }
     }
-    if(!ctx.fixed&&ctx.runtime?.athletic)fields('bodyDetail','Definition',[
+    if(!ctx.fixed&&(ctx.runtime?.root?.definitionField||ctx.runtime?.athletic))fields('bodyDetail','Definition',[
       {id:'muscleDefinition',label:'Muscle definition',min:0,max:100,unit:'%'}
     ],s.detail)
     const {native,presets,rawNames}=b

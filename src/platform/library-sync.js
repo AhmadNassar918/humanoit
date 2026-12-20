@@ -1,3 +1,4 @@
+import {directLibrary} from './library-cache.js'
 import {contentItems,localFeet,contentOrigin,libraryRoute} from '../../services/content-catalog.mjs'
 import {libraryStatus,librarySupport} from './content.js'
 
@@ -5,6 +6,8 @@ import {libraryStatus,librarySupport} from './content.js'
 // update support. Keep earlier pins for users who skip a release. Only a
 // verified installation with the same terms qualifies for a data update.
 export const releases=[
+  {id:'lexi',version:1,bytes:1382771,license:'Humanoit content terms',terms:'./licenses/index.html#library',
+    revision:'159-a45b75774c74aaf172e234e88e1fc3d5d1ed36010529de506589cc4bfc5f717c'},
   {id:'footsie2',version:2,bytes:7698406,license:'Humanoit content terms',terms:'./licenses/index.html#library',
     revision:'900-4b00e9a6dcc0dbcd8b58a426c45b2200eac964c3861d2b35d06e89e14381ab43'},
   {id:'footsie2-profile',version:2,bytes:4314455,license:'Humanoit content terms',terms:'./licenses/index.html#library',
@@ -66,7 +69,7 @@ export async function syncLibrary(present,{items=contentItems,status=libraryStat
 }
 
 export async function workspaceLibrary(present){
-  if(librarySupport()!=='supported')return present
+  if(directLibrary||librarySupport()!=='supported')return present
   return syncLibrary(present,{async install(item){
     const {transferPackage}=await import('../app/package-install.js')
     await transferPackage(item,libraryRoute,AbortSignal.timeout(90000),()=>{})
