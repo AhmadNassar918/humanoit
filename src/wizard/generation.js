@@ -52,7 +52,7 @@ export function generationPlan({state,nodeId,job,prompt='',imageIds}){
       }
     }else{
       lines.push('Detailed head and shoulder portraits. Frame the full crown, chin and neck. Preserve the eyes, brows, ears, lips and jaw exactly.',
-        kind==='face'?'Bald with a clearly visible scalp and ears. Remove headwear, eyewear and accessories.':
+        kind==='face'?'Bald with a clearly visible scalp and ears. Match crown height and skull depth, neutral head pitch, natural eyelid opening and gaze, lip seam, jaw taper, freckles and asymmetric marks. Preserve the original skin texture without beauty retouching or invented makeup. Remove headwear, eyewear and accessories.':
           'Match the original hairstyle, hairline, texture, part, cut, length and volume. Show the full silhouette of the hair with a margin.')
     }
     refs.push(...(imageIds??[]))

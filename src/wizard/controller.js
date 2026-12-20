@@ -5,7 +5,7 @@ import {projectStore} from '../app/project-catalog.js'
 import {captureBranchId,checkSubmission,createWizard,fitReferences,isBranchReview,previewsComplete,reduceWizard,restoreBranchDecisions} from './model.js'
 import {loadWizard,saveWizard} from './storage.js'
 import {generate,generationPlan} from './generation.js'
-import {checkHeadOrder} from './head.js'
+import {checkHeadOrder,headStamp,faceViews} from './head.js'
 import {scan,saveScan} from './scan.js'
 
 // The browser is the only writer. User and MCP edits share a queue, but long
@@ -280,10 +280,13 @@ async function submitComparison(ctx,event,options){
   const target=captureBranchId(nodeId)
   const result=await captureBranch(ctx,target,options)
   check()
-  const file=await comparisonSheet({nodeId:target,reference,result,signal})
+  const headFrame=event.type==='fitPreview'?event.headFrame:state.nodes[nodeId].headFrame
+  const file=await comparisonSheet({nodeId:target,reference,result,signal,headFrame})
   const added=new Map()
   const next=await attach(state,{...event,files:[file]},added)
-  if(event.stamp&&(await bindApparel(ctx,state.nodes,event)).stamp!==event.stamp)
+  if(nodeId==='head'&&event.stamp&&await headStamp(ctx)!==event.stamp)
+    throw new CommandError('The face changed during capture. Check the fit again.')
+  if(nodeId!=='head'&&event.stamp&&(await bindApparel(ctx,state.nodes,event)).stamp!==event.stamp)
     throw new CommandError('The garment changed during capture. Check the fit again.')
   check()
   return commit(next,added)
@@ -411,6 +414,7 @@ async function runJob(start,event,job,ctx){
     }
     if(!failure&&event.type==='fitPortrait'&&next.nodes.head.status==='working'){
       const head=next.nodes.head
+      delete head.headReviews
       head.portraitStages=[...new Set([...(head.portraitStages||[]),event.stage])]
     }
     delete next.nodes[nodeId].job
@@ -442,6 +446,7 @@ export function trackHead(wizardId,file){
       const head=next.nodes.head
       head.scanFile=file
       delete head.surface
+      delete head.outputs['scan-orbit']
       head.summary='3D overview ready. Check the seven landmarks.'
       await commit(next,added)
       imageId=head.outputs['scan-view']
@@ -450,9 +455,20 @@ export function trackHead(wizardId,file){
       check()
       signal.throwIfAborted()
       const {samples,alignmentRmsMm,addedPoints,motion,safetyFlags,final}=result
-      const report={samples,alignmentRmsMm,addedPoints,blinkSteps:motion.steps,
+      const report={...(result.detail&&{detail:result.detail}),samples,alignmentRmsMm,addedPoints,blinkSteps:motion.steps,
         motionFlags:motion.flags.length,safetyFlags,meanMm:final.All?.mean,p90Mm:final.All?.p90}
-      await commit(reduceWizard(state,{type:'surfacePreview',nodeId:'head',report}))
+      const added=new Map()
+      let files=[]
+      if(result.orbit){
+        const {before,after,regressions}=result.orbit
+        report.orbit={before,after,regressions}
+        const {previewFile}=await import('../automation/wizard.js')
+        files=[previewFile(result.image,'scan-orbit')]
+      }
+      const event={type:'surfacePreview',nodeId:'head',report}
+      const next=files.length?await attach(state,{...event,files},added):reduceWizard(state,event)
+      signal.throwIfAborted()
+      await commit(next,added)
     }),
     applied:applyEdit=>enqueue(async()=>{
       check()
@@ -526,6 +542,12 @@ export async function wizardCommand(name,args,signal,ctx,options={}){
     if(state.paused)throw new CommandError('The wizard is paused.')
     try{
       let event=args.event
+      if(event.nodeId==='head'&&(event.type==='headVerdict'||event.type==='fitPreview'||isBranchReview(event)||
+        event.type==='output'&&faceViews.includes(event.slot))){
+        event={...event,stamp:await headStamp(ctx)}
+        options.guard?.()
+        signal.throwIfAborted()
+      }
       if(event.type==='remove')event={...event,worn:(ctx.s?.wardrobe?.items??[]).map(i=>i.id)}
       if(event.type==='progress'&&['assembly','result'].includes(event.nodeId)&&['review','done'].includes(event.status)){
         await ensureApprovedOutfit(ctx,state.nodes)

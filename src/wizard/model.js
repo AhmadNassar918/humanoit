@@ -1,5 +1,5 @@
 import {apparelDecision,checkApparelEvidence,isApparel,isPiece as piece,proofSlot,restartApparel,updateApparel} from './apparel.js'
-import {checkHeadEvidence,faceViews} from './head.js'
+import {checkHeadEvidence,faceViews,recordHeadVerdict} from './head.js'
 
 export const previewSlots=Object.freeze([
   'body-front','body-side','body-back','dressed-front','dressed-side','dressed-back',
@@ -128,7 +128,7 @@ export function checkSubmission(state,event){
   check(isFittingBranch(event.nodeId)&&!state.paused&&active.includes(node?.status)&&!node.job,
     'Wait for the active fitting step or its review to finish.')
   if(event.type!=='fitPreview'){
-    requireEvidence(state.nodes,node,state.tripo)
+    requireEvidence(state.nodes,node,state.tripo,event.stamp)
     if(isApparel(node.id))checkApparelEvidence(state.nodes,node,event.stamp)
   }
 }
@@ -169,8 +169,8 @@ function restart(nodes,id,revision){
   unlock(nodes)
 }
 
-function requireEvidence(nodes,node,tripo){
-  if(node.id==='head')checkHeadEvidence(node,tripo)
+function requireEvidence(nodes,node,tripo,stamp){
+  if(node.id==='head')checkHeadEvidence(node,tripo,stamp)
   if(node.id==='ideation')check(node.outputs.master,'Publish the master image first.')
   if(node.id==='previews'){
     check(!node.rejectedOutputs,'Replace the rejected preview before requesting approval.')
@@ -239,6 +239,7 @@ export function reduceWizard(state,event){
   check(node&&Object.hasOwn(nodes,node.id),'Unknown wizard node.')
   if(type==='message'||type==='reply'){
     check(type==='message'||node.status!=='paused','Resume this node first.')
+    if(node.id==='head'&&type==='message')delete node.headReviews
     post(node,type==='message'?'user':'agent')
     return next
   }
@@ -273,6 +274,11 @@ export function reduceWizard(state,event){
     checkSubmission(state,event)
     check(fitReferences(nodes,node.id)&&images.length===1,'Compare the approved front and left views first.')
     if(isApparel(node.id))updateApparel(nodes,node,event,revision)
+    if(node.id==='head'){
+      node.headFrame=event.headFrame
+      node.headStamp=event.stamp
+      delete node.headReviews
+    }
     node.outputs={...node.outputs,'fit-preview':images[0]}
     node.reportedAt=event.time??Date.now()
     return next
@@ -393,8 +399,12 @@ export function reduceWizard(state,event){
       break
     }
     case 'output':{
+      if(node.id==='head'&&faceViews.includes(event.slot)){
+        node.proofStamps={...node.proofStamps,[event.slot]:event.stamp}
+        delete node.headReviews
+      }
       const slot=event.slot
-      check(typeof slot==='string'&&identifier.test(slot)&&!proofSlot(slot)&&!['template','review-sheet','fit-preview','__proto__','constructor','prototype'].includes(slot),
+      check(typeof slot==='string'&&identifier.test(slot)&&!proofSlot(slot)&&!['template','review-sheet','fit-preview','scan-orbit','__proto__','constructor','prototype'].includes(slot),
         'Invalid output slot.')
       check(!isFittingBranch(node.id)||slot!=='comparison',
         'For a matched front and left comparison use humanoit_wizard_publish with slot "fit-preview" and capture:{}. Publish the Head triptych as "triptych".')
@@ -414,10 +424,18 @@ export function reduceWizard(state,event){
       }
       break
     }
+    case 'headVerdict':
+      check(node.id==='head'&&!node.job,'Wait for Head to finish.')
+      recordHeadVerdict(node,event)
+      break
     case 'surfacePreview':
+      delete node.headReviews
       // These internal results come from the editor's measured solve. The
       // public wizard event schema does not accept them from an assistant.
       check(node.id==='head'&&node.scanFile,'Choose a head scan before fitting.')
+      node.outputs={...node.outputs}
+      if(event.report.orbit&&images.length===1)node.outputs['scan-orbit']=images[0]
+      else delete node.outputs['scan-orbit']
       node.surface={...event.report,decision:'preview'}
       node.status='working'
       node.summary='3D fit measured. Review the surface and motion checks.'

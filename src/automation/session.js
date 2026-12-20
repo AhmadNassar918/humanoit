@@ -47,7 +47,7 @@ export function editorSession(ctx){
       }
       active.scans.abort()
       active.scans=new AbortController()
-      if(scope==='control'||scope===active.job?.grant||scope==='capture'&&active.job?.name==='humanoit_head_overview')
+      if(scope==='control'||scope===active.job?.grant||scope==='capture'&&['humanoit_head_overview','humanoit_verify_head','humanoit_fit_head'].includes(active.job?.name))
         active.job?.abort.abort()
       if(scope!=='capture')clearPendingFit(ctx)
     }

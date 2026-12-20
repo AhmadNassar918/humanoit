@@ -49,7 +49,7 @@ export function overviewContent(nodes,node,pieces){
     }
     if(id.startsWith('apparel-'))return gallery(captures(node))
     if(id==='head'){
-      const face=['triptych','eyes','lips','scan-view'].filter(slot=>outputs[slot])
+      const face=['triptych','eyes','lips','scan-orbit','scan-view'].filter(slot=>outputs[slot])
       if(face.length)return gallery(face.map(slot=>image(slot,outputs[slot])))
     }
     const views=captures(node).filter(({slot})=>primary.includes(slot))
