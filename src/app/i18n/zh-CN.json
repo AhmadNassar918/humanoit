@@ -5962,5 +5962,12 @@
   "Palm on opposite arm": "手掌接触对侧手臂",
   "Finger roll · preview and bake": "手指滚动 · 预览和烘焙",
   "Extend contact along the four fingers onto the opposite arm. This preview tool is not saved.": "将四指的接触区域延伸到对侧手臂。此预览工具的设置不会保存。",
-  "Enable Finger contact to use finger roll.": "请先启用手指接触以使用手指滚动。"
+  "Enable Finger contact to use finger roll.": "请先启用手指接触以使用手指滚动。",
+  "Older projects": "旧版项目",
+  "Missing local files": "缺少本地文件",
+  "Face records": "面部记录",
+  "Template fitting": "模板拟合",
+  "Character imports": "角色导入",
+  "Local compatibility files are ready.": "本地兼容性文件已就绪。",
+  "You can start a new project without these files. For older projects, run npm run projects:migrate with your previous installation and restart the preview. Migration only converts files you already have.": "没有这些文件也可以新建项目。如需打开旧版项目，请在保留旧版安装的电脑上运行 npm run projects:migrate，然后重启预览。迁移只转换已有文件。"
 }

@@ -89,6 +89,6 @@ function migrationStatus(){
   ]
   const missing=groups.filter(([,keys])=>!keys.every(hasConversion)).map(([name])=>name)
   return div('package-list',h('h3','package-section','Older projects'),
-    info(missing.length?'Missing local files for '+missing.join(', ')+'.':'Local compatibility files are ready.'),
-    missing.length?info('Install missing packages with the previous Companion, run npm run projects:migrate in the editor checkout and restart the local preview.'):null)
+    info(missing.length?['Missing local files',...missing].join(' · '):'Local compatibility files are ready.'),
+    missing.length?info('You can start a new project without these files. For older projects, run npm run projects:migrate with your previous installation and restart the preview. Migration only converts files you already have.'):null)
 }

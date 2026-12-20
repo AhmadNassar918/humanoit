@@ -14,6 +14,8 @@ The browser builds animation rigs from the saved neutral identity. A new joints-
 
 Browser face exports can use the editable `.face.json` format. A private preview with the matching migration records also supports binary face output, six-part templates, custom mesh fitting and template conforming. A calibrated profile supplies the Athletic blend and Muscle definition controls. Connecting Companion alone does not add these resources to the browser build.
 
+The [v1.1 file inventory](#file-inventory) checks the older Companion pack. The browser preview generates skin relief when the original maps are absent and reads Athletic from a calibrated character profile. You can start a new Petite project without the legacy Momentum maps. Running `npm run projects:migrate` converts existing files only. It cannot fetch missing optional maps or create the preview directory from a v1.1 install.
+
 ### Release configuration
 
 The packaged browser server accepts an approved version 1 manifest as JSON in `HUMANOIT_CHARACTER_MANIFEST`. Without it, character routes return 404. Each file must be available at `character/<sha256>` in the configured object store. The server resolves the three named worker inputs from those same objects. Library files including face matching, pose matching and anatomy use `library/<sha256>`. The build never uploads these objects. Preview files and paths must stay private.
