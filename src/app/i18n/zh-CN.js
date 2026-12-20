@@ -17,6 +17,17 @@ export default {
       'Mirror ':'镜像','Clear ':'清除','Left ':'左侧','Right ':'右侧'
     },
     suffixes:{' to starting point':'至初始状态',' group':'组',' tools':'工具',' value':'数值'},
+    // Prefixes that stay translated even when the rest is a value or a name.
+    glued:{
+      'Added ':'已添加 ','Applied ':'已应用 ','Applying ':'正在应用 ','Baking ':'正在烘焙 ',
+      'Blended ':'已混合 ','Checking ':'正在检查 ','Detecting ':'正在检测 ','Encoding ':'正在编码 ',
+      'Exported ':'已导出 ','Fitting ':'正在拟合 ','Generated ':'已生成 ','Generating ':'正在生成 ',
+      'Importing ':'正在导入 ','Loaded ':'已加载 ','Loading ':'正在加载 ','Opened ':'已打开 ',
+      'Preparing ':'正在准备 ','Reading ':'正在读取 ','Reducing ':'正在精简 ','Resetting ':'正在重置 ',
+      'Settled ':'已稳定 ','Testing ':'正在测试 ','Trimmed ':'已修剪 ','Untitled ':'未命名 ',
+      'Breast ':'胸部 ','Glute ':'臀部 ','Eyelash ':'睫毛 ','Balance ':'平衡 ',
+      'Mark ':'标记 ','Match ':'匹配 ','Step ':'步骤 ','From ':'从 '
+    },
     qualifiers:['Proportions','Brows','Brow muscles','Eye shape','Nose','Cheeks','Mouth','Jaw and chin','Ears'],
     restore:{pattern:/^Restore (.+) to starting point$/,render:label=>'将'+label+'恢复到初始状态'},
     templates:[

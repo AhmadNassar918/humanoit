@@ -48,6 +48,10 @@ function compose(key){
     const label=compose(base)
     if(label!==base)return start+label
   }
+  // A prefix that stays translated even when the rest is a value or a name.
+  for(const [prefix,start] of Object.entries(rules.glued??{})){
+    if(key.startsWith(prefix)&&key.length>prefix.length)return start+key.slice(prefix.length)
+  }
   for(const group of rules.qualifiers??[]){
     if(!key.startsWith(group+' '))continue
     const field=key.slice(group.length+1)
