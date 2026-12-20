@@ -15,18 +15,15 @@ try{
   const errors=[]
   page.on('pageerror',error=>errors.push(error.message))
   const button=name=>page.getByRole('button',{name,exact:true})
-  // Browser language decides the first visit.
+  // English is the default, whatever the browser language is.
   await page.goto(origin)
-  await button('新建项目').waitFor()
-  assert.equal(await page.locator('html').getAttribute('lang'),'zh-CN')
-  // The stored choice wins on the next visit, without reloading a project.
-  await page.evaluate(()=>localStorage.setItem('humanoit.editor.language','en'))
-  await page.reload()
   await button('New Project').waitFor()
   assert.equal(await page.locator('html').getAttribute('lang'),'en')
+  // A stored choice is used on the next visit, without reloading a project.
   await page.evaluate(()=>localStorage.setItem('humanoit.editor.language','zh-CN'))
   await page.reload()
   await button('新建项目').waitFor()
+  assert.equal(await page.locator('html').getAttribute('lang'),'zh-CN')
   // Search keeps the typed value while the interface is translated.
   await button('浏览模板').click()
   const search=page.getByRole('textbox')

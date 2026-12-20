@@ -12,7 +12,7 @@ async function start(){
   const entry=document.querySelector('#app[data-entry]').dataset.entry
   if(entry==='editor'){
     const {initLocale}=await import('./app/i18n/editor-locale.js')
-    initLocale()
+    await initLocale()
   }
   const web=import.meta.env.MODE==='web'
   const editorReady=web&&entry==='editor'?startUsage():undefined
