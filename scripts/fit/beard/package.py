@@ -1,3 +1,4 @@
+import hashlib
 import json
 import sys
 import zipfile
@@ -13,7 +14,12 @@ cv2.imwrite(
 )
 src = Path(sys.argv[1])
 key = "bound"
-cfg = json.load(open(key + ".json"))
+cfg = json.loads(Path(key + ".json").read_bytes())
+shadow = "--shadow" in sys.argv[2:]
+if shadow:
+    asset = Path("face-occlusion.png").read_bytes()
+    digest = hashlib.sha256(asset).hexdigest()
+    cfg.update(textureOverrides=True, mapFaceStrength=100)
 
 with (
     zipfile.ZipFile(src) as old,
@@ -27,6 +33,19 @@ with (
             s = json.loads(b)
             s["name"] = "Beard photo fit"
             s["look"].update(cfg)
+            if shadow:
+                s.setdefault("attachments", {})
+                if "mapFaceOcclusion" in s["attachments"]:
+                    raise ValueError("Refusing to replace face occlusion")
+                s["attachments"]["mapFaceOcclusion"] = {
+                    "id": digest,
+                    "name": "Beard visibility.png",
+                    "chart": "petite-v1",
+                    "width": 1536,
+                    "height": 1536,
+                }
+                if "assets/" + digest not in old.namelist():
+                    new.writestr("assets/" + digest, asset)
             b = json.dumps(s, ensure_ascii=False, separators=(",", ":")).encode()
         elif file == "thumbnail.jpg":
             b = Path("newthumb.jpg").read_bytes()
@@ -38,6 +57,10 @@ with zipfile.ZipFile(src) as old, zipfile.ZipFile("trial.humanoit") as new:
             assert old.read(k) == new.read(k)
     t = json.loads(new.read("project.json"))
     s = json.loads(old.read("project.json"))
+    if shadow:
+        assert t["attachments"].pop("mapFaceOcclusion")["id"] == digest
+        assert new.read("assets/" + digest) == asset
+        s.setdefault("attachments", {})
     assert {k: v for k, v in t.items() if k not in ["name", "look"]} == {
         k: v for k, v in s.items() if k not in ["name", "look"]
     }

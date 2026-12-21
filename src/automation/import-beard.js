@@ -32,9 +32,14 @@ export async function importBeard(ctx,{source,expected,confirm},guard,revision,r
     throw new CommandError('Choose a bound photo fit of the same character and sculpt.')
   let patch
   try{patch=beardPatch(s.look,fit.look,body)}catch(error){throw new CommandError(error.message)}
-  const key=JSON.stringify([source,folder,version,expected,patch])
+  // Attachments are project-specific. Preview any mismatch before applying
+  // a groom-only edit and keep the receiving texture stack intact.
+  const sourceOcclusion=fit.attachments?.mapFaceOcclusion?.id
+  const targetOcclusion=s.attachments?.mapFaceOcclusion?.id
+  const key=JSON.stringify([source,folder,version,expected,patch,sourceOcclusion,targetOcclusion])
   const retained=retainedStrokes(s.look).length
   const summary={retained,replaced:(s.look.faceGroom?.length??0)-retained,incoming:patch.faceGroom.length-retained,
+    sourceHasFaceOcclusion:!!sourceOcclusion,targetHasFaceOcclusion:!!targetOcclusion,
     centerFill:patch.mustacheCenterFill,enablesFidelity:!s.look.faceFidelity}
   if(!confirm){
     const token=crypto.randomUUID()

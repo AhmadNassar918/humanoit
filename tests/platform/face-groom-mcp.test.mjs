@@ -233,9 +233,12 @@ test('beard fit requires project access, a matching sculpt and a fresh preview b
   ctx.body.triangles=[0,1,2]
   ctx.s.attachments={}
   ctx.s.look={faceFidelity:true,beardColor:'#123456',fiberSeed:99,fuzzDensity:13,
+    beardDensity:0,beardChin:25,beardCheeks:3,beardMustacheDensity:0,beardSoulPatchDensity:0,
     faceGroom:[stroke('brows'),stroke('beard')],faceGroomPhoto:{brow:pair(75)}}
   const fit=structuredClone(ctx.s)
+  fit.attachments.mapFaceOcclusion={id:'a'.repeat(64)}
   fit.look={faceFidelity:true,beardColor:'#000000',mustacheCenterFill:91,
+    beardDensity:83,beardChin:73,beardCheeks:68,beardMustacheDensity:98,beardSoulPatchDensity:-1,
     faceGroom:[stroke('mustache'),stroke('fuzz')],faceGroomPhoto:{beard:pair(169),mustache:pair(55)}}
   bindGroom(fit.look,ctx.body)
   let current=expected,version=1
@@ -253,13 +256,22 @@ test('beard fit requires project access, a matching sculpt and a fresh preview b
   fit.look.fiberRecipe.version=100
   await assert.rejects(run(),/recipe/)
   bindGroom(fit.look,ctx.body)
+  fit.look.beardCheeks=101
+  await assert.rejects(run(),/Invalid beard coverage/)
+  fit.look.beardCheeks=68
   const preview=await run()
+  assert.equal(preview.sourceHasFaceOcclusion,true)
+  assert.equal(preview.targetHasFaceOcclusion,false)
+  assert.ok(commands[name].outputSchema.safeParse(preview).success)
   assert.equal(history.length,0)
   const result=await run({confirm:preview.confirm})
   assert.equal(result.applied,true)
   assert.equal(history.length,1)
   const {look}=ctx.s
   assert.equal(look.mustacheCenterFill,91)
+  for(const key of ['beardDensity','beardChin','beardCheeks','beardMustacheDensity','beardSoulPatchDensity'])
+    assert.equal(look[key],fit.look[key])
+  assert.deepEqual(ctx.s.attachments,{})
   assert.equal(look.fiberSeed,99)
   assert.equal(look.beardColor,'#123456')
   assert.equal(look.fuzzDensity,13)
@@ -281,5 +293,7 @@ test('offline MCP exposes the local beard guide, prompt and guarded import',asyn
   for(const text of [contents[0].text,messages[0].content.text]){
     assert.match(text,/scripts\/fit\/beard\/run.mjs/)
     assert.match(text,/humanoit_import_beard_fit/)
+    assert.match(text,/--shadow/)
+    assert.match(text,/humanoit_open_project/)
   }
 })

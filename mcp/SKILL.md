@@ -74,7 +74,7 @@ For stylized proportions, a drawing or a render switch, read `humanoit://styliza
 
 ## Fit facial hair from a photo pair
 
-Read `humanoit://beard` or request the `beard` prompt. Run `node scripts/fit/beard/run.mjs --help` locally. Review the reopened trial. Use `humanoit_list_face_groom` and `humanoit_import_beard_fit` to preview replacement on the same sculpt. Confirm with the returned token only when authorized. The edit is undoable and leaves the file unsaved.
+Read `humanoit://beard` or request the `beard` prompt. Run `node scripts/fit/beard/run.mjs --help` locally. For a short dark beard, try `--shadow` on a clean native Studio copy. Compare the same groom with the map off and on, then review the reopened trial against the whole front and profile. Use `humanoit_open_project` on the reviewed copy to keep the shadow. For strands alone, use `humanoit_list_face_groom` and `humanoit_import_beard_fit` to preview replacement on the same sculpt. Confirm with the returned token only when authorized. The edit is undoable and leaves the file unsaved.
 
 ## Paint facial hair
 

@@ -14,6 +14,27 @@ tot = d["tot"]
 normal = d["n"]
 config = json.load(open("settings.json"))
 look = config["cut"]
+if config.get("shadow"):
+    # A bounded style estimate for short dark beards. Use the visible mask and
+    # relative darkness to choose a fuller cut without planting more roots.
+    visible = (roots[:, 6] == 0) & (tot > 0.45)
+    if not visible.any():
+        raise ValueError("No visible beard surface for the shadow fit")
+    coverage, contrast = m[visible, 2].mean(), m[visible, 1].mean()
+    fullness = float(np.clip((coverage + contrast - 0.7) / 0.45, 0, 1))
+    look.update(
+        beardLengthMm=round(3.2 + 1.8 * fullness, 1),
+        beardJawLengthMm=round(3.8 + 1.3 * fullness, 1),
+        beardDiameterMm=0.081,
+        beardVariation=44,
+        beardCurl=round(28 + 18 * fullness),
+        beardTaper=73,
+        mustacheLengthMm=3.25,
+        mustacheDiameterMm=0.087,
+        mustacheVariation=43,
+        mustacheCurl=28,
+        mustacheTaper=77,
+    )
 look["mustacheCenterFill"] = json.load(open("center.json"))
 print("Center fill", look["mustacheCenterFill"])
 # Reserve both lip trims and up to 16 photometric corrections.
@@ -126,6 +147,14 @@ for li, (layer, w, h, x1, y0, y1) in enumerate(
         )
         pred[take] = B @ grid * 0.01
         fields.append(grid.ravel().tolist())
+    if config.get("shadow"):
+        # Reduce the influence of low-confidence directions without changing density.
+        for side in fields:
+            grid = np.array(side).reshape(-1, 3)
+            mag = np.maximum(0.01, np.linalg.norm(grid[:, 1:], axis=1) * 0.01)
+            limit = 0.68 + 0.22 * (mag - 0.75) if li else 0.84 * mag
+            grid[:, 1:] = np.rint(grid[:, 1:] * np.minimum(1, limit / mag)[:, None])
+            side[:] = grid.ravel().tolist()
     out[layer] = fields
 
     def pick(score, lim, rad, cut, func):

@@ -31,5 +31,13 @@ export function beardPatch(look,fit,body){
   for(const key of Object.keys(beardCut))patch[key]=fit[key]??beardCut[key]
   bindGroom(patch,body)
   if(look.fiberSeed!==undefined)patch.fiberSeed=look.fiberSeed
-  return readFidelity(patch)
+  // The five base coverage sliders live in appearance, outside readFidelity.
+  const result=readFidelity(patch)
+  for(const key of ['beardDensity','beardCheeks','beardChin','beardMustacheDensity','beardSoulPatchDensity']){
+    const value=patch[key]
+    const min=key==='beardMustacheDensity'||key==='beardSoulPatchDensity'?-1:0
+    if(!Number.isInteger(value)||value<min||value>100)throw Error('Invalid beard coverage: '+key)
+    result[key]=value
+  }
+  return result
 }

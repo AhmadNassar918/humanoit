@@ -1,3 +1,4 @@
+import {shadowInputs,verifyShadow} from './shadow.mjs'
 import {chromium} from 'playwright-core'
 import fs from 'node:fs'
 import {parseArgs} from 'node:util'
@@ -10,9 +11,9 @@ import {models} from '../../../services/package-catalog.mjs'
 
 const dir=dirname(fileURLToPath(import.meta.url))
 const options=Object.fromEntries(['project','photo','mask','weights','face','out','python','url'].map(k=>[k,{type:'string'}]))
-const {values:args}=parseArgs({options:{...options,help:{type:'boolean'}}})
+const {values:args}=parseArgs({options:{...options,shadow:{type:'boolean'},help:{type:'boolean'}}})
 if(args.help||!args.project||!args.photo||!args.out||!!args.mask===!!args.weights){
- console.log('node scripts/fit/beard/run.mjs --project source.humanoit --photo pair.png (--mask mask.png | --weights local.pt) --out NEW_DIR [--python python3] [--face face.task] [--url http://127.0.0.1:5173]')
+ console.log('node scripts/fit/beard/run.mjs --project source.humanoit --photo pair.png (--mask mask.png | --weights local.pt) --out NEW_DIR [--shadow] [--python python3] [--face face.task] [--url http://127.0.0.1:5173]')
  process.exit(args.help?0:1)
 }
 const url=new URL(args.url??'http://127.0.0.1:5173')
@@ -99,7 +100,7 @@ try{
  }
  await new Promise(r=>setTimeout(r,1200))
  for(let a of ['front','left','45']){await save('original',a,1280);console.log('captured',a)}
- fs.writeFileSync('settings.json',JSON.stringify(await page.evaluate(()=>window.settings)))
+ fs.writeFileSync('settings.json',JSON.stringify({...await page.evaluate(()=>window.settings),shadow:!!args.shadow}))
  const grab=async name=>{
   fs.writeFileSync(name+'-fibers.json',JSON.stringify(await page.evaluate(()=>{
    const o=lab.stage.figure.group.getObjectByName('Mustache'),f=o?.userData.faceFibers
@@ -143,11 +144,16 @@ try{
  py('refine','pass','corrected')
  py('contrast','pass','corrected')
  await apply('corrected','preview')
- py('package','source.humanoit')
+ if(args.shadow){
+   await shadowInputs(page,save)
+   py('shadow')
+ }
+ py('package','source.humanoit',...(args.shadow?['--shadow']:[]))
  await page.evaluate(async()=>{await loadFile('source');return loadFile('trial')})
  await new Promise(r=>setTimeout(r,900))
  for(const v of ['front','left','45'])await save('recheck',v,1280)
  await grab('recheck')
  py('lipmeasure','recheck')
+ if(args.shadow)await verifyShadow(page)
  console.log('Review',join(out,'trial.humanoit'))
 }catch(e){console.log(e);process.exitCode=1}finally{await browser.close()}
