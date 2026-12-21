@@ -1,4 +1,5 @@
 import {Box3} from 'three'
+import {underLayer} from '../clothing/definitions.js'
 import {packWardrobe} from '../clothing/wardrobe.js'
 import {hasClothing} from '../clothing/visibility.js'
 import {CommandError} from '../automation/errors.js'
@@ -51,6 +52,7 @@ export function apparelBindings(ctx,nodes){
   const refs=nodes.previews.outputs
   const legacyClothing=look.clothing!==false&&hasClothing({...s,look,wardrobe:undefined})
   let base
+  const {meshTop,meshShorts}=underLayer(look,items)
   let heights
   const keys=new Map()
   function layerKey(item){
@@ -83,41 +85,49 @@ export function apparelBindings(ctx,nodes){
     const result={stamp,dependencyStamp,layerIds,motion:layers.some(i=>!!i.pattern||i.type==='projectGarment'),legacyClothing:parent&&legacyClothing}
     if(parent||!layers.every(layer=>heights.get(layer)))return result
     // Only independent, widely separated project pieces can be omitted.
-    // Keep a generous 15 cm margin for movement. Unknown, sewn, baked and
-    // coverage-changing supports retain their original stack dependency.
-    const relevant=keys.slice(first).filter((_,i)=>{
+    // Keep a generous 15 cm margin for movement. Unknown, sewn and baked
+    // supports retain their original stack dependency. A remote custom
+    // shirt can move in the stack without changing which base panels show.
+    const supports=keys.slice(first)
+    const relevant=supports.filter((_,i)=>{
       const item=items[first+i],box=heights.get(item)
-      if(!box||item.baseCoverage||layers.includes(item))return true
+      if(!box||layers.includes(item))return true
       return layers.some(layer=>{
         const other=heights.get(layer)
         return box.max.y+.15>=other.min.y&&other.max.y+.15>=box.min.y
       })
     })
-    result.fitStamp=await digest([...common,'worn-fit-1',relevant])
+    result.fitStamp='v2:'+await digest([...common,!!meshTop,!!meshShorts,relevant])
+    // Validate an earlier signature using exactly its original rules.
+    if(node.apparel?.fitStamp&&!node.apparel.fitStamp.startsWith('v2:')){
+      const previous=supports.filter((key,i)=>items[first+i].baseCoverage||relevant.includes(key))
+      result.previousFitStamp=await digest([...common,'worn-fit-1',previous])
+    }
     return result
   }
 }
 
 function matches(node,live){
   if(!live)return false
-  if(isPiece(node.id)&&node.status==='approved'&&node.apparel.dependencyStamp)
-    return node.apparel.dependencyStamp===live.dependencyStamp||
-      !!node.apparel.fitStamp&&!node.apparel.draft&&node.apparel.fitStamp===live.fitStamp
-  return node.apparel.stamp===live.stamp
+  const a=node.apparel
+  if(a.stamp===live.stamp)return true
+  if(!isPiece(node.id)||node.status!=='approved'||!a.dependencyStamp)return false
+  if(a.draft||!a.fitStamp||!live.fitStamp)return a.dependencyStamp===live.dependencyStamp
+  return a.fitStamp===live.fitStamp||a.fitStamp===live.previousFitStamp
 }
 
 // Upgrade legacy decisions only on an existing wizard write and only while
-// the entire original support stack still verifies. Never re-sign stale work.
+// the original decision still verifies. Never re-sign stale work.
 export async function retainVerifiedFits(ctx,nodes){
   let binding
   for(const node of Object.values(nodes)){
     const a=node.apparel
-    if(!isPiece(node.id)||node.status!=='approved'||!a?.dependencyStamp||a.fitStamp||a.draft||
+    if(!isPiece(node.id)||node.status!=='approved'||!a?.dependencyStamp||a.fitStamp?.startsWith('v2:')||a.draft||
       !ctx.s?.wardrobe?.items?.some(i=>a.layerIds?.includes(i.id)&&['projectGarment','projectProp'].includes(i.type)))continue
     binding??=apparelBindings(ctx,nodes)
     try{
       const live=await binding(node)
-      if(live.fitStamp&&a.dependencyStamp===live.dependencyStamp)
+      if(live.fitStamp&&matches(node,live))
         node.apparel={...a,fitStamp:live.fitStamp}
     }catch(error){if(!(error instanceof CommandError))throw error}
   }

@@ -132,6 +132,48 @@ test('a remote attachment can change after approval, never during review or afte
   await assert.rejects(confirm(),/Belt changed/)
 })
 
+test('replacing a remote shirt above the shoes preserves coverage but moving it into contact does not',async()=>{
+  const {ctx,nodes,piece,s,near,shoes,read,confirm}=accessories()
+  piece.title='Shoes'
+  near.item.baseCoverage='top'
+  s.wardrobe.items=[shoes.item,near.item]
+  piece.apparel=await read(piece,['shoes'])
+  piece.status='approved'
+  const prior=piece.apparel
+  near.item.regions.whole.material.color='#eeffee'
+  await confirm()
+  near.g.position.y=.25
+  await assert.rejects(confirm(),/Shoes changed/)
+  near.g.position.y=1.03
+  delete near.item.baseCoverage
+  await assert.rejects(confirm(),/Shoes changed/)
+  near.item.baseCoverage='top'
+  s.wardrobe.items.reverse()
+  await confirm()
+  delete near.item.baseCoverage
+  await assert.rejects(confirm(),/Shoes changed/)
+  near.item.baseCoverage='top'
+  // A stale first-generation approval cannot be upgraded by a fresh report.
+  piece.apparel={...prior,fitStamp:'stale'}
+  await retainVerifiedFits(ctx,nodes)
+  assert.equal(piece.apparel.fitStamp,'stale')
+  await assert.rejects(confirm(),/Shoes changed/)
+})
+
+test('a valid older fit is checked before upgrading on a normal update',async()=>{
+  const {ctx,nodes,piece,binding,prop,confirm}=accessories()
+  piece.apparel={...await binding(),fitStamp:'old'}
+  piece.status='approved'
+  const {previousFitStamp}=await binding()
+  assert.match(previousFitStamp,/^[a-f0-9]{64}$/)
+  piece.apparel.fitStamp=previousFitStamp
+  prop.item.regions.whole.fit.turn=10
+  await confirm()
+  await retainVerifiedFits(ctx,nodes)
+  assert.match(piece.apparel.fitStamp,/^v2:/)
+  await confirm()
+})
+
 test('saved approvals gain a local fit key only while the original dependencies match',async()=>{
   const {ctx,nodes,piece,binding,prop,confirm}=accessories()
   const {fitStamp,...legacy}=await binding()
