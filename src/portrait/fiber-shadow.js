@@ -1,4 +1,7 @@
 import * as T from 'three'
+import {atlasSampler,fiberAtlas,supportsFiberAtlas} from './fiber-atlas.js'
+import {fiberBlend,fiberInView,fiberTransfer,fiberPixels} from './fiber-culling.js'
+export {fiberBlend} from './fiber-culling.js'
 import {materialSource} from '../studio/material-variants.js'
 import {fiberState} from './fiber-light.js'
 
@@ -38,7 +41,9 @@ function fiberVolume(){
     film[j+3]+=alpha
   }
   function add(mesh,withFilm){
-    const state=fiberState(mesh),{points:p,widths}=state
+    const state=fiberState(mesh)
+    state.pose?.sync()
+    const {points:p,widths}=state
     const {uv,color}=mesh.geometry.attributes,tex=uv.array,col=color.array
     const strength=state.fiberRoot.value,transfer=withFilm?state.transfer:0
     if(!(strength||transfer))return
@@ -134,15 +139,20 @@ varying vec2 vFiberLight;
 varying vec4 vFiberCoat;
 `
 const vertex=`
-uniform highp sampler3D fiberField;
+${atlasSampler}
 uniform mat4 viewToFiber;
 uniform vec3 fiberKey, fiberOrigin, fiberSize;
 uniform float fiberBlend;
+#ifdef FIBER_ATLAS
+float fiberDepth(vec3 p){return fiberAtlas(p,1.).r;}
+vec4 fiberSample(vec3 p){return fiberAtlas(p,0.);}
+#else
 float fiberDepth(vec3 p){
   if(fiberBlend>0.)p.z=.5+.5*clamp(p.z,0.,1.);
   return textureLod(fiberField,p,0.).r;
 }
 vec4 fiberSample(vec3 p){return textureLod(fiberField,vec3(p.xy,.5*clamp(p.z,0.,1.)),0.);}
+#endif
 void fiberVisibility(vec3 p,vec3 normal){
   vFiberLight=vec2(1.);
   vFiberCoat=vec4(0.);
@@ -182,22 +192,28 @@ function compile(shader){
       reflectedLight.directSpecular*=vFiberLight.x;`)
 }
 
-// One fade for all eligible layers so areas of overlap keep their total
-// optical depth. Lashes and longer curves always keep their silhouette.
-export function fiberBlend(quality,pixelsPerMm){
-  if(quality==='high')return 0
-  const limit=quality==='low'?3.2:1.14
-  return 1-T.MathUtils.smoothstep(pixelsPerMm,.42*limit,limit)
-}
-
 export function fiberShadows(mesh,portrait){
   const source=mesh.material,before=mesh.onBeforeRender,base=source.onBeforeCompile
-  const inverse=new T.Matrix4(),viewport=new T.Vector4(),center=new T.Vector3(),target=center.clone()
+  const inverse=new T.Matrix4(),viewport=new T.Vector4(),target=new T.Vector3()
   const uniforms={
     fiberField:{value:null},viewToFiber:{value:new T.Matrix4()},
     fiberKey:{value:new T.Vector3()},fiberOrigin:{value:origin},fiberSize:{value:extent},fiberBlend:{value:0}
   }
-  let volume,previous=''
+  let volume,atlas,owner,previous=''
+  function release(){
+    volume?.dispose()
+    atlas?.dispose()
+    previous=''
+    volume=atlas=owner=null
+  }
+  function setAtlas(material,active){
+    if(!!material.defines.FIBER_ATLAS===active)return
+    if(active)material.defines.FIBER_ATLAS=1
+    else delete material.defines.FIBER_ATLAS
+    material.needsUpdate=true
+    const original=materialSource(material)
+    if(original!==material)original.needsUpdate=true
+  }
   const meshes=[]
   source.onBeforeCompile=function(shader,renderer){
     base.call(this,shader,renderer)
@@ -206,7 +222,7 @@ export function fiberShadows(mesh,portrait){
     Object.assign(shader.uniforms,uniforms)
     if(source.defines.FACIAL_FIBERS)compile(shader)
   }
-  source.addEventListener('dispose',()=>volume?.dispose())
+  source.addEventListener('dispose',release)
 
   mesh.onBeforeRender=function(renderer,scene,camera,geometry,material,group){
     before.call(this,renderer,scene,camera,geometry,material,group)
@@ -215,7 +231,7 @@ export function fiberShadows(mesh,portrait){
     const face=portrait.face
     if(portrait.group.visible&&face.visible)face.traverseVisible(obj=>{
       const u=fiberState(obj)
-      if(!u?.points||!obj.material.visible||!camera.layers.test(obj.layers)||!obj.geometry.drawRange.count)return
+      if(!(u?.pose||u?.points)||!obj.material.visible||!fiberInView(camera,obj)||!obj.geometry.drawRange.count)return
       u.fiberFade.value=0
       if(!u.fiberDebug.value&&obj.userData.fiberLayer!=='lash')meshes.push(obj)
     })
@@ -231,24 +247,24 @@ export function fiberShadows(mesh,portrait){
     inverse.copy(face.matrixWorld).invert()
     uniforms.viewToFiber.value.multiplyMatrices(inverse,camera.matrixWorld)
     renderer.getCurrentViewport(viewport)
-    center.set(0,1.57,.09).applyMatrix4(face.matrixWorld).applyMatrix4(camera.matrixWorldInverse)
-    const px=.0005*viewport.w*Math.abs(camera.projectionMatrix.elements[5])*face.matrixWorld.getMaxScaleOnAxis()/
-      (camera.isOrthographicCamera?1:Math.max(.0001,-center.z))
+    const px=fiberPixels(face,camera,viewport)
     const fade=fiberBlend(fiberState(meshes[0]).quality,px)
     uniforms.fiberBlend.value=fade
-    let key=fade>0?'film':'shadow'
+    if(owner!==renderer){
+      release()
+      owner=renderer
+      if(supportsFiberAtlas(renderer))atlas=fiberAtlas(renderer,extent,origin,scale,fiberState)
+    }
+    let key=atlas?'atlas':fade>0?'film':'shadow'
     for(const obj of meshes){
       const state=fiberState(obj)
-      // Keep projecting tips and long authored guides in geometry even
-      // if the nominal style is short. Fade through the trim boundary.
-      const reach=Math.max(state.length,(state.reach??0)*1000)
-      state.transfer=state.fiberShadowOnly.value?0:1-T.MathUtils.smoothstep(reach,8,12)
+      state.transfer=fiberTransfer(state)
       state.fiberFade.value=state.transfer*fade
       state.renderer=renderer
       state.frame=renderer.info.render.frame
       state.camera=camera
       const g=obj.geometry
-      key+=[g.id,g.attributes.fiberTangent.version,g.attributes.color.version,obj.material.opacity,
+      key+=[g.id,state.pose?.version??g.attributes.fiberTangent.version,g.attributes.color.version,obj.material.opacity,
         state.fiberRoot.value,state.transfer].join(':')+'/'
       if(obj.matrixWorld.equals(face.matrixWorld))state.local=null
       else{
@@ -258,10 +274,17 @@ export function fiberShadows(mesh,portrait){
       }
     }
     if(key!==previous){
-      volume??=fiberVolume()
-      uniforms.fiberField.value=volume.update(meshes,fade>0)
+      let field=atlas?.update(meshes,camera)
+      if(!field){
+        atlas?.dispose()
+        atlas=null
+        volume??=fiberVolume()
+        field=volume.update(meshes,fade>0)
+      }
+      uniforms.fiberField.value=field
       previous=key
     }
+    setAtlas(material,!!atlas)
     const dir=uniforms.fiberKey.value
     let keyLight
     scene.traverseVisible(light=>{
@@ -274,6 +297,7 @@ export function fiberShadows(mesh,portrait){
     }else dir.set(0,0,1)
     for(const obj of meshes){
       const state=fiberState(obj)
+      setAtlas(obj.material,!!atlas)
       state.fiberField.value=uniforms.fiberField.value
       state.fiberCellSize.value.copy(extent)
       state.fiberGrid.value.set(origin.x,origin.y,origin.z,scale)

@@ -118,7 +118,17 @@ function apply(result,segment,d,dx,dy,dz,photo){
 // Distances, tangents and closest-root choice all use the full 3D surface.
 const cell=v=>Math.floor(v/.012)
 const key=(x,y)=>x+1024*y
-function indexStroke(grid,stroke){
+function guideCandidate(segment,x,y,z,id,index){
+  const {a,best}=segment
+  const d=(x-a[0])**2+(y-a[1])**2+(z-a[2])**2
+  if(d<best||d===best&&(segment.id==null||id<segment.id)){
+    segment.best=d
+    segment.id=id
+    segment.index=index
+  }
+}
+
+function indexStroke(grid,stroke,selectGuide){
   const {points,tool}=stroke,radius=stroke.radius*.001
   for(let i=0;i<Math.max(1,points.length-1);i++){
     const a=points[i],b=points[i+1]??a
@@ -135,20 +145,31 @@ function indexStroke(grid,stroke){
       const id=key(k,j)
       if(!grid.has(id))grid.set(id,[])
       grid.get(id).push(segment)
+      if(tool==='guide')selectGuide?.(segment,id)
     }
-    if(tool==='guide')return
+    if(tool==='guide')return segment
   }
+}
+
+// The stroke and the invalidation pass must agree even at a hard edge.
+function offset(segment,x,y,z,out){
+  const {a,squared}=segment
+  const u=x-a[0],v=y-a[1],w=z-a[2]
+  const t=squared?Math.max(0,Math.min(1,(u*segment.x+v*segment.y+w*segment.z)/squared)):0
+  const r=u-t*segment.x,s=v-t*segment.y,h=w-t*segment.z
+  if(out){out.x=r;out.y=s;out.z=h}
+  return r*r+s*s+h*h
 }
 
 // Sample the photo field first so paint can fill its gaps. A guide is a
 // single follicle override. Call candidate once per eligible root before
 // sampling when guides is true, regardless of rendering order or quality.
-export function createGroomSampler(look,region){
-  const grid=new Map()
+export function createGroomSampler(look,region,selectGuide){
+  const grid=new Map(),delta={}
   sample.guides=false
   for(const stroke of look.faceGroom??[]){
     if(stroke.region!==region||stroke.strength===0)continue
-    indexStroke(grid,stroke)
+    indexStroke(grid,stroke,selectGuide)
     if(stroke.tool==='guide')sample.guides=true
   }
   sample.candidate=(position,id)=>{
@@ -156,10 +177,7 @@ export function createGroomSampler(look,region){
     const bin=grid.get(key(cell(x),cell(y)))
     if(!bin)return
     for(const segment of bin){
-      if(segment.stroke.tool!=='guide')continue
-      const {a,best}=segment
-      const d=(x-a[0])**2+(y-a[1])**2+(z-a[2])**2
-      if(d<best||d===best&&(segment.id==null||id<segment.id)){segment.best=d;segment.id=id}
+      if(segment.stroke.tool==='guide')guideCandidate(segment,x,y,z,id)
     }
   }
   function sample(position,id,photo){
@@ -175,23 +193,70 @@ export function createGroomSampler(look,region){
         apply(result,closest,Math.sqrt(best),dx,dy,dz,photo)
         closest=null
       }
-      const {a,radius,squared,stroke}=segment
+      const {radius,stroke}=segment
       if(stroke.tool==='guide'){
         if(id!=null&&segment.id===id)apply(result,segment,0)
         continue
       }
-      const u=x-a[0],v=y-a[1],w=z-a[2]
-      const t=squared?Math.max(0,Math.min(1,(u*segment.x+v*segment.y+w*segment.z)/squared)):0
-      const r=u-t*segment.x,s=v-t*segment.y,h=w-t*segment.z
-      const d=r*r+s*s+h*h
+      const d=offset(segment,x,y,z,delta)
       if(d>=radius*radius||closest&&d>=best)continue
-      closest=segment;best=d;dx=r;dy=s;dz=h
+      closest=segment;best=d;dx=delta.x;dy=delta.y;dz=delta.z
     }
     if(closest)apply(result,closest,Math.sqrt(best),dx,dy,dz,photo)
     if(result.guide)result.guideLengthMm*=result.length
     return result
   }
   return sample
+}
+
+// Index all eligible candidates, including currently erased or sparse ones.
+// Keep immutable stroke keys since live edits can mutate a point in place.
+export function createSpatialGroom(candidates,region){
+  const bins=new Map()
+  for(let i=0;i<candidates.length;i++){
+    const {x,y}=candidates[i].position,id=key(cell(x),cell(y))
+    if(!bins.has(id))bins.set(id,[])
+    bins.get(id).push(i)
+  }
+  function selectGuide(segment,cellId){
+    for(const i of bins.get(cellId)??[]){
+      const {position:p,id}=candidates[i]
+      guideCandidate(segment,p.x,p.y,p.z,id,i)
+    }
+  }
+  let previous=[]
+  return function update(look,full){
+    const strokes=(look.faceGroom??[]).filter(s=>s.region===region&&s.strength)
+    const next=strokes.map(({tool,radius,strength,softness,value,points})=>
+      JSON.stringify({tool,radius,strength,softness,value,points}))
+    const sample=createGroomSampler({faceGroom:strokes},region,selectGuide)
+    const dirty=full?null:new Set()
+    if(!full){
+      // Undo, replacing a path, reordering, and mirrored strokes can all
+      // change the old footprint as well as the new one.
+      let start=0,a=previous.length,b=next.length
+      while(start<a&&start<b&&previous[start]===next[start])start++
+      while(a>start&&b>start&&previous[a-1]===next[b-1]){a--;b--}
+      const grid=new Map()
+      function invalidate(stroke){
+        const guide=indexStroke(grid,stroke,selectGuide)
+        if(guide?.index!=null)dirty.add(guide.index)
+      }
+      for(let i=start;i<a;i++)invalidate(JSON.parse(previous[i]))
+      for(let i=start;i<b;i++)invalidate(strokes[i])
+      for(const [cellId,segments] of grid)for(const i of bins.get(cellId)??[]){
+        const {x,y,z}=candidates[i].position
+        for(const segment of segments){
+          const {radius,stroke}=segment
+          if(stroke.tool==='guide'||offset(segment,x,y,z)>=radius*radius)continue
+          dirty.add(i)
+          break
+        }
+      }
+    }
+    previous=next
+    return {sample,dirty}
+  }
 }
 
 // Convert the UI's percentages and degrees only once at the boundary.

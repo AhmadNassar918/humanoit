@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {atlasSampler} from './fiber-atlas.js'
+import {fiberPoseGLSL,poseRibbon} from './fiber-pose.js'
 import {groomVisibility} from './fiber-visibility.js'
 import {applyLashSlot} from '../studio/material-slots.js'
 
@@ -150,8 +152,12 @@ const project=`
   if(fiberCellSize.x>0.){
     vec3 cell=((viewToFiber*mvPosition).xyz-fiberGrid.xyz)*fiberGrid.w+.5;
     vec3 coord=cell/fiberCellSize;
+    #ifdef FIBER_ATLAS
+    float depth=fiberAtlas(coord,1.).r;
+    #else
     if(textureSize(fiberField,0).z>int(fiberCellSize.z))coord.z=.5+.5*clamp(coord.z,.0,1.);
     float depth=textureLod(fiberField,coord,0.).r;
+    #endif
     visibility=.4+.6*exp(-2.9*depth);
   }
   vFiberContact=vec4(shift,spread,contact,visibility);
@@ -239,14 +245,22 @@ const coverage=`
   if(diffuseColor.a+shade<.0001)discard;
 `
 
-function compile(shader,uniforms){
+function compile(shader,uniforms,pose){
+  if(pose){
+    Object.assign(shader.uniforms,pose.uniforms)
+    shader.vertexShader=fiberPoseGLSL+shader.vertexShader
+      .replace('#include <beginnormal_vertex>',poseRibbon)
+      .replace('#include <begin_vertex>','vec3 transformed=center.xyz+fiberOffset.xyz;')
+  }
   Object.assign(shader.uniforms,uniforms)
   shader.vertexShader=varying+`
-    attribute vec4 fiberOffset;
-    attribute vec4 fiberTangent;
+    #ifndef FIBER_POSE
+      attribute vec4 fiberOffset;
+      attribute vec4 fiberTangent;
+    #endif
     uniform vec3 fiberKeyVS, fiberCellSize;
     uniform vec4 fiberGrid;
-    uniform highp sampler3D fiberField;
+    ${atlasSampler}
     uniform mat4 viewToFiber;
     uniform vec4 fiberViewport;
   `+shader.vertexShader.replace('#include <project_vertex>',project)
@@ -288,7 +302,7 @@ export function lightFibers(mesh,look,layer){
     const mat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,depthWrite:false})
     mat.name='Facial fibers · '+layer
     mat.forceSinglePass=true
-    mat.onBeforeCompile=shader=>compile(shader,uniforms)
+    mat.onBeforeCompile=shader=>compile(shader,uniforms,u.pose)
     mat.customProgramCacheKey=()=>'facial-fibers'
     const after=mesh.onAfterRender
     let fullCount

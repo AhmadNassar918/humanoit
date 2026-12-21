@@ -1,7 +1,7 @@
 import {Vector3} from 'three'
 import {random,sat,smooth,bell,lerp} from './surface.js'
 import {lipBounds} from './pigment.js'
-import {createGroomSampler} from './face-groom.js'
+import {createGroomSampler,createSpatialGroom} from './face-groom.js'
 import {samplePhoto} from './photo-field.js'
 
 // A coarse clump carries its own coverage, lay and length, with smaller
@@ -163,22 +163,18 @@ function flow(anchor,root,edit,drape){
   return weights
 }
 
-export function activeFacialRoots(anchor,candidates,look,layer){
-  const roots=[],shavedRoots=[],sites=[]
-  const sample=createGroomSampler(look,layer)
-  if(sample.guides)for(const r of candidates)sample.candidate(r.position,r.id)
+function rootEvaluator(anchor,look,layer,sample,eligible){
   const coverage=density(look,layer),vary=look[layer+'Variation']*.01
   const length=layer==='mustache'&&look.mustacheLengthMm<0?Math.min(30,look.beardLengthMm):look[layer+'LengthMm']
   const maxLength=layer==='mustache'?30:layer==='beard'?60:4
-  let longest=0
-  for(const candidate of candidates){
+  return function evaluate(candidate,i){
     const {id,field,position,j,k,l,u,v,rank}=candidate
     const photo=layer!=='fuzz'&&samplePhoto(look,layer,field.side,Math.abs(position.x)*1000,position.y*1000-1600)
     const edit=sample(position,id,photo?{density:photo.density,direction:[field.side*photo.dx,photo.dy,0],weight:photo.confidence}:undefined)
     const base=coverage(field)*field.cover
     const amount=base*edit.density
-    if(base>0&&(rank<base*Math.max(1,edit.density)||edit.guide))sites.push(position)
-    if(!(amount>0)||rank>=amount&&!edit.guide)continue
+    eligible[i]=base>0&&(rank<base*Math.max(1,edit.density)||edit.guide)
+    if(!(amount>0)||rank>=amount&&!edit.guide)return
     const rng=random(Math.imul(id+1,0x85ebca6b))
     const seed=rng(),noise=()=>2*rng()-1
     const clump=field.clump??0,lay=field.lay??0
@@ -190,10 +186,7 @@ export function activeFacialRoots(anchor,candidates,look,layer){
     const direction=look[layer+'Direction']*Math.PI/180
     const drape=layer==='beard'?smooth(2.2,7,reach)*free*Math.cos(direction):0
     const root={id,j,k,l,u,v,guide:!!edit.guide,seed,diameter,gray:edit.gray,reach,flow:flow(anchor,candidate,edit,drape)}
-    if(!reach){
-      shavedRoots.push(root)
-      continue
-    }
+    if(!reach)return root
     const curl=look[layer+'Curl']*.01
     root.clearance=free*smooth(.35,.95,reach)
     root.pitch=field.lift+.94*(look[layer+'Lift']*.01-.2)+vary*(.78*noise()+.49*clump)+edit.elevation
@@ -203,8 +196,60 @@ export function activeFacialRoots(anchor,candidates,look,layer){
     root.turn=free*curl*(.58*field.side+3*noise()+4*lay)
     root.wave=free*curl*(.35+.65*vary)*noise()
     root.ripple=drape*Math.min(.65,2.6*curl)*(.55+vary*noise())
-    longest=Math.max(longest,reach)
-    roots.push(root)
+    return root
+  }
+}
+
+function collect(candidates,resolved,eligible,priorSites){
+  const roots=[],shavedRoots=[],sites=priorSites??[]
+  let longest=0
+  for(let i=0;i<candidates.length;i++){
+    if(!priorSites&&eligible[i])sites.push(candidates[i].position)
+    const root=resolved[i]
+    if(!root)continue
+    if(!root.reach)shavedRoots.push(root)
+    else{
+      roots.push(root)
+      longest=Math.max(longest,root.reach)
+    }
   }
   return {roots,shavedRoots,longest,sites}
+}
+
+export function activeFacialRoots(anchor,candidates,look,layer){
+  const sample=createGroomSampler(look,layer)
+  if(sample.guides)for(const r of candidates)sample.candidate(r.position,r.id)
+  const eligible=new Uint8Array(candidates.length)
+  const resolved=candidates.map(rootEvaluator(anchor,look,layer,sample,eligible))
+  return collect(candidates,resolved,eligible)
+}
+
+// baseKey covers global controls and the reference photo. Brush changes
+// replay the full ordered field only at candidates touched by the edit.
+export function createFacialRootUpdater(anchor,layer){
+  let source,key,groom,eligible,resolved,sites
+  return function update(candidates,look,baseKey){
+    const full=source!==candidates||key!==baseKey
+    if(source!==candidates){
+      source=candidates
+      groom=createSpatialGroom(candidates,layer)
+      eligible=new Uint8Array(candidates.length)
+    }
+    key=baseKey
+    const {sample,dirty}=groom(look,full)
+    const evaluate=rootEvaluator(anchor,look,layer,sample,eligible)
+    const changed=full?null:[]
+    if(full){
+      resolved=candidates.map(evaluate)
+      sites=null
+    }else for(const i of dirty){
+      const before=eligible[i]
+      resolved[i]=evaluate(candidates[i],i)
+      if(before!==eligible[i])sites=null
+      changed.push(candidates[i].id)
+    }
+    const result=collect(candidates,resolved,eligible,sites)
+    sites=result.sites
+    return {...result,changed}
+  }
 }

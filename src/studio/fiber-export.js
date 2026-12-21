@@ -1,4 +1,5 @@
 import {BufferAttribute,BufferGeometry,DoubleSide,Matrix4,Mesh,MeshStandardMaterial,Quaternion,SkinnedMesh,Vector3} from 'three'
+import {fiberState} from '../portrait/fiber-light.js'
 import {faceRootLookup} from './fiber-roots.js'
 
 export function fiberOutput(look){
@@ -189,6 +190,7 @@ export function facialHairExport(look,body,skin,skeleton,bind,fit){
     manifest.layers.push(info)
     if(!count||projected)return
     if(verticesPerStrand!==2*(segments+1))throw Error('Facial hair binding and ribbon size disagree.')
+    fiberState(obj)?.pose?.sync()
     const geometry=ribbonGeometry(obj.geometry,count,segments,matrix)
     const color=geometry.attributes.color
     const transparent=obj.material.opacity<1||color.itemSize===4&&color.array.some((v,i)=>i%4===3&&v<1)

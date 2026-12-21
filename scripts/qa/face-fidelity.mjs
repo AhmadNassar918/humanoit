@@ -1,4 +1,5 @@
 // node scripts/qa/face-fidelity.mjs http://127.0.0.1:5848/editor
+// Include live skin and GPU checks on a dev server with /editor.html?qa=1.
 // Run against an existing build. Save only to the disposable browser profile.
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
@@ -168,4 +169,34 @@ try{
   assert.ok(erased.equals(await sample()),'Undo should restore the saved stroke')
   await checkRender()
   console.log('Browser save, reload and editable stroke restoration passed')
+  if(url.pathname==='/editor.html'&&url.searchParams.get('qa')==='1'){
+    await button('Finish grooming').click()
+    const frames=await page.evaluate(async()=>{
+      const {stage,s}=window.humanoit
+      const {fiberState}=await import('/src/portrait/fiber-light.js')
+      const {supportsFiberAtlas}=await import('/src/portrait/fiber-atlas.js')
+      const mesh=stage.scene.getObjectByName('Beard'),state=fiberState(mesh)
+      const gl=stage.renderer.getContext(),atlas=supportsFiberAtlas(stage.renderer)
+      const samples=[]
+      for(const jawOpen of [0,.36,.7,.36,0]){
+        s.head.expression={jawOpen}
+        window.humanoit.draw()
+        await new Promise(resolve=>requestAnimationFrame(resolve))
+        samples.push({
+          pose:state.pose?.version,vertex:mesh.geometry.attributes.position.version,
+          field:state.fiberField.value?.name,error:gl.getError()
+        })
+      }
+      return {atlas,samples}
+    })
+    const {samples}=frames
+    assert.ok(samples.every(r=>r.error===0))
+    assert.ok(samples.at(-1).pose>samples[0].pose,'Jaw motion should advance GPU deformations')
+    if(frames.atlas){
+      assert.ok(samples.every(r=>r.field==='Facial fiber atlas'),'GPU shadow volume unavailable')
+      assert.ok(samples.every(r=>r.vertex===samples[0].vertex),'Live animation rebuilt CPU ribbon positions')
+    }
+    await checkRender()
+    console.log('GPU pose and '+(frames.atlas?'GPU':'fallback')+' shadows passed')
+  }
 }finally{await browser.close()}

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {fiberPoseGLSL,poseMark} from './fiber-pose.js'
 import {groomVisibility} from './fiber-visibility.js'
 import {fiberState} from './fiber-light.js'
 
@@ -13,13 +14,20 @@ export function follicleMesh(face,name){
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
     uniforms:{rootStrength:{value:0},stubbleShade:{value:0},inspect:{value:false}},
     vertexShader:`
+      #ifdef FIBER_POSE
+        ${fiberPoseGLSL}
+      #endif
       attribute vec3 attenuation;
       varying vec2 disk;
       varying vec3 ink;
       void main(){
         disk=uv*2.-1.;
         ink=attenuation;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        #ifdef FIBER_POSE
+          ${poseMark}
+        #else
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        #endif
       }`,
     fragmentShader:`
       uniform float rootStrength,stubbleShade;

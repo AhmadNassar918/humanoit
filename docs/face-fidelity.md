@@ -93,3 +93,13 @@ With **Face fidelity** on, pause playback and turntable. Allow editor control an
 The default `auto` region selects layers under the path, falling back to fuzz where no coarser hair is present. Check the returned `regions` or limit the brush to `brows`, `beard`, `mustache` or `fuzz`. Set `radiusMm`, `strength` and `softness` (0 for a hard edge, 100 for full feathering). Use `erase` to remove roots and `restore` to blend back the original density. A soft restore can leave a partial effect at the edges. For an exact reversal use Undo. A mirrored pass is part of the same Undo step.
 
 Use `preview:true` to check skin hits before applying. After applying, `rootDelta` reports the change in root count. Negative values mean roots were removed. Hairs from neighboring roots can still cross an erased area. Capture again after each edit and inspect the result. To remove an earlier stroke, call `humanoit_list_face_groom`, then `humanoit_clear_face_groom` with the listed `index`, `region` and `revision` as `expected`. Omit `index` only to clear the entire region.
+
+## How live hair updates
+
+The studio uses WebGL 2. The CPU evaluates the fitted face and checks skin clearance. For the beard, mustache and peach fuzz, the GPU uses the changing skin positions, triangle bindings and saved curve shapes to move the strands and follicle marks. Brows and lashes have separate CPU attachment calculations. The vertex and fragment shaders handle screen width, coverage and lighting.
+
+On devices with renderable half-float textures and the required point size, the GPU builds a volume for light attenuation and distant pigment. A CPU volume is available when the render target is unsupported. Fully faded short hair can leave the studio draw list while still contributing to the skin. Long tips, inspection views and exports retain their own geometry.
+
+A local brush change reevaluates growth on the previous and new stroke footprints. Changes to global controls or the fitted photo can affect the whole region. Picking, projection and export can request the physical ribbon geometry on demand. No GPU-specific buffer is stored in the project.
+
+For a local development check, start the editor with the character runtime available. Run `node scripts/qa/face-fidelity.mjs 'http://127.0.0.1:5872/editor.html?qa=1'` with the port of your development server. The disposable browser checks region selection, Undo, reload and jaw motion. On the GPU volume path, it also checks that jaw motion leaves the CPU ribbon vertex buffer unchanged.

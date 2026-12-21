@@ -4,18 +4,35 @@ import {follicleMesh,tintFollicle,poseFollicle,showFollicles} from './fiber-cont
 import {ribbonGeometry} from './fiber-ribbon.js'
 import {smooth} from './surface.js'
 import {fidelitySettings} from './fidelity-settings.js'
-import {fiberColor,lightFibers,updateFiberFrame} from './fiber-light.js'
-import {activeFacialRoots,plantFacialRoots} from './facial-roots.js'
+import {gpuPose} from './fiber-pose.js'
+import {fiberState,fiberColor,lightFibers,updateFiberFrame} from './fiber-light.js'
+import {createFacialRootUpdater,plantFacialRoots} from './facial-roots.js'
 
 const names={beard:'Beard',mustache:'Mustache',fuzz:'Peach fuzz'}
 
 // Integrate a varying unit heading at segment midpoints so bending keeps
 // the requested arc length. Cache the center and both components of the
 // transverse radius in the root frame. No trig or noise during playback.
-function localPaths(roots,segments,taper){
-  const path=new Float32Array(roots.length*(segments+1)*6)
+function localPaths(roots,segments,taper,state){
+  const stride=(segments+1)*6,path=new Float32Array(roots.length*stride)
+  const prior=state.segments===segments&&state.taper===taper?state.path:null
   let k=0
-  for(const r of roots){
+  for(let i=0;i<roots.length;i++){
+    const r=roots[i]
+    // A local edit retains the objects outside the stroke. Copy contiguous
+    // runs even if preceding roots were shaved or restored. No curve data
+    // from the prior pose or an earlier segment resolution is reused.
+    const index=r.pathIndex
+    if(prior&&index!==undefined&&state.all[index]===r){
+      let n=1
+      while(i+n<roots.length&&state.all[index+n]===roots[i+n])n++
+      path.set(prior.subarray(index*stride,(index+n)*stride),k)
+      if(index!==i)for(let j=0;j<n;j++)roots[i+j].pathIndex=i+j
+      k+=n*stride
+      i+=n-1
+      continue
+    }
+    r.pathIndex=i
     const step=r.reach*.001/segments
     let x=0,y=0,z=0
     for(let j=0;j<=segments;j++){
@@ -45,6 +62,8 @@ function localPaths(roots,segments,taper){
       path[k++]=-.5*width*Math.sin(turn);path[k++]=.5*width*Math.cos(turn);path[k++]=width
     }
   }
+  state.segments=segments
+  state.taper=taper
   return path
 }
 
@@ -52,8 +71,12 @@ function binding({id,j,k,l,u,v,guide,diameter}){return {id,j,k,l,u,v,guide,diame
 
 function build(state,anchor,candidates,look){
   const {mesh,dots,layer}=state
-  const {roots,shavedRoots,longest,sites}=activeFacialRoots(anchor,candidates,look,layer)
-  groomSites(mesh,layer,sites)
+  const update=state.updateRoots??=createFacialRootUpdater(anchor,layer)
+  const {roots,shavedRoots,longest,sites}=update(candidates,look,shapeKey(look,layer,false))
+  if(sites!==state.sites){
+    groomSites(mesh,layer,sites)
+    state.sites=sites
+  }
   const segments=longest>16?8:longest>5?5:layer==='fuzz'?2:3
   const count=roots.length*(segments+1)
   const fibers={
@@ -65,10 +88,10 @@ function build(state,anchor,candidates,look){
   mesh.userData.faceFibers=fibers
   mesh.geometry.dispose()
   mesh.geometry=ribbonGeometry(roots.length,segments)
+  state.path=localPaths(roots,segments,look[layer+'Taper']*.01,state)
   state.all=roots.concat(shavedRoots)
   dots.geometry.dispose()
   dots.geometry=ribbonGeometry(state.all.length,1,true)
-  state.path=localPaths(roots,segments,look[layer+'Taper']*.01)
   const ids=new Set()
   for(const r of state.all)ids.add(r.j).add(r.k).add(r.l)
   state.rings=null
@@ -97,6 +120,15 @@ function build(state,anchor,candidates,look){
   }
   state.ids=Uint32Array.from(ids)
   state.scale=null
+  const lighting=fiberState(mesh)
+  lighting.pose=gpuPose(state,lighting,longest,localRise,poseCPU)
+  for(const obj of [mesh,dots]){
+    if(!!obj.material.defines.FIBER_POSE!==!!lighting.pose){
+      if(lighting.pose)obj.material.defines.FIBER_POSE=1
+      else delete obj.material.defines.FIBER_POSE
+      obj.material.needsUpdate=true
+    }
+  }
 }
 
 function paint({mesh,dots,all,layer},look){
@@ -140,9 +172,7 @@ function localRise(rings,coords,r,origin,e,f,normal){
 // rewrite a buffer in place. Compare actual coordinates after removing the
 // skull follower, skipping whole layers when only the eyes have moved.
 function pose(state,positions,local,scale){
-  const {mesh,dots,all,coords,path}=state
-  const origin=new T.Vector3(),e=new T.Vector3(),f=new T.Vector3(),normal=new T.Vector3()
-  const p=new T.Vector3(),forward=new T.Vector3(),side=new T.Vector3()
+  const {coords}=state,p=new T.Vector3()
   let changed=state.scale!==scale
   for(let j=0;j<state.ids.length;j++){
     const i=state.ids[j]
@@ -155,6 +185,15 @@ function pose(state,positions,local,scale){
   }
   if(!changed)return
   state.scale=scale
+  const gpu=fiberState(state.mesh).pose
+  if(gpu)gpu.update(scale)
+  else poseCPU(state)
+}
+
+function poseCPU(state){
+  const {mesh,dots,all,coords,path,scale}=state
+  const origin=new T.Vector3(),e=new T.Vector3(),f=new T.Vector3(),normal=new T.Vector3()
+  const p=new T.Vector3(),forward=new T.Vector3(),side=new T.Vector3()
   const {points,widths,roots,segments}=mesh.userData.faceFibers
   const {position,normal:out}=mesh.geometry.attributes,quad=dots.geometry.attributes.position
   let previous,k=0,rise=0
@@ -211,7 +250,7 @@ function pose(state,positions,local,scale){
   updateFiberFrame(mesh)
 }
 
-function shapeKey(look,layer){
+function shapeKey(look,layer,withStrokes=true){
   let density
   if(layer==='fuzz')density=[look.fuzzDensity]
   else if(layer==='beard')density=[look.beardDensity,look.beardChin,look.beardCheeks,look.beardSoulPatchDensity]
@@ -221,7 +260,8 @@ function shapeKey(look,layer){
     if(look.mustacheLengthMm<0)density.push(look.beardLengthMm)
   }
   const values=['LengthMm','DiameterMm','Lift','Direction','Variation','Curl','Taper'].map(k=>look[layer+k])
-  return JSON.stringify([density,values,look.faceGroom?.filter(s=>s.region===layer)??[],look.faceGroomPhoto?.[layer]])
+  return JSON.stringify([density,values,withStrokes?look.faceGroom?.filter(s=>s.region===layer)??[]:null,
+    look.faceGroomPhoto?.[layer],look.faceFidelity])
 }
 
 function colorKey(look,layer){
@@ -256,9 +296,16 @@ export function facialFibers(data,face,follower){
         face.add(mesh)
         state={mesh,layer,dots:follicleMesh(face,names[layer]),anchor:data.anchor,topology:data.topology,
           coords:new Float64Array(Math.min(data.anchor.length,24049*3))}
+        for(const obj of [mesh,state.dots]){
+          obj.raycast=function(ray,hits){
+            fiberState(mesh).pose?.sync()
+            T.Mesh.prototype.raycast.call(this,ray,hits)
+          }
+        }
         states.set(layer,state)
       }
       const {mesh,dots}=state
+      lightFibers(mesh,look,layer)
       const shape=shapeKey(look,layer),color=colorKey(look,layer)
       if(shape!==state.shape){
         let candidates=[]
@@ -271,7 +318,6 @@ export function facialFibers(data,face,follower){
       }
       if(shape!==state.shape||color!==state.color)paint(state,look)
       state.shape=shape;state.color=color
-      lightFibers(mesh,look,layer)
       mesh.visible=!!state.all.length
       showFollicles(dots,look,layer,mesh.userData.faceFibers)
       if(mesh.visible)pose(state,positions,local,head.scale??1)

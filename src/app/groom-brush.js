@@ -69,9 +69,16 @@ export function attachGroomBrush(ctx,brush,exit){
     return ready&&!ctx.loading&&!ctx.pending&&!ctx.fullImage&&!ctx.comparing&&
       !ctx.dom.finder.active&&!ctx.motion.active&&ctx.s.look.faceFidelity
   }
-  function pick(e){
+  function pick(e,intermediate=false){
+    const hit=sample(e,intermediate)
+    if(!intermediate&&!hit){
+      ring.hidden=core.hidden=true
+      label.hidden=!warning
+    }
+    return hit
+  }
+  function sample(e,intermediate){
     const {clientX:x,clientY:y}=e
-    ring.hidden=core.hidden=label.hidden=true
     warning=null
     const element=drag?.element??e.currentTarget
     if(!usable(element)||e.altKey||!ctx.body.head.picker)return
@@ -97,13 +104,18 @@ export function attachGroomBrush(ctx,brush,exit){
     else if(!layers.includes(target)){
       warning=layers.length?'Switch to '+regions[layers[0]]+' or Auto':'No roots here · increase radius'
     }
-    label.hidden=false
     if(drag&&!warning){
       if(brush.region==='auto'&&brush.tool!=='guide')for(const key of layers)drag.layers.add(key)
       else drag.layers.add(target)
       if(drag.layers.size>1)drag.layers.delete('fuzz')
     }
-    label.textContent=warning||(drag?[...drag.layers].map(k=>regions[k]).join(' + ')+' · Preview':regions[target])
+    // Sample the whole gesture, but only update the overlay at its tip.
+    // Toggling hidden before elementFromPoint forces a layout per sample.
+    const point={point:hit.point,radius,target,x:x-rect.left,y:y-rect.top}
+    if(intermediate)return warning?undefined:point
+    const text=warning||(drag?[...drag.layers].map(k=>regions[k]).join(' + ')+' · Preview':regions[target])
+    if(label.textContent!==text)label.textContent=text
+    if(label.hidden)label.hidden=false
     label.style.color=warning?'#ffc49c':'white'
     label.style.left=Math.min(x+12,rect.left+rect.width-170)+'px'
     label.style.top=(y-radius>rect.top+35?y-radius-32:y+radius+10)+'px'
@@ -117,10 +129,10 @@ export function attachGroomBrush(ctx,brush,exit){
     if(softness){
       const size=Math.max(2,diameter)+'px'
       Object.assign(core.style,{left:x+'px',top:y+'px',width:size,height:size})
-      core.hidden=false
+      if(core.hidden)core.hidden=false
     }
-    ring.hidden=false
-    return {point:hit.point,radius,target,x:x-rect.left,y:y-rect.top}
+    if(ring.hidden)ring.hidden=false
+    return point
   }
 
   // Preview the precise gesture without rebuilding the whole portrait on
@@ -180,7 +192,7 @@ export function attachGroomBrush(ctx,brush,exit){
         const x=drag.last.x+rect.left,y=drag.last.y+rect.top
         const dx=e.clientX-x,dy=e.clientY-y
         const steps=groomSteps(dx,dy)
-        for(let i=1;i<steps;i++)append(pick({clientX:x+dx*i/steps,clientY:y+dy*i/steps}))
+        for(let i=1;i<steps;i++)append(pick({clientX:x+dx*i/steps,clientY:y+dy*i/steps},true))
       }
       append(pick(e),end)
       if(!end)return

@@ -350,3 +350,21 @@ test('soft erasure removes the same beard and mustache roots from contact tint a
     assert.deepEqual(shadow(),before)
   }
 })
+
+test('cached paths survive removal, regrowth and changes in segment count exactly',()=>{
+  const {draw,layer}=fixture()
+  const p=[.046,1.528,.096],brush={region:'beard',radius:5,strength:100,softness:0}
+  const erase=groomStrokes([[p]],{...brush,tool:'erase'})
+  const length=groomStrokes([[p]],{...brush,tool:'length',length:200})
+  const comb=groomStrokes([[p,[.041,1.527,.096]]],{...brush,tool:'comb'})
+  const grow=groomStrokes([[p]],{...brush,tool:'restore'})
+  for(const faceGroom of [[],erase,[...erase,...grow],comb,[...comb,...length],length,[],erase,[]]){
+    const settings={faceGroom,beardLengthMm:4,beardVariation:0}
+    const reference=fixture()
+    assert.deepEqual(draw(settings),reference.draw(settings))
+    for(const key of ['position','normal','color','fiberOffset','fiberTangent']){
+      assert.deepEqual(layer('beard').geometry.attributes[key].array,
+        reference.layer('beard').geometry.attributes[key].array)
+    }
+  }
+})
