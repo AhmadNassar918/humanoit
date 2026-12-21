@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto'
 import {mkdtemp,readFile,readdir,realpath,rm,writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {install,parseArgs,plan,setEnvValue} from '../../scripts/local-setup.mjs'
+import {insideCheckout,install,parseArgs,plan,setEnvValue} from '../../scripts/local-setup.mjs'
 import {loadIsolated} from '../../scripts/character-runtime/isolated.mjs'
 import {mountMaterials} from '../../scripts/character-runtime/material-routes.mjs'
 import {maskNames} from '../../src/portrait/mask-source.js'
@@ -103,4 +103,17 @@ test('setEnvValue replaces or appends one key and keeps other lines',()=>{
 test('parseArgs reads the options and rejects unknown ones',()=>{
   assert.deepEqual(parseArgs(['--home','/h','--source=https://x','--yes']),{home:'/h',source:'https://x',yes:true})
   assert.throws(()=>parseArgs(['--force']),/Unknown option/)
+})
+
+test('plan ignores a name field in a manifest entry',()=>{
+  const {files}=remote()
+  files['model.json'].name='../../../victim'
+  assert.equal(plan({version:1,files}).CharacterRuntime[0].name,'model.json')
+})
+
+test('insideCheckout rejects the checkout and its folders but not a sibling',()=>{
+  assert.equal(insideCheckout('/work/app','/work/app'),true)
+  assert.equal(insideCheckout('/work/app/data','/work/app'),true)
+  assert.equal(insideCheckout('/work/app-data','/work/app'),false)
+  assert.equal(insideCheckout('/other','/work/app'),false)
 })

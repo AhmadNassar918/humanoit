@@ -4,7 +4,7 @@
 import {createHash} from 'node:crypto'
 import {mkdir,readFile,readdir,realpath,rename,stat,writeFile} from 'node:fs/promises'
 import {homedir} from 'node:os'
-import {basename,join,resolve} from 'node:path'
+import {basename,join,resolve,sep} from 'node:path'
 import {createInterface} from 'node:readline/promises'
 import {fileURLToPath} from 'node:url'
 
@@ -38,6 +38,10 @@ export function setEnvValue(text,key,value){
   return lines.join('\n').replace(/\n*$/,'\n')
 }
 
+export function insideCheckout(home,checkout){
+  return home===checkout||home.startsWith(checkout+sep)
+}
+
 export function plan(manifest){
   const files=manifest?.files
   if(manifest?.version!==1||!files||typeof files!=='object')throw Error('The manifest has an unexpected format.')
@@ -45,7 +49,7 @@ export function plan(manifest){
     const entry=files[name]
     if(!entry||!/^[0-9a-f]{64}$/.test(entry.sha256)||!Number.isInteger(entry.bytes))
       throw Error('The manifest has no valid entry for '+name+'.')
-    return {name,...entry}
+    return {name,bytes:entry.bytes,sha256:entry.sha256}
   })
   return {
     CharacterRuntime:pick(models),
@@ -122,11 +126,11 @@ async function main(){
     }
   }
   home=resolve(home.replace(/^~(?=\/|$)/,homedir()))
-  if(home.startsWith(root))throw Error('Choose a directory outside the checkout: '+home)
   const parent=await stat(resolve(home,'..')).catch(()=>null)
   if(!parent?.isDirectory())throw Error('The parent directory does not exist: '+resolve(home,'..'))
   // The loader rejects a path that has a symbolic link, so save the real path.
   home=join(await realpath(resolve(home,'..')),basename(home))
+  if(insideCheckout(home,await realpath(root)))throw Error('Choose a directory outside the checkout: '+home)
   console.log('Source: '+source+'\nTarget: '+home)
   await install({home,source})
   await writeEnv(home)
