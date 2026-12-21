@@ -6,6 +6,7 @@ import {thumbnail} from './photo.js'
 import {projectStore,recordVisit} from './project-catalog.js'
 import {projectAutosave} from './project-autosave.js'
 import {assistantRecovery} from './assistant-recovery.js'
+import {freeze,sameValue} from './snapshots.js'
 const selection='humanoit.workspace'
 
 export function previousWorkspace(){
@@ -40,19 +41,18 @@ export async function readWorkspaceProject(file,library,folderId=projectStore.id
 
 // Compare at project transitions and committed assistant edits. Solver output
 // is derived when targets are pinned. Camera navigation is not a character edit.
-function fingerprint(state){
-  const {solved,...doc}=state
-  if(!Object.keys(state.targets).length)doc.solved=solved
-  return JSON.stringify(doc)
-}
+const solvedOf=state=>Object.keys(state.targets).length?undefined:state.solved
+const sameDocument=(a,b)=>sameValue(a,b,'solved')&&sameValue(solvedOf(a),solvedOf(b))
 export function projectWorkspace(ctx){
   const clean=new WeakMap()
-  const dirty=signature=>!!ctx.origin?.migration||clean.has(ctx.origin)&&(signature??fingerprint(ctx.s))!==clean.get(ctx.origin)
-  const recovery=assistantRecovery(ctx,workspace,dirty,fingerprint)
-  const autosave=projectAutosave(ctx,()=>projectStore,recovery,fingerprint,bundle,commitAuto)
+  let lastDocument
+  const documentSnapshot=state=>(lastDocument=freeze(state,lastDocument))
+  const dirty=signature=>!!ctx.origin?.migration||clean.has(ctx.origin)&&!sameDocument(signature??ctx.s,clean.get(ctx.origin))
+  const recovery=assistantRecovery(ctx,workspace,dirty,documentSnapshot,sameDocument)
+  const autosave=projectAutosave(ctx,()=>projectStore,recovery,documentSnapshot,bundle,commitAuto,sameDocument)
   function mark(base=ctx.s){
     autosave.cancel()
-    clean.set(ctx.origin,fingerprint(base))
+    clean.set(ctx.origin,documentSnapshot(base))
     recovery.discard(ctx.origin)
   }
   function workspace(){
@@ -79,14 +79,14 @@ export function projectWorkspace(ctx){
     Object.assign(origin,{state:snapshot,id:saved.id,updated:saved.updated,file:saved.file,
       version:saved.version,folder,folderId})
     delete origin.migration
-    clean.set(origin,fingerprint(snapshot))
+    clean.set(origin,documentSnapshot(snapshot))
     const newer=dirty()
     if(newer)recovery.changed(true)
     else recovery.discard(origin)
     await remember()
     if(newer||dirty()){
       if(background){
-        await recovery.ensure(fingerprint(ctx.s))
+        await recovery.ensure(documentSnapshot(ctx.s))
         return
       }
       await recovery.flush()
