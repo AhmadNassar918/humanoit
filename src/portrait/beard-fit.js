@@ -23,6 +23,10 @@ export function beardPatch(look,fit,body){
   const faceGroom=[...retainedStrokes(look),...(fit.faceGroom??[]).filter(lower)]
   if(faceGroom.length>256)throw Error('Combined facial strokes exceed 256. Refit on this project to reserve room.')
   const patch={faceFidelity:true,faceGroom,faceGroomPhoto:{...look.faceGroomPhoto,beard,mustache}}
+  for(const key of ['beardSites','mustacheSites']){
+    delete patch.faceGroomPhoto[key]
+    if(fit.faceGroomPhoto[key]!==undefined)patch.faceGroomPhoto[key]=fit.faceGroomPhoto[key]
+  }
   if(!look.faceFidelity){
     patch.skinMotion=look.skinMotion??false
     patch.fuzzDensity=look.fuzzDensity??0

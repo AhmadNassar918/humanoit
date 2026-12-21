@@ -39,6 +39,7 @@ export async function importBeard(ctx,{source,expected,confirm},guard,revision,r
   const key=JSON.stringify([source,folder,version,expected,patch,sourceOcclusion,targetOcclusion])
   const retained=retainedStrokes(s.look).length
   const summary={retained,replaced:(s.look.faceGroom?.length??0)-retained,incoming:patch.faceGroom.length-retained,
+    perRootDensity:!!(patch.faceGroomPhoto.beardSites&&patch.faceGroomPhoto.mustacheSites),
     sourceHasFaceOcclusion:!!sourceOcclusion,targetHasFaceOcclusion:!!targetOcclusion,
     centerFill:patch.mustacheCenterFill,enablesFidelity:!s.look.faceFidelity}
   if(!confirm){

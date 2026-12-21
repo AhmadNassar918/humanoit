@@ -1,3 +1,4 @@
+import {fittedSites} from './beard-sites.js'
 import {applyGroomDye} from './face-groom.js'
 import {groomSites} from './groom-regions.js'
 import * as T from 'three'
@@ -352,7 +353,7 @@ function shapeKey(look,layer,withStrokes=true){
   }
   const values=['LengthMm','DiameterMm','Lift','Direction','Variation','Curl','Taper'].map(k=>look[layer+k])
   return JSON.stringify([density,values,withStrokes?look.faceGroom?.filter(s=>s.region===layer)??[]:null,
-    look.faceGroomPhoto?.[layer],look.faceFidelity,look.fiberSeed])
+    look.faceGroomPhoto?.[layer],fittedSites(look,layer)?.revision,look.faceFidelity,look.fiberSeed])
 }
 
 function colorKey(look,layer){
@@ -362,7 +363,7 @@ function colorKey(look,layer){
 
 export function facialFibers(data,face,follower){
   const states=new Map(),local=new T.Matrix4()
-  let lower,fine
+  let lower,extended,fine
   function hide(){
     for(const {mesh,dots} of states.values())mesh.visible=dots.visible=false
   }
@@ -408,7 +409,9 @@ export function facialFibers(data,face,follower){
           if(look.fuzzDensity>0)candidates=(fine??=plantFacialRoots(data,true)).fuzz
         }else if(look.beardDensity>0||look.beardMustacheDensity>0||look.beardSoulPatchDensity>0||
           layer==='beard'&&beardZones.some(zone=>look['beard'+zone+'Density']>0)){
-          candidates=(lower??=plantFacialRoots(data))[layer]
+          candidates=layer==='beard'&&fittedSites(look,layer)
+            ?(extended??=plantFacialRoots(data,false,true)).beard
+            :(lower??=plantFacialRoots(data))[layer]
         }
         build(state,data.anchor,candidates,look)
       }

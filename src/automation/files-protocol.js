@@ -10,11 +10,11 @@ const preset=z.enum(['rigged','animation','game'])
 const textureSize=z.literal([512,1024,2048,4096])
 export const commands={
   humanoit_import_beard_fit:{
-    description:'Preview a local photo fit from an authorized Projects .humanoit copy of this character. Read humanoit://beard. Supply expected from list_face_groom. Repeat with the returned confirm token to replace beard and mustache in one undo step. Groom only. Face occlusion stays on its original project. To keep a baked shadow open the reviewed trial with humanoit_open_project. No save. Requires control and project files.',
+    description:'Preview a local photo fit from an authorized Projects .humanoit copy of this character. Read humanoit://beard. Check perRootDensity for fitted beard and mustache sites. Supply expected from list_face_groom. Repeat with the returned confirm token to replace beard and mustache in one undo step. Groom only. Face occlusion stays on its original project. To keep a baked shadow open the reviewed trial with humanoit_open_project. No save. Requires control and project files.',
     inputSchema:z.strictObject({source:z.string().max(255).refine(file=>valid(file)&&file.endsWith('.humanoit')),
       expected:z.uuidv4(),confirm:z.uuidv4().optional()}),
     outputSchema:z.strictObject({applied:z.boolean(),revision:z.uuidv4(),confirm:z.uuidv4().optional(),centerFill:z.number().min(0).max(100),
-      sourceHasFaceOcclusion:z.boolean(),targetHasFaceOcclusion:z.boolean(),
+      perRootDensity:z.boolean(),sourceHasFaceOcclusion:z.boolean(),targetHasFaceOcclusion:z.boolean(),
       replaced:z.int().nonnegative(),incoming:z.int().nonnegative(),retained:z.int().nonnegative(),enablesFidelity:z.boolean()})
   },
   humanoit_list_projects:{

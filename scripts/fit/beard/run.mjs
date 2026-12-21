@@ -1,4 +1,4 @@
-import {shadowInputs,verifyShadow} from './shadow.mjs'
+import {shadowInputs,verifyShadow,collectHair} from './shadow.mjs'
 import {chromium} from 'playwright-core'
 import fs from 'node:fs'
 import {parseArgs} from 'node:util'
@@ -11,9 +11,9 @@ import {models} from '../../../services/package-catalog.mjs'
 
 const dir=dirname(fileURLToPath(import.meta.url))
 const options=Object.fromEntries(['project','photo','mask','weights','face','out','python','url'].map(k=>[k,{type:'string'}]))
-const {values:args}=parseArgs({options:{...options,shadow:{type:'boolean'},help:{type:'boolean'}}})
+const {values:args}=parseArgs({options:{...options,shadow:{type:'boolean'},'grid-only':{type:'boolean'},help:{type:'boolean'}}})
 if(args.help||!args.project||!args.photo||!args.out||!!args.mask===!!args.weights){
- console.log('node scripts/fit/beard/run.mjs --project source.humanoit --photo pair.png (--mask mask.png | --weights local.pt) --out NEW_DIR [--shadow] [--python python3] [--face face.task] [--url http://127.0.0.1:5173]')
+ console.log('node scripts/fit/beard/run.mjs --project source.humanoit --photo pair.png (--mask mask.png | --weights local.pt) --out NEW_DIR [--shadow] [--grid-only] [--python python3] [--face face.task] [--url http://127.0.0.1:5173]')
  process.exit(args.help?0:1)
 }
 const url=new URL(args.url??'http://127.0.0.1:5173')
@@ -80,7 +80,7 @@ try{
   const {captureViews,projectionKey}=await import('/src/automation/controls.js')
   const {photo}=await import('/src/app/photo.js')
   const {plantFacialRoots,rootCoverage}=await import('/src/portrait/facial-roots.js')
-  window.plant=()=>plantFacialRoots(lab.body)
+  window.plant=(extended=false)=>plantFacialRoots(lab.body,false,extended)
   window.coverage=rootCoverage
   globalThis.snap=(angle,n=1050)=>{
     let result
@@ -131,23 +131,59 @@ try{
  const fill=JSON.parse(fs.readFileSync('center.json'))
  const dat=await page.evaluate(center=>{
   const candidates=plant()
-  return {upper,positions:[...lab.model.positions.slice(0,24049*3)],anchor:[...lab.body.anchor.slice(0,24049*3)],
+  const row=(q,index)=>[q.id,q.j/3,q.k/3,q.l/3,q.u,q.v,index,coverage(q.field,center),q.rank,1-.88*(q.field.zones?.[2]??0)]
+  const ids=new Set(candidates.beard.map(q=>q.id))
+  const extra=plant(true).beard.filter(q=>!ids.has(q.id)).map(q=>row(q,0))
+  return {upper,extra,positions:[...lab.model.positions.slice(0,24049*3)],anchor:[...lab.body.anchor.slice(0,24049*3)],
    triangles:[...lab.body.triangles],roots:['beard','mustache'].flatMap((layer,index)=>
     candidates[layer].filter(q=>coverage(q.field,center)>0)
-     .map(q=>[q.id,q.j/3,q.k/3,q.l/3,q.u,q.v,index,coverage(q.field,center),q.rank]))}
+     .map(q=>row(q,index)))}
  },fill)
- fs.writeFileSync('stock.json',JSON.stringify(dat))
+ const {extra,...stock}=dat
+ fs.writeFileSync('stock.json',JSON.stringify(stock))
  py('project')
  py('fit')
  fs.copyFileSync('data.json','pass.json')
  await apply('pass','pass')
  py('refine','pass','corrected')
  py('contrast','pass','corrected')
- await apply('corrected','preview')
+ if(args['grid-only'])await apply('corrected','preview')
+ else{
+   // Keep the flow solver on its original sites. Extend the jaw for the
+   // density passes only. The IDs and random thresholds are deterministic.
+   stock.roots=stock.roots.concat(extra)
+   fs.writeFileSync('stock.json',JSON.stringify(stock))
+   py('project')
+   for(const stage of ['pilot','profile']){
+     py('sites',stage)
+     await apply(stage,stage)
+     const isFirst=stage==='pilot'
+     if(args.shadow){
+       await save('preview','front',1280)
+       await shadowInputs(page,save)
+       py('shadow')
+       py('package','source.humanoit','--shadow')
+       await page.evaluate(()=>loadFile('trial'))
+     }else if(isFirst)await collectHair(page)
+     if(isFirst){
+       fs.renameSync('hair.json','pilot-hair.json')
+       await save('pilot','front',1280)
+     }else await save('calibrated','left',1280)
+     if(args.shadow){
+       await page.evaluate(()=>loadFile('source'))
+       fs.unlinkSync('trial.humanoit')
+     }
+   }
+   py('sites','resolved')
+   await apply('resolved','preview')
+   py('sites','clearance')
+   if(fs.existsSync('clearance.json'))await apply('clearance','preview')
+ }
+
  if(args.shadow){
    await shadowInputs(page,save)
    py('shadow')
- }
+ }else if(!args['grid-only'])await collectHair(page)
  py('package','source.humanoit',...(args.shadow?['--shadow']:[]))
  await page.evaluate(async()=>{await loadFile('source');return loadFile('trial')})
  await new Promise(r=>setTimeout(r,900))
@@ -155,5 +191,11 @@ try{
  await grab('recheck')
  py('lipmeasure','recheck')
  if(args.shadow)await verifyShadow(page)
+ if(!args['grid-only']){
+   const metrics=JSON.parse(fs.readFileSync('recheck-metrics.json'))
+   if(metrics.upper_lip_tip_crossings||metrics.roots_on_lip)throw Error('Lip intrusions after fitting. Check alignment.')
+   await collectHair(page,'reopened-hair.json')
+   py('review')
+ }
  console.log('Review',join(out,'trial.humanoit'))
 }catch(e){console.log(e);process.exitCode=1}finally{await browser.close()}

@@ -1,3 +1,5 @@
+import {decodeBeardSites} from './beard-sites.js'
+
 // Small, editable groom fields in follicle space. No pixels, image locations
 // or detector landmarks travel with a preset. Each half stores row-major
 // triples of relative density and confidence-weighted tangent, in percent.
@@ -26,6 +28,16 @@ export function normalizeGroomPhoto(value){
     })
     if(!pair.some(Boolean)||pair.some((v,i)=>!v&&halves[i]!==null))return null
     fields[key]=pair
+  }
+  for(const layer of ['beard','mustache']){
+    const key=layer+'Sites',field=value[key]
+    if(field===undefined)continue
+    if(!fields[layer]?.every(Boolean)||!decodeBeardSites(field))return null
+    fields[key]={version:1,data:field.data.slice()}
+    if(layer==='mustache'&&field.centerFill!==undefined){
+      if(!Number.isFinite(field.centerFill)||field.centerFill<0||field.centerFill>100)return null
+      fields[key].centerFill=field.centerFill
+    }
   }
   // Sparse rows sorted by stable candidate ID. Each is a local density
   // multiplier, weighted direction, contributing view mask and lock ID.

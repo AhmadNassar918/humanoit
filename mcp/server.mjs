@@ -49,7 +49,7 @@ server.setRequestHandler(ReadResourceRequestSchema,async({params:{uri}})=>{
   return {contents:[{uri,mimeType:'text/markdown',text:await readGuide(name)}]}
 })
 server.setRequestHandler(ListPromptsRequestSchema,()=>({prompts:[
-  {name:'beard',description:'Fit beard and mustache from front and profile photos'},
+  {name:'beard',description:'Fit and verify per-root beard and mustache density from front and profile photos'},
   {name:'hair',description:'Fit an editable hairstyle from approved views'},
   {name:'humanoit',description:'How to work with a paired editor'}
 ]}))

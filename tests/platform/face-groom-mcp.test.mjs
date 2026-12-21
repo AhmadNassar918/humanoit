@@ -259,7 +259,11 @@ test('beard fit requires project access, a matching sculpt and a fresh preview b
   fit.look.beardCheeks=101
   await assert.rejects(run(),/Invalid beard coverage/)
   fit.look.beardCheeks=68
+  assert.equal((await run()).perRootDensity,false)
+  const sites={version:1,data:[Buffer.from([0,0,0,0,255,255,0]).toString('base64')]}
+  Object.assign(fit.look.faceGroomPhoto,{beardSites:sites,mustacheSites:sites})
   const preview=await run()
+  assert.equal(preview.perRootDensity,true)
   assert.equal(preview.sourceHasFaceOcclusion,true)
   assert.equal(preview.targetHasFaceOcclusion,false)
   assert.ok(commands[name].outputSchema.safeParse(preview).success)
@@ -268,6 +272,8 @@ test('beard fit requires project access, a matching sculpt and a fresh preview b
   assert.equal(result.applied,true)
   assert.equal(history.length,1)
   const {look}=ctx.s
+  assert.deepEqual(look.faceGroomPhoto.beardSites,sites)
+  assert.deepEqual(look.faceGroomPhoto.mustacheSites,{...sites,centerFill:91})
   assert.equal(look.mustacheCenterFill,91)
   for(const key of ['beardDensity','beardChin','beardCheeks','beardMustacheDensity','beardSoulPatchDensity'])
     assert.equal(look[key],fit.look[key])
@@ -292,6 +298,7 @@ test('offline MCP exposes the local beard guide, prompt and guarded import',asyn
   const {messages}=await client.getPrompt({name:'beard'})
   for(const text of [contents[0].text,messages[0].content.text]){
     assert.match(text,/scripts\/fit\/beard\/run.mjs/)
+    assert.match(text,/root-review[.]png/)
     assert.match(text,/humanoit_import_beard_fit/)
     assert.match(text,/--shadow/)
     assert.match(text,/humanoit_open_project/)

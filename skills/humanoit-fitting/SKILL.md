@@ -25,6 +25,7 @@ For a new fit start with [the first ten minutes](references/first-pass.md). It g
 | Evidence or symptom | First move |
 | --- | --- |
 | Standing figure, proportions or multiple body views | [Body](../humanoit-body/SKILL.md). Check front, profile and rear oblique together. |
+| Beard, mustache, stubble or facial hair gaps | [Photo beard fit](../humanoit-hair/references/beard.md). Fit the head and lips first. Compare the root sources and reopened groom in both views. |
 | Hairstyle, hairline, part, lock direction, dye or hair motion | [Hair](../humanoit-hair/SKILL.md). Check overall size, silhouette and shoulder fall in front and profile before individual locks or finish. |
 | Stylized proportions, illustrated head or Realistic / Anime preview | [Stylization](../humanoit-stylization/SKILL.md) or `humanoit://stylization`. Choose shape, head and fill independently. |
 | Line art, mismatched turnaround poses, ink or illustrated hair rendering | [Anime](../humanoit-anime/SKILL.md). Separate drawing calibration, face rig and viewport fill. |

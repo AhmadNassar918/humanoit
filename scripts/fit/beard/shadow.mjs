@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto'
 // Read the exact curves the editor generated, including local brush overrides.
 // No painting, renderer changes or writes to the user's active editor.
 export async function shadowInputs(page,save){
-  const {chart,hair}=await page.evaluate(async()=>{
+  const {chart}=await page.evaluate(async()=>{
     const {textureSlots}=await import('/src/studio/overrides.js')
     const {inheritSource}=await import('/src/studio/material-slots.js')
     const {look,attachments}=lab.s
@@ -22,6 +22,15 @@ export async function shadowInputs(page,save){
     if(!shade)throw Error('Missing head occlusion attribute.')
     const chart={base:[...body.baseIndex],tri:[...body.indices],uv:[...body.tileUV],
       shade:Array.from({length:shade.count},(_,i)=>shade.getX(i))}
+    return {chart}
+  })
+  fs.writeFileSync('chart.json',JSON.stringify(chart))
+  await collectHair(page)
+  for(const v of ['left','45'])await save('preview',v,1280)
+}
+
+export async function collectHair(page,file='hair.json'){
+  const hair=await page.evaluate(()=>{
     const hair=['Beard','Mustache'].flatMap(name=>{
       const mesh=lab.stage.figure.group.getObjectByName(name)
       const f=mesh?.userData.faceFibers
@@ -30,11 +39,9 @@ export async function shadowInputs(page,save){
         points:[...f.points],widths:[...f.widths],colors:[...f.colors]}]
     })
     if(!hair.length)throw Error('No facial strands to shade.')
-    return {chart,hair}
+    return hair
   })
-  fs.writeFileSync('chart.json',JSON.stringify(chart))
-  fs.writeFileSync('hair.json',JSON.stringify(hair))
-  for(const v of ['left','45'])await save('preview',v,1280)
+  fs.writeFileSync(file,JSON.stringify(hair))
 }
 
 export async function verifyShadow(page){

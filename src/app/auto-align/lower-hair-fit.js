@@ -126,6 +126,7 @@ export async function searchLowerHair(state,target,loss,render,step){
     if(visible.filter(q=>Math.abs(q.cell.x)<20).length>=6)base.beardChin=100
   }
   const faceGroomPhoto={...base.faceGroomPhoto,[region]:field}
+  delete faceGroomPhoto[region+'Sites']
   let best=state,end=start
   const density=lip?'beardMustacheDensity':'beardDensity'
   const value=Math.round(clamp(typical*145,35,92))
@@ -160,6 +161,7 @@ export function selectedHair(base,layers,selected){
     if(region==='mustache')look.mustacheLinked=false
     else for(const key of ['beardCheeks','beardChin'])if(source[key]!=null)look[key]=source[key]
     look.faceGroomPhoto={...look.faceGroomPhoto,[region]:source.faceGroomPhoto[region]}
+    delete look.faceGroomPhoto[region+'Sites']
   }
   return {...base,look,head:brows.head}
 }

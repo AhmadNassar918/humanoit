@@ -485,3 +485,26 @@ test('center fill opens only the upper lip gap and restores the same default fol
   draw({mustacheCenterFill:100,beardMustacheDensity:0})
   assert.equal(layer('mustache').visible,false)
 })
+
+test('per-root mustache calibration keeps center fill editable across saves',async()=>{
+  const {readFidelity}=await import('../../src/portrait/fidelity-file.js')
+  const {draw,layer}=fixture(true)
+  const roots=()=>layer('mustache').userData.faceFibers.roots
+  draw({mustacheCenterFill:100})
+  const rows=roots().map(r=>r.id).sort((a,b)=>a-b).map(id=>{
+    const row=Buffer.alloc(7)
+    row.writeUInt32LE(id)
+    row.writeUInt16LE(65535,4)
+    return row
+  })
+  const data=Buffer.concat(rows).toString('base64').match(/.{1,2048}/g)
+  const mustache=[Array(165).fill(0),Array(165).fill(0)]
+  const fit=readFidelity({faceFidelity:true,mustacheCenterFill:100,faceGroomPhoto:{mustache,mustacheSites:{version:1,data}}})
+  draw(fit)
+  const full=ids(roots())
+  const saved=readFidelity({...fit,mustacheCenterFill:0})
+  draw(saved)
+  assert.ok(roots().length<full.length)
+  draw({...saved,mustacheCenterFill:100})
+  assert.deepEqual(ids(roots()),full)
+})
