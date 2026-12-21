@@ -54,7 +54,15 @@ function zone(anchor,position,fuzz){
     // envelope, independent of the diagonal cheek line at each corner.
     const above=smooth(top+.5,top+2.6,y)*smooth(-40,-45,y-1.2*lock+2.2*bell(x/5))
     const cover=1.45*edge*above*smooth(29,22,x)*(.55+.45*smooth(0,5,x))*(1+.52*clump)
-    return {layer:'mustache',cover,side,sweep:.19+1.06*smooth(0,16,x),lift:.36,patch:0,cheek,
+    // The default part thins and lowers both halves at the philtrum.
+    // A dense reference can fill the gap on upper lip skin, never the
+    // nostrils, oral cavity or vermilion. Keep the legacy random stream.
+    let centerExtra=0
+    if(x<9&&z>120){
+      const fill=smooth(9,3,x)*smooth(-39.8,-42,y)*smooth(-52,-47,y)*smooth(top+1,top+3,y)
+      centerExtra=fill*Math.max(0,1.25-cover)
+    }
+    return {layer:'mustache',cover,centerExtra,side,sweep:.19+1.06*smooth(0,16,x),lift:.36,patch:0,cheek,
       clump,lay:lay*.75,depth:0,trim:.83+.17*smooth(0,9,x)}
   }
   const below=bottom-y
@@ -105,7 +113,7 @@ export function plantFacialRoots({anchor,triangles},fuzz=false){
       const rank=rng()*2
       p.copy(a).addScaledVector(e,u).addScaledVector(f,v)
       const field=zone(anchor,p,fuzz)
-      if(!field||!(field.cover>0))continue
+      if(!field||!(field.cover>0||field.centerExtra>0))continue
       const id=(i/3)*8192+2*n+Number(fuzz)
       layers[field.layer].push({j,k,l,u,v,id,position:p.clone(),field,rank,shell})
     }
@@ -224,6 +232,12 @@ function flow(anchor,root,edit,drape,reach){
   return weights
 }
 
+// Cache the additional sites once. Re-evaluate their weight alongside
+// density on each cut change, without resampling the whole lower face.
+export function rootCoverage(field,centerFill=0){
+  return field.centerExtra?field.cover+sat(centerFill*.01)*field.centerExtra:field.cover
+}
+
 function rootEvaluator(anchor,look,layer,sample,eligible){
   const coverage=density(look,layer),vary=look[layer+'Variation']*.01
   const trimRegion=layer==='beard'&&regional(look,'LengthMm')
@@ -236,7 +250,7 @@ function rootEvaluator(anchor,look,layer,sample,eligible){
     const {id,field,position,j,k,l,u,v,rank}=candidate
     const photo=layer!=='fuzz'&&samplePhoto(look,layer,field.side,Math.abs(position.x)*1000,position.y*1000-1600)
     const edit=sample(position,id,photo?{density:photo.density,direction:[field.side*photo.dx,photo.dy,0],weight:photo.confidence}:undefined)
-    const base=coverage(field)*field.cover
+    const base=coverage(field)*rootCoverage(field,look.mustacheCenterFill)
     const amount=base*edit.density
     eligible[i]=base>0&&(rank<base*Math.max(1,edit.density)||edit.guide)
     if(!(amount>0)||rank>=amount&&!edit.guide)return

@@ -72,6 +72,10 @@ For stylized proportions, a drawing or a render switch, read `humanoit://styliza
 - Send one small batch to `humanoit_set_controls`. Include each slider's last value as `expected`. A mismatch rejects the whole batch. Re-read and reconsider the edit instead of overwriting a human correction.
 - Repeat the same capture. Check the requested change in all views and check what should have stayed fixed. Use `humanoit_measurements` for physical dimensions. Stop when the goal is met or the next change needs the user's judgment.
 
+## Fit facial hair from a photo pair
+
+Read `humanoit://beard` or request the `beard` prompt. Run `node scripts/fit/beard/run.mjs --help` locally. Review the reopened trial. Use `humanoit_list_face_groom` and `humanoit_import_beard_fit` to preview replacement on the same sculpt. Confirm with the returned token only when authorized. The edit is undoable and leaves the file unsaved.
+
 ## Paint facial hair
 
 Enable `appearance.faceFidelity` with `humanoit_set_controls`. Pause motion and turntable. With editor control and viewport capture permission, call `humanoit_capture` with `{"angle":"current"}` or a single head, eyes or mouth view. Use that PNG's `faceBrush` and measure the path from the top left as fractions of its width and height. For example, call `humanoit_paint_face_hair` after replacing the token and coordinates with those from the capture.

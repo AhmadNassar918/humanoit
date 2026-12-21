@@ -70,6 +70,7 @@ export function permission(name,args){
   if(Object.hasOwn(wizard,name))return 'capture'
   if((name==='humanoit_read_pattern'||name==='humanoit_set_pattern')&&args?.id)return 'files'
   if(Object.hasOwn(groom,name)||Object.hasOwn(headfit,name))return 'files'
+  if(name==='humanoit_import_beard_fit')return 'files'
   if(name==='humanoit_paint_face_hair')return 'capture'
   if(name==='humanoit_check_garment_motion'||name==='humanoit_capture'||name==='humanoit_smooth_face'&&args?.point)return 'capture'
   if(Object.hasOwn(files,name)||Object.hasOwn(fit,name))return 'files'

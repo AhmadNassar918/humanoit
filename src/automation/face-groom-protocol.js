@@ -1,4 +1,5 @@
 import {z} from 'zod'
+import {valid} from '../platform/project-file.js'
 
 const region=z.enum(['brows','beard','mustache','fuzz'])
 const tool=z.enum(['erase','restore','density','length','diameter','elevation','gray','clump','dye','comb','part','guide'])
@@ -17,6 +18,13 @@ const summary=z.strictObject({
 const ranges={density:[0,200],length:[0,200],diameter:[10,200],elevation:[-60,60],gray:[-100,100],clump:[0,100]}
 
 export const commands={
+  humanoit_import_beard_fit:{
+    description:'Preview a local photo fit from an authorized Projects .humanoit copy of this character. Read humanoit://beard. Supply expected from list_face_groom. Repeat with the returned confirm token to replace beard and mustache in one undo step. No save. Requires control and project files.',
+    inputSchema:z.strictObject({source:z.string().max(255).refine(file=>valid(file)&&file.endsWith('.humanoit')),
+      expected:revision,confirm:revision.optional()}),
+    outputSchema:z.strictObject({applied:z.boolean(),revision,confirm:revision.optional(),centerFill:percent,
+      replaced:z.int().nonnegative(),incoming:z.int().nonnegative(),retained:z.int().nonnegative(),enablesFidelity:z.boolean()})
+  },
   humanoit_list_face_groom:{
     description:'List editable facial hair strokes in drawing order. Indices are global. Mirrored strokes have their own indices. Requires control.',
     inputSchema:z.strictObject({}),outputSchema:summary,readOnly:true

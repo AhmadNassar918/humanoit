@@ -346,7 +346,7 @@ function shapeKey(look,layer,withStrokes=true){
   else if(layer==='beard')density=[look.beardDensity,look.beardChin,look.beardCheeks,look.beardSoulPatchDensity,
     ...beardZones.flatMap(zone=>['Density','LengthMm','Direction','Swirl'].map(key=>look['beard'+zone+key]))]
   else{
-    density=[look.beardMustacheDensity]
+    density=[look.beardMustacheDensity,look.mustacheCenterFill]
     if((look.beardMustacheDensity??-1)<0)density.push(look.beardDensity,look.beardMustache)
     if(look.mustacheLengthMm<0)density.push(look.beardLengthMm)
   }

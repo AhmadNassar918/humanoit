@@ -20,6 +20,10 @@ The [v1.1 file inventory](#file-inventory) checks the older Companion pack. The 
 
 The packaged browser server accepts an approved version 1 manifest as JSON in `HUMANOIT_CHARACTER_MANIFEST`. Without it, character routes return 404. Each file must be available at `character/<sha256>` in the configured object store. The server resolves the three named worker inputs from those same objects. Library files including face matching, pose matching and anatomy use `library/<sha256>`. The build never uploads these objects. Preview files and paths must stay private.
 
+## Local beard fitting
+
+The [photo fit script](../skills/humanoit-hair/references/beard.md) reuses the verified **Face landmarks** package. Supply a private binary mask or an authorized local detector checkpoint. Companion ships the MCP guide. Python, detector libraries, weights and fit output stay on the operator’s machine. No detector download is offered in the editor.
+
 ## Companion character packs
 
 The following setup and conversion notes apply to editions using the older character pack. For those editions, connect [Companion](companion.md#first-use), open **Settings → Integrations → Packages → Set up editor files**, review the terms and choose **Download**.

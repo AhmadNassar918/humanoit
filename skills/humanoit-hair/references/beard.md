@@ -1,0 +1,38 @@
+# Fit an editable short beard and mustache from photos
+
+Start with a saved, fitted Epic character and a private folder outside the checkout. Use the same neutral expression as the reference. The local command writes a new project. The MCP import can then transfer just the lower facial groom back to that same sculpt.
+
+## Run locally
+
+Use a Humanoit development checkout with npm dependencies installed, Chrome and Python 3.12. Install **Face landmarks** in Settings → Integrations → Packages. For a custom private location pass `--face /path/to/face.task`. Start `npm run dev:petite` with the local character runtime. Use the actual loopback origin it prints.
+
+Supply one upright PNG with two equal panels. Put the straight-on front on the left and the profile with the nose pointing left on the right. Include one complete face per panel with visible lips and chin. Use sharp, evenly lit views with a similar scale. The line filters target features about 1–4 pixels wide. This experimental fit expects dark short hair and a visible mustache in both views.
+
+```sh
+# Set PRIVATE to an existing private directory. Use a fresh output name per run.
+python3.12 -m venv "$PRIVATE/env"
+PY="$PRIVATE/env/bin/python"
+"$PY" -m pip install -r scripts/fit/beard/requirements.txt
+node scripts/fit/beard/run.mjs --python "$PY" --url http://127.0.0.1:5173 \
+  --project "$PRIVATE/source.humanoit" --photo "$PRIVATE/pair.png" \
+  --mask "$PRIVATE/mask.png" --out "$PRIVATE/fit-01"
+```
+
+The mask can come from any authorized segmentation tool. Use a grayscale PNG with the same pixel dimensions and layout, white for beard and mustache, black elsewhere. Exclude scalp, brows, nose and lips. This path needs no PyTorch or YOLO.
+
+For automatic segmentation, review [the publisher's model](https://github.com/prashants975/Beard-Hair-Image-Segmentation/blob/main/models/best_hair_117_epoch_v4.pt) and [Ultralytics terms](https://www.ultralytics.com/license). Only use an authorized local copy. Install the extra dependencies with `"$PY" -m pip install -r scripts/fit/beard/detector.txt` and replace `--mask ...` with `--weights "$PRIVATE/best_hair_117_epoch_v4.pt"`. The adapter checks the file length and SHA-256 before loading tensors and combines three scales and their mirrors on CPU. It never fetches the checkpoint. Keep all inputs, model files, captures, arrays, project copies and the environment outside Git and release builds.
+
+## Review before applying
+
+1. Open `beard-maps.png` and `beard-flow.png` for the trace, density, width and flow previews. In `maps/front/` and `maps/profile/`, 16-bit RGB comb maps store (dx + 1)/2, (dy + 1)/2 and validity. Axis maps use the same encoding for cos(2θ) and sin(2θ). Multiply normalized width and trace PNGs by four. Check `votes.png` and `lip.png` against the pair. If the mask misses the mustache, correct the detector input and rerun. If landmarks miss the mouth, use clearer framing. Do not paint the answer into the project.
+2. Compare `original-{front,45,left}.png` and `recheck-{front,45,left}.png` to the photos. Recheck images come from reopening `trial.humanoit`. Inspect the part under the nose, lip border, cheek cutoff, jaw and neck. Check `recheck-metrics.json` for tip crossings, roots inside the lip and median unsigned direction error. Reject lip intrusions or obvious mismatches even when median error is small.
+3. `maps/{front,profile}.npz` holds cropped arrays with `origin_xy` in full photo pixels, x right and y down. Inspect mask, relative_darkness, traces_per_100px2, apparent_width_px, coherence_score, flow_valid, guess_dx and guess_dy. NaN width means insufficient evidence. `maps/metrics.json` and the CSVs count visible ridge fragments. Overlap and shadows make physical diameter, follicle counts and growth sign ambiguous. The opposite profile is inferred by symmetry.
+4. The solver projects visible mesh triangles into each registered photo, converts directions to neutral surface tangents, fits two density/comb grids per layer and spends remaining brush slots on local corrections. Global lengths and diameters start from a short cut. The trim follows the mesh lip loop. The second pass compares rendered flow and brightness with the front photo. `center.json` records the 0–100 center fill derived from mask, darkness and coherent hair between nose and upper lip. Existing grooms retain their usual center part by default.
+
+## Import via MCP
+
+The command runs locally in the checkout. MCP reads a project in the authorized Projects folder and cannot run Python or read arbitrary paths. If only MCP is available, use a prepared trial. Keep the original project and approval checkpoint.
+
+1. With permission, copy the reviewed trial into Projects under a unique filename. Never overwrite an existing file. For a separate working copy just open that file.
+2. To transfer the fit, keep the matching source character active. Confirm the target with `humanoit_list_projects`. Call `humanoit_list_face_groom` and pass its `revision` as `expected` to `humanoit_import_beard_fit` with `source` set to the trial filename including .humanoit. This previews counts and settings without changing the character. It requires control and project files.
+3. Verify the replacement count and whether fidelity will be enabled. Repeat with the same arguments plus the returned `confirm` token to apply one undoable edit when authorized. Re-preview after file or groom changes. Existing beard and mustache brushes and grids are replaced. Brow and fuzz edits, pigment, seed, sculpt and wardrobe stay local. Enabling fidelity can change overall appearance. Review again with `humanoit_capture` before a separately authorized save.

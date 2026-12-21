@@ -11,6 +11,8 @@ For every wizard comparison, including work in progress and chat, use the [appro
 
 Use the [shared fitting workflow](../humanoit-fitting/SKILL.md) for private checkpoints, camera matching and review. Establish which head the user sees. The [Anime face rig](../../docs/reference-fit.md) draws a separate illustrated portrait. Switch it off to inspect the Creator head. Preserve deliberate stylization when the drawing is the target.
 
+For photo-based facial hair after the sculpt, use [the beard and mustache fit](../humanoit-hair/references/beard.md) or `humanoit://beard`.
+
 ## Finish each candidate before review
 
 Keep the same registration, body, camera, evidence and recoverable checkpoint across trials. Assign the portrait owner the entire correction loop. When parallel work is available, give geometry, eyes and brows, lip form and contact, skin and light separate studies. One owner combines them and rechecks the actual assembled character. Never transfer another subject's marks, anatomy, slider values or point layout.

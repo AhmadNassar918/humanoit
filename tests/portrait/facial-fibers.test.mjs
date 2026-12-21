@@ -12,7 +12,7 @@ import {pigmentation} from '../../src/portrait/pigment.js'
 
 // Synthetic cheek pair, upper lip, chin, vermilion and a degenerate face.
 // The two cheek triangles have equal area and unequal UV footprints.
-function fixture(){
+function fixture(center=false){
   const anchor=new Float32Array(24049*3),triangles=[]
   function patch(x,y,z,w=14,h=12){
     const i=triangles.length
@@ -21,6 +21,7 @@ function fixture(){
   }
   patch(41,1524,96)
   patch(-55,1524,96)
+  if(center)patch(-4,1555,128,8,6)
   patch(2,1546,110,15,8)
   patch(-4,1507,110,8,16)
   patch(-4,1531,114,8,9)
@@ -466,4 +467,21 @@ test('a glazed patch stays on the same follicles through thinning and facial mov
   assert.ok(sparse.roots.some(root=>root.j===0))
   const moved=layer('beard').geometry.attributes.color.array
   sparse.roots.forEach(({id},i)=>assert.deepEqual(moved.subarray(width*i,width*(i+1)),pigments.get(id)))
+})
+
+test('center fill opens only the upper lip gap and restores the same default follicles',()=>{
+  const {draw,layer}=fixture(true)
+  const roots=()=>layer('mustache').userData.faceFibers.roots
+  const beard=ids(draw().roots),original=ids(roots())
+  assert.deepEqual(ids(draw({mustacheCenterFill:100}).roots),beard)
+  const extra=roots().filter(r=>!original.includes(r.id))
+  assert.ok(extra.length>10)
+  for(const r of extra){
+    assert.equal(r.j,18)
+    assert.ok(1.555+.006*r.v<1.5602)
+  }
+  draw({mustacheCenterFill:0})
+  assert.deepEqual(ids(roots()),original)
+  draw({mustacheCenterFill:100,beardMustacheDensity:0})
+  assert.equal(layer('mustache').visible,false)
 })
