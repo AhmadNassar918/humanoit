@@ -2,9 +2,9 @@
 // It downloads the character files, checks every SHA-256 hash, writes the two
 // hash files the loader needs and sets HUMANOIT_PREVIEW_HOME in .env.local.
 import {createHash} from 'node:crypto'
-import {mkdir,readFile,readdir,rename,stat,writeFile} from 'node:fs/promises'
+import {mkdir,readFile,readdir,realpath,rename,stat,writeFile} from 'node:fs/promises'
 import {homedir} from 'node:os'
-import {join,resolve} from 'node:path'
+import {basename,join,resolve} from 'node:path'
 import {createInterface} from 'node:readline/promises'
 import {fileURLToPath} from 'node:url'
 
@@ -125,6 +125,8 @@ async function main(){
   if(home.startsWith(root))throw Error('Choose a directory outside the checkout: '+home)
   const parent=await stat(resolve(home,'..')).catch(()=>null)
   if(!parent?.isDirectory())throw Error('The parent directory does not exist: '+resolve(home,'..'))
+  // The loader rejects a path that has a symbolic link, so save the real path.
+  home=join(await realpath(resolve(home,'..')),basename(home))
   console.log('Source: '+source+'\nTarget: '+home)
   await install({home,source})
   await writeEnv(home)
