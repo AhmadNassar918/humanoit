@@ -9,6 +9,13 @@ const fileResult=z.strictObject({file:project})
 const preset=z.enum(['rigged','animation','game'])
 const textureSize=z.literal([512,1024,2048,4096])
 export const commands={
+  humanoit_import_beard_fit:{
+    description:'Preview a local photo fit from an authorized Projects .humanoit copy of this character. Read humanoit://beard. Supply expected from list_face_groom. Repeat with the returned confirm token to replace beard and mustache in one undo step. No save. Requires control and project files.',
+    inputSchema:z.strictObject({source:z.string().max(255).refine(file=>valid(file)&&file.endsWith('.humanoit')),
+      expected:z.uuidv4(),confirm:z.uuidv4().optional()}),
+    outputSchema:z.strictObject({applied:z.boolean(),revision:z.uuidv4(),confirm:z.uuidv4().optional(),centerFill:z.number().min(0).max(100),
+      replaced:z.int().nonnegative(),incoming:z.int().nonnegative(),retained:z.int().nonnegative(),enablesFidelity:z.boolean()})
+  },
   humanoit_list_projects:{
     description:'List project filenames in the authorized Projects folder, 100 at a time. Requires project access.',
     inputSchema:z.strictObject({offset:z.int().nonnegative().optional()}),

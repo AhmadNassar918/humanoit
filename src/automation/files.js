@@ -3,13 +3,22 @@ import {projectStore} from '../app/project-catalog.js'
 import {isRigged} from '../rig/modes.js'
 import {validAsset} from '../platform/project-file.js'
 
-export async function run(ctx,name,args,{signal,progress}){
+export async function run(ctx,name,args,{signal,progress,guard}){
   signal.throwIfAborted()
   if(!projectStore||projectStore.connected===false)
     throw new CommandError('Choose and authorize a Projects folder in Open or Save As.')
   const folderId=projectStore.id
   const current=()=>ctx.origin.folderId===folderId?ctx.origin.file??null:null
   switch(name){
+    case 'humanoit_import_beard_fit':{
+      const {importBeard}=await import('./import-beard.js')
+      const {groomRevision,forgetBrushView}=await import('./face-groom.js')
+      guard()
+      if(ctx.s.engine!=='epic'||!ctx.body?.head||!ctx.model?.head)throw new CommandError('Choose a character with a fitted face.')
+      const result=await importBeard(ctx,args,guard,groomRevision)
+      if(result.applied)forgetBrushView(ctx)
+      return result
+    }
     case 'humanoit_list_projects':{
       const rows=await projectStore.list()
       const start=args.offset??0,end=start+100

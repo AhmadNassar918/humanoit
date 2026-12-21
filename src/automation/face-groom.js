@@ -12,6 +12,9 @@ function revision({s}){
   return revisions.get(s).id
 }
 
+export {revision as groomRevision}
+export function forgetBrushView(ctx){views.delete(ctx.s)}
+
 function list(ctx){
   const {look}=ctx.s
   return {revision:revision(ctx),enabled:look.faceFidelity===true,
@@ -84,13 +87,6 @@ function commit(ctx,next){
 export async function run(ctx,name,args,{guard}){
   if(ctx.s.engine!=='epic'||!ctx.body?.head||!ctx.model?.head)throw new CommandError('Choose a character with a fitted face.')
   if(name==='humanoit_list_face_groom')return list(ctx)
-  if(name==='humanoit_import_beard_fit'){
-    const {importBeard}=await import('./import-beard.js')
-    guard()
-    const result=await importBeard(ctx,args,guard,revision)
-    if(result.applied)views.delete(ctx.s)
-    return result
-  }
   if(!ctx.s.look.faceFidelity)throw new CommandError('Enable appearance.faceFidelity before grooming.')
   if(groomMismatch(ctx.s.look,ctx.body))throw new CommandError('Rebind groom under Hair → Brows & lashes before painting or clearing.')
   const strokes=ctx.s.look.faceGroom??[]
