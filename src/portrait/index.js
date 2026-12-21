@@ -1,3 +1,4 @@
+import {groomForSurface} from './fiber-recipe.js'
 import {groomVisibility} from './fiber-visibility.js'
 import {createBeard} from './beard.js'
 import {eyeOverlays} from './eye-accessories.js'
@@ -56,6 +57,7 @@ export function createPortrait(data,closure,lashShadow){
     socket.update(head,false)
   }
   function update(m,options){
+    options=groomForSurface(options,data)
     // Small changes to the body frame score would regenerate every brow
     // strand and pigment mask. Keep the portrait style until release.
     const f=options.bodyEditing&&current?current.frame:sat(.5+.5*options.frame)
@@ -112,5 +114,6 @@ export function createPortrait(data,closure,lashShadow){
     for(const key of eyeKeys)current.options[key]=look[key]
     eye.update(current.frame,current.options,current.head)
   }
-  return {group,face,hair:classic,creatorHair:groom.group,tint:socket.tint,bareTint,update,moveEyes,previewEyes,dispose}
+  return {group,face,hair:classic,creatorHair:groom.group,tint:socket.tint,bareTint,update,moveEyes,previewEyes,dispose,
+    get faceFidelity(){return current?.options.faceFidelity===true}}
 }

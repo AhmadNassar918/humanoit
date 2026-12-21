@@ -1,7 +1,10 @@
+import {Color} from 'three'
+
 // Stroke points are in the neutral welded head's metre frame. This keeps
 // the authored field independent of the current identity, pose and UV seams.
 const regions=['brows','beard','mustache','fuzz']
-const ranges={density:[0,2],length:[0,2],diameter:[.1,2],elevation:[-Math.PI/2,Math.PI/2],gray:[-1,1]}
+const ranges={clump:[0,1],density:[0,2],length:[0,2],diameter:[.1,2],elevation:[-Math.PI/2,Math.PI/2],gray:[-1,1]}
+const color=v=>typeof v==='string'&&/^#[a-f\d]{6}$/i.test(v)
 const directional=['guide','comb','part']
 const limits={strokes:256,points:8192,perStroke:256}
 const inRange=(n,lo,hi)=>Number.isFinite(n)&&n>=lo&&n<=hi
@@ -14,7 +17,9 @@ export function validateFaceGroom(value){
     const {tool,region,radius,strength,softness,points,value:target}=stroke??{}
     if(typeof tool!=='string'||!regions.includes(region)||!inRange(radius,.2,25)||!inRange(strength,0,1)||
       softness!==undefined&&!inRange(softness,0,1)||
-      !(tool==='restore'||directional.includes(tool)||Object.hasOwn(ranges,tool)&&inRange(target,...ranges[tool])))
+      !(tool==='restore'||directional.includes(tool)||
+        tool==='dye'&&color(stroke.dyeColor)&&(stroke.tipColor===undefined||color(stroke.tipColor))||
+        Object.hasOwn(ranges,tool)&&inRange(target,...ranges[tool])))
       throw Error('Invalid facial brush settings.')
     if(!Array.isArray(points)||points.length<(directional.includes(tool)?2:1)||points.length>limits.perStroke)
       throw Error('Invalid facial brush path.')
@@ -31,9 +36,10 @@ export function validateFaceGroom(value){
 export function normalizeFaceGroom(value){
   if(value==null)return []
   try{validateFaceGroom(value)}catch{return []}
-  return value.map(({tool,region,radius,strength,softness,value,points})=>({
+  return value.map(({tool,region,radius,strength,softness,value,dyeColor,tipColor,points})=>({
     tool,region,radius,strength,...(softness===undefined?{}:{softness}),
-    ...(Object.hasOwn(ranges,tool)?{value}:{}),points:points.map(p=>p.slice())
+    ...(Object.hasOwn(ranges,tool)?{value}:{}),
+    ...(tool==='dye'?{dyeColor,tipColor:tipColor??dyeColor}:{}),points:points.map(p=>p.slice())
   }))
 }
 
@@ -93,10 +99,39 @@ function guideCurve(points){
   return {lengthMm:length*1000,direction}
 }
 
+// Store a composited, premultiplied pair of linear RGB colors. Layering
+// strokes costs one blend per affected root, independent of curve resolution.
+function dyeRoot(result,pigment,w){
+  const dye=result.dye??=[0,0,0,0,0,0,0]
+  for(let i=0;i<6;i++)dye[i]+=w*(pigment[i]-dye[i])
+  dye[6]+=w*(1-dye[6])
+}
+
+export function applyGroomDye(color,dye,t=0){
+  if(!dye)return color
+  const keep=1-dye[6],u=Math.max(0,Math.min(1,t))
+  return color.setRGB(
+    keep*color.r+(1-u)*dye[0]+u*dye[3],
+    keep*color.g+(1-u)*dye[1]+u*dye[4],
+    keep*color.b+(1-u)*dye[2]+u*dye[5])
+}
+
+function gather(result,segment,w,dx,dy,dz){
+  const take=segment.stroke.value*w,keep=result.clump*(1-w)
+  result.clump=keep+take
+  if(!take)return
+  const prior=result.clumpOffset
+  result.clumpOffset=[dx,dy,dz].map((v,j)=>(keep*(prior?.[j]??0)-take*v)/result.clump)
+  const norm=Math.sqrt(segment.squared)
+  result.clumpDirection=norm?blend(result.clumpDirection,[segment.x/norm,segment.y/norm,segment.z/norm],keep,take):null
+}
+
 function apply(result,segment,d,dx,dy,dz,photo){
   const {stroke,radius}=segment,{tool,value,strength}=stroke
   const w=strength*falloff(d,radius,stroke.softness)
-  if(tool==='restore'){
+  if(tool==='dye')dyeRoot(result,segment.pigment,w)
+  else if(tool==='clump')gather(result,segment,w,dx,dy,dz)
+  else if(tool==='restore'){
     // Re-evaluate against the current reference, keeping guide overrides and
     // the artist's independent changes to shape, direction and pigment.
     const base=result.guide?2:photo?.density??1
@@ -130,10 +165,11 @@ function guideCandidate(segment,x,y,z,id,index){
 
 function indexStroke(grid,stroke,selectGuide){
   const {points,tool}=stroke,radius=stroke.radius*.001
+  const pigment=tool==='dye'?[...new Color(stroke.dyeColor).toArray(),...new Color(stroke.tipColor??stroke.dyeColor).toArray()]:null
   for(let i=0;i<Math.max(1,points.length-1);i++){
     const a=points[i],b=points[i+1]??a
     const x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2]
-    const segment={a,x,y,z,radius,stroke,squared:x*x+y*y+z*z}
+    const segment={a,x,y,z,radius,stroke,pigment,squared:x*x+y*y+z*z}
     if(!segment.squared&&directional.includes(tool))continue
     if(tool==='guide'){
       Object.assign(segment,guideCurve(points))
@@ -181,7 +217,7 @@ export function createGroomSampler(look,region,selectGuide){
     }
   }
   function sample(position,id,photo){
-    const result={density:photo?.density??1,length:1,diameter:1,elevation:0,gray:0,
+    const result={density:photo?.density??1,length:1,diameter:1,elevation:0,gray:0,clump:0,
       direction:photo?.direction??null,weight:photo?.weight??0,guide:false}
     if(!grid.size)return result
     const x=position.x??position[0],y=position.y??position[1],z=position.z??position[2]
@@ -227,8 +263,8 @@ export function createSpatialGroom(candidates,region){
   let previous=[]
   return function update(look,full){
     const strokes=(look.faceGroom??[]).filter(s=>s.region===region&&s.strength)
-    const next=strokes.map(({tool,radius,strength,softness,value,points})=>
-      JSON.stringify({tool,radius,strength,softness,value,points}))
+    const next=strokes.map(({tool,radius,strength,softness,value,dyeColor,tipColor,points})=>
+      JSON.stringify({tool,radius,strength,softness,value,dyeColor,tipColor,points}))
     const sample=createGroomSampler({faceGroom:strokes},region,selectGuide)
     const dirty=full?null:new Set()
     if(!full){
@@ -274,6 +310,10 @@ export function groomStrokes(paths,brush){
     const points=tool==='comb'&&reverse?line.slice().reverse():line
     const stroke={tool,region,radius,strength:strength/100,points}
     if(brush.softness!==undefined&&tool!=='guide')stroke.softness=brush.softness/100
+    if(tool==='dye'){
+      stroke.dyeColor=brush.dyeColor
+      stroke.tipColor=brush.tipColor??brush.dyeColor
+    }
     if(Object.hasOwn(ranges,tool))stroke.value=brush.tool==='erase'?0:brush[tool]*(tool==='elevation'?Math.PI/180:.01)
     strokes.push(stroke)
     if(mirror)strokes.push({...stroke,points:points.map(([x,y,z])=>[-x,y,z])})

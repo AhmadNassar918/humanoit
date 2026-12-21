@@ -1,4 +1,5 @@
 import {Vector3} from 'three'
+import {projectionQueue} from './fiber-projection-gpu.js'
 import {fiberRaster} from './fiber-raster.js'
 
 const {min,max,abs,sqrt,floor,ceil}=Math
@@ -133,21 +134,52 @@ function markSkin(map,e,left,right,top,bottom){
 
 // Geometry uses the same packed UV0 as the exported GLB, with tile 1001
 // occupying the left half. Input curves are in posed millimetres.
-export function projectFibers(geometry,hairs,{size,reach,mode,padding=0}){
+export function receiverBounds(receiver=1001){
+  const bounds=receiver===1001?[0,0,.5,1]:receiver===1002?[.5,0,1,1]:receiver
+  if(!Array.isArray(bounds)||bounds.length!==4||!bounds.every(Number.isFinite)||
+    bounds[2]<=bounds[0]||bounds[3]<=bounds[1])throw Error('Invalid receiver UV bounds.')
+  return bounds
+}
+
+export function projectFibers(geometry,hairs,options){
+  const {size,reach,mode,padding=0,backend='cpu',receiver=1001}=options
   if(!Number.isInteger(size)||size<1||size>4096||!(reach>0&&Number.isFinite(reach))||
-      !['interior','both','exterior'].includes(mode))throw Error('Invalid facial hair projection.')
+      !['cpu','gpu'].includes(backend)||!['interior','both','exterior'].includes(mode))throw Error('Invalid facial hair projection.')
   const uv=geometry.attributes.uv.array,pos=geometry.attributes.position.array,indices=geometry.index.array
   const lo=mode==='exterior'?0:-reach,hi=mode==='interior'?0:reach
-  const map=atlas(size),raster=fiberRaster(size),index=segmentIndex(hairs)
+  const bounds=receiverBounds(receiver)
+  if(!Number.isFinite(size/(bounds[2]-bounds[0])+size/(bounds[3]-bounds[1])))throw Error('Invalid receiver UV bounds.')
+  const map=atlas(size),index=segmentIndex(hairs)
+  const queue=backend==='gpu'?projectionQueue(lo,hi):null
+  try{
+    const result=project(map,index,queue,indices,pos,uv,bounds,Array.isArray(receiver),lo,hi)
+    queue?.flush()
+    const stats=queue?.stats??{backend:'cpu'}
+    if(stats.backend==='cpu'&&stats.rays){
+      // A late device failure must not leave a mixed-precision atlas.
+      const cpu=projectFibers(geometry,hairs,{...options,backend:'cpu'})
+      return {...cpu,projection:stats}
+    }
+    map.pad(padding)
+    return {...map,...result,segments:index.segments,projection:stats}
+  }finally{queue?.dispose()}
+}
+
+function project(map,index,queue,indices,pos,uv,bounds,cropped,lo,hi){
+  const {size}=map
+  const [left,bottom,right,top]=bounds,sx=size/(right-left),sy=size/(top-bottom)
+  const raster=fiberRaster(size,!!queue)
   const a=new Vector3(),b=new Vector3(),c=new Vector3(),p=new Vector3(),q=new Vector3()
   const normal=new Vector3(),tangent=new Vector3(),bitangent=new Vector3()
   const edges=new Float64Array(9)
   let overlaps=0,invalid=0
   for(let f=0;f<indices.length;f+=3){
     const i=indices[f],j=indices[f+1],k=indices[f+2]
-    const x0=uv[2*i]*size*2,x1=uv[2*j]*size*2,x2=uv[2*k]*size*2
-    if(x0+x1+x2>3*size)continue
-    const y0=(1-uv[2*i+1])*size,y1=(1-uv[2*j+1])*size,y2=(1-uv[2*k+1])*size
+    const x0=(uv[2*i]-left)*sx,x1=(uv[2*j]-left)*sx,x2=(uv[2*k]-left)*sx
+    const y0=(top-uv[2*i+1])*sy,y1=(top-uv[2*j+1])*sy,y2=(top-uv[2*k+1])*sy
+    if(cropped){
+      if(min(x0,x1,x2)>=size||max(x0,x1,x2)<=0||min(y0,y1,y2)>=size||max(y0,y1,y2)<=0)continue
+    }else if(x0+x1+x2>3*size||x0+x1+x2<0)continue
     const u=x1-x0,v=y1-y0,U=x2-x0,V=y2-y0,D=u*V-v*U
     if(!Number.isFinite(D)||abs(D)<1e-10){invalid++;continue}
     const sign=Math.sign(D)
@@ -200,8 +232,16 @@ export function projectFibers(geometry,hairs,{size,reach,mode,padding=0}){
       // the clipped pixel centroid intersects a sweep of spheres. The
       // front depth is max(z(t) + sqrt(radius(t)^2 - distance(t)^2)).
       function sample(i,j,mask,u,v,footprint){
-        const tile=map.get(i,j),s=j%block*block+i%block
-        const h=x-u,w=y-v,B=h*dx+w*dy-r*dr,C=r*r-h*h-w*w
+        const h=x-u,w=y-v,area=mask.added,coverage=mask.coverage,layer=mask.layer??mask
+        if(queue){
+          queue.submit(h,w,z,r,dx,dy,dz,dr,start,end,(t,depth)=>{
+            if(t===undefined)solve(i,j,h,w,layer,area,coverage,footprint)
+            else resolve(i,j,layer,area,coverage,footprint,t,depth)
+          })
+        }else solve(i,j,h,w,layer,area,coverage,footprint)
+      }
+      function solve(i,j,h,w,layer,area,coverage,footprint){
+        const B=h*dx+w*dy-r*dr,C=r*r-h*h-w*w
         let t
         const disc=A*C+B*B
         if(abs(A)>1e-14&&disc>=0&&A+dz*dz>1e-14){
@@ -212,13 +252,17 @@ export function projectFibers(geometry,hairs,{size,reach,mode,padding=0}){
           t=upper(end)>upper(start)?end:start
         }
         const depth=clamp((hi-z-dz*t-sqrt(max(0,C-(A*t+2*B)*t)))/(hi-lo))
+        resolve(i,j,layer,area,coverage,footprint,t,depth)
+      }
+      function resolve(i,j,mask,area,coverage,footprint,t,depth){
+        const tile=map.get(i,j),s=j%block*block+i%block
         const alpha=item.a.alpha+(item.b.alpha-item.a.alpha)*t
         // Translucent foreground fuzz leaves part of a deeper shaft
         // visible. Estimate that fraction over the shared footprint,
         // excluding overlap at a joint on the same curve.
-        const area=mask.added,covered=mask.coverage-area
+        const covered=coverage-area
         const through=covered>0&&mask.hair!==item.hair?max(0,1-mask.opacity/covered):0
-        const weight=min(mask.coverage-mask.opacity,(area+(footprint-area)*through)*alpha)
+        const weight=min(coverage-mask.opacity,(area+(footprint-area)*through)*alpha)
         mask.opacity+=weight;mask.hair=item.hair
         tile.coverage[s]=min(1,tile.coverage[s]+area)
         tile.opacity[s]=min(1,tile.opacity[s]+weight)
@@ -270,6 +314,5 @@ export function projectFibers(geometry,hairs,{size,reach,mode,padding=0}){
       }
     }
   }
-  map.pad(padding)
-  return {...map,overlaps,invalid,segments:index.segments}
+  return {overlaps,invalid}
 }

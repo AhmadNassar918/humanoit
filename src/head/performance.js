@@ -47,6 +47,10 @@ export function facialActions(names,raw,seal=0){
     out['brow'+side]=Math.max(get('browRaiseIn'+side),get('browRaiseOuter'+side))
     out.purse=Math.max(out.purse,get('mouthLipsPurseU'+side),get('mouthLipsPurseD'+side))
   }
+  // A complete bilateral closure has a different meaning from a
+  // one-sided lip curl. Keep it separate from the authored seal slider.
+  out.together=Math.min(get('mouthLipsTogetherUL'),get('mouthLipsTogetherUR'),
+    get('mouthLipsTogetherDL'),get('mouthLipsTogetherDR'))
   out.mouthActivity=out.seal
   for(const [name,i] of ids)if(name.startsWith('mouth')||name.startsWith('jaw'))out.mouthActivity=Math.max(out.mouthActivity,unit(raw?.[i]))
   return out

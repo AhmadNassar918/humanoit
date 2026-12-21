@@ -89,7 +89,12 @@ export function bindFacePerformance(names,poses){
     return {name,weights}
   })
   if(!rows.length)throw Error('No calibrated facial expressions on this rig.')
-  return values=>{
+  // Older calibrations omit a dedicated mouthClose shape. Only bind a
+  // native fallback if the rig exposes every quadrant of the lip seam.
+  const closure=['UL','DL','UR','DR'].map(side=>[names.indexOf('mouthLipsTogether'+side),1])
+  if(!rows.some(row=>row.name==='mouthClose')&&closure.every(([i])=>i>=0&&i<263))
+    rows.push({name:'mouthClose',weights:closure})
+  const bind=values=>{
     const raw=new Float32Array(263)
     for(const {name,weights} of rows){
       const value=clamp(values[name]||0)
@@ -98,6 +103,8 @@ export function bindFacePerformance(names,poses){
     }
     return raw
   }
+  bind.hasLipClosure=rows.some(row=>row.name==='mouthClose')
+  return bind
 }
 
 function average(mean,data,n){
@@ -130,7 +137,14 @@ export function performanceTracker(bind,{smoothing=.045,gain=1,calibration=.25}=
     const dt=last==null?0:t-last
     last=t
     let targets={}
-    if(input?.measures){
+    // Depth templates already describe excursions from an explicit neutral
+    // frame. Preserve fast closures at the start of a trimmed performance.
+    if(input?.depthScores){
+      first??=t
+      seen=t
+      count++
+      targets=input.depthScores
+    }else if(input?.measures){
       first??=t
       seen=t
       const {measures,scores={}}=input
@@ -146,9 +160,19 @@ export function performanceTracker(bind,{smoothing=.045,gain=1,calibration=.25}=
         const response=clamp((v-base)/Math.max(.2,1-base))
         targets[key]=calibration&&key in targets?combine(key,response,targets[key]):response
       }
-      // The calibrated shapes have a jaw but no independent mouthClose
-      // channel. Avoid rotating the jaw open through intentionally shut lips.
-      targets.jawOpen*=1-clamp(targets.mouthClose||0)
+      // A bilabial closure can retain a small measured chin drop. With
+      // jaw-only calibration, keep the original closed-jaw fallback.
+      const drop=measures.chin-reference.chin
+      if(bind.hasLipClosure&&calibration&&targets.mouthClose===undefined){
+        // Landmark-only clips can show the chin dropping behind shut lips.
+        // Require a small absolute aperture as well as a neutral-relative
+        // gap so a slightly parted resting mouth does not force a seal.
+        const gap=Math.max(measures.opening-.008,measures.opening-reference.opening)
+        targets.mouthClose=clamp((drop-.012)/.022)*clamp((.014-gap)/.010)
+      }
+      const close=clamp(targets.mouthClose||0)
+      const chin=bind.hasLipClosure?Math.min(.18,targets.jawOpen,clamp(drop/.32)):0
+      targets.jawOpen+=(chin-targets.jawOpen)*close
       for(const side of ['Left','Right']){
         const open=1-targets['eyeBlink'+side]
         for(const key of ['eyeWide','eyeLookIn','eyeLookOut','eyeLookDown','eyeLookUp'])
@@ -158,7 +182,8 @@ export function performanceTracker(bind,{smoothing=.045,gain=1,calibration=.25}=
     for(const key of new Set([...Object.keys(state),...Object.keys(targets)])){
       const v=clamp(((targets[key]||0)-.018)*gain/.982)
       const previous=state[key]||0
-      const tau=input?smoothing*(key.startsWith('eyeBlink')?.32:1):.12
+      const fast=key.startsWith('eyeBlink')||key==='mouthClose'
+      const tau=input?smoothing*(fast?.32:1):.12
       const alpha=dt&&tau?1-Math.exp(-dt/tau):1
       const filtered=previous+(v-previous)*alpha
       state[key]=filtered<.001?0:filtered

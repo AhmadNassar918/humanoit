@@ -9,7 +9,8 @@ import {follower} from '../../src/portrait/surface.js'
 import {lashFibres} from '../../src/portrait/articulation.js'
 import {lids,lidRims} from '../../src/portrait/cornea.js'
 import {lashCards} from '../../src/portrait/head-material.js'
-import {movingLids,fitLashCards} from '../../src/portrait/lash-attachment.js'
+import {movingLids,fitLashCards,lashBinding} from '../../src/portrait/lash-attachment.js'
+import {fiberState} from '../../src/portrait/fiber-light.js'
 import {lashSettings} from '../../src/portrait/head-properties.js'
 import {facialHairExport,bindLashCards} from '../../src/studio/fiber-export.js'
 
@@ -297,4 +298,127 @@ test('exported cards follow the lid and retain guide bends across morph and skel
     const expected=g.attributes.position.getY(i)+shift
     assert.ok(Math.abs(card.getVertexPosition(i,v).y-expected)<.000001,'joint motion drifted from its lid')
   }
+})
+
+test('a sparse margin follows intervening skin edges instead of bridging them during motion',()=>{
+  const {head,data,strands}=fixture()
+  const [a,b]=lids[0][0],mid=4,{anchor}=data
+  for(let i=0;i<3;i++)anchor[mid*3+i]=.5*(anchor[3*a+i]+anchor[3*b+i])
+  anchor[mid*3+2]+=.0001
+  data.triangles.splice(0,3,a,mid,0,mid,b,0)
+  const offsets=new Uint32Array(anchor.length/3+1),neighbors=[]
+  for(let id=0;id<offsets.length;id++){
+    offsets[id]=neighbors.length
+    if(id===a)neighbors.push(mid)
+    if(id===mid)neighbors.push(b)
+  }
+  data.topology={offsets,neighbors}
+  const layout={...head.layout,lashBase:[anchor[a*3],0,0,anchor[b*3],0,0]}
+  const bind=lashBinding(data,layout),move=movingLids(data)
+  const posed=anchor.slice()
+  posed[3*mid+1]-=.003
+  const rim=move(posed,new T.Matrix4())
+  for(const across of [.25,.75]){
+    const {j,k,u}=bind({cursor:0,top:true,across},0)
+    assert.deepEqual([j/3,k/3],across<.5?[a,mid]:[mid,b])
+    const dy=(rim[j+1]-anchor[j+1])*(1-u)+(rim[k+1]-anchor[k+1])*u
+    assert.ok(Math.abs(dy+.0015)<1e-6)
+  }
+  strands.dispose()
+})
+
+test('GPU lash guides defer CPU expansion until read and preserve exact seeded export samples',t=>{
+  const reference=fixture(),preview=fixture()
+  const original=globalThis.WebGL2RenderingContext
+  t.after(()=>{
+    reference.strands.dispose()
+    preview.strands.dispose()
+    if(original===undefined)delete globalThis.WebGL2RenderingContext
+    else globalThis.WebGL2RenderingContext=original
+  })
+  const style={Clumping:.82,Fan:.3,UpperLength:.65}
+  const legacy=reference.update(style).userData.faceFibers
+  const expected=legacy.points.slice(),widths=legacy.widths.slice()
+  globalThis.WebGL2RenderingContext=class {}
+  const mesh=preview.update(style),s=fiberState(mesh)
+  assert.equal(mesh.material.defines.FIBER_POSE,3)
+  assert.equal(s.pose.count,widths.length)
+  const pos=mesh.geometry.attributes.position
+  assert.equal(pos.version,0)
+  assert.deepEqual(mesh.userData.faceFibers.points,expected)
+  assert.deepEqual(mesh.userData.faceFibers.widths,widths)
+  assert.equal(pos.version,1)
+  const version=mesh.geometry.attributes.color.version
+  preview.update(style,{...preview.head,raw:[1,0]})
+  assert.equal(pos.version,1)
+  assert.equal(mesh.geometry.attributes.color.version,version)
+  assert.notDeepEqual(mesh.userData.faceFibers.points,expected)
+  assert.equal(pos.version,2)
+  preview.update(style,preview.head,{fiberSeed:145})
+  const other=mesh.userData.faceFibers
+  assert.deepEqual(other.roots,legacy.roots)
+  assert.notDeepEqual(other.points,expected)
+  assert.notDeepEqual(other.colors,legacy.colors)
+  preview.update(style)
+  assert.deepEqual(mesh.userData.faceFibers.points,expected)
+  assert.deepEqual(mesh.userData.faceFibers.colors,legacy.colors)
+})
+
+test('switching off fidelity releases lash pose textures and depth material exactly once',t=>{
+  const {update,head,strands}=fixture(),original=globalThis.WebGL2RenderingContext
+  globalThis.WebGL2RenderingContext=class {}
+  t.after(()=>{
+    strands.dispose()
+    if(original===undefined)delete globalThis.WebGL2RenderingContext
+    else globalThis.WebGL2RenderingContext=original
+  })
+  const mesh=update(),pose=fiberState(mesh).pose
+  let released=0
+  for(const resource of [mesh.material,...['groomSkin','groomBindings','groomPath'].map(k=>pose.uniforms[k].value)])
+    resource.addEventListener('dispose',()=>released++)
+  update({bEnableGrooms:false})
+  assert.equal(released,0)
+  for(let i=0;i<2;i++)update({},head,{faceFidelity:false})
+  assert.equal(released,4)
+  assert.equal(mesh.parent,null)
+  assert.equal(fiberState(mesh).pose,undefined)
+  const restored=update()
+  assert.notEqual(mesh,restored)
+  assert.ok(fiberState(restored).pose)
+})
+
+test('outer upper guides with a low tip stay clear of the open eye and rotate down on blink',()=>{
+  const {head,strands,update}=fixture()
+  const {layout:{stripTop,stripCounts,lashBase},lashes}=head
+  // A long, steeply dipping pair in each outer corner. The low root and
+  // negative pitch can combine with a relaxed curl to cross the opening.
+  let cursor=0
+  for(const [i,top] of stripTop.entries()){
+    const steps=stripCounts[i]
+    if(top&&Math.abs(lashBase[3*cursor])>.04){
+      for(let k=0;k<steps*2;k++){
+        const j=3*(cursor+k),side=Math.sign(lashBase[j]),t=Math.floor(k/2)
+        lashBase[j]=side*(.045+.0008*(k%2))
+        lashes.set([lashBase[j]+side*.002*t,1.606-.002*t,.098+.003*t],j)
+      }
+    }
+    cursor+=2*steps
+  }
+  const settings={Curl:.25,Clumping:0}
+  // Rebind the modified neutral guide positions before the first update.
+  const {roots,points,segments}=update(settings).userData.faceFibers
+  const corners=roots.flatMap((r,i)=>r.top&&r.along>.9?[i]:[])
+  const drop=i=>{
+    const base=i*(segments+1)*3+1
+    return points[base]-points[base+segments*3]
+  }
+  try{
+    assert.ok(corners.length>=4)
+    const opening=corners.map(drop)
+    assert.ok(opening.every(d=>d<.00065))
+    update({Curl:0})
+    assert.ok(corners.every((i,k)=>drop(i)>opening[k]))
+    update(settings,{...head,raw:[1,1]})
+    assert.ok(corners.every(i=>drop(i)>.001))
+  }finally{strands.dispose()}
 })

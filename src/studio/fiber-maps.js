@@ -2,6 +2,7 @@ import {Vector3} from 'three'
 import {linearPngStrips} from '../platform/linear-png.js'
 import {fidelitySettings} from '../portrait/fidelity-settings.js'
 import {faceRootLookup,paintRoot,fiberGroups as layers} from './fiber-roots.js'
+import {hybridRibbons} from './fiber-hybrid.js'
 import {projectFibers} from './fiber-projection.js'
 
 const unit=v=>Math.max(0,Math.min(1,v))
@@ -30,6 +31,9 @@ function collect(figure,settings,glb){
     if(!group||glb&&layer==='lashes')return
     if(!glb&&settings.fiberBakeGroup!=='all'&&layer!==settings.fiberBakeGroup)return
     const row=stats[layer]??={curves:0,shaved:0}
+    const hybrid=settings.fiberOutput==='hybrid'
+    const physical=hybrid?new Set(hybridRibbons(mesh)):null
+    if(hybrid)row.ribbons=(row.ribbons??0)+physical.size
     const rgba=mesh.geometry.attributes.color
     const prefix={brows:'brow',vellus:'fuzz'}[layer]??layer
     const shadow=(settings[prefix+'RootShadow']??0)*.01
@@ -39,7 +43,7 @@ function collect(figure,settings,glb){
       const pigments=shaved?(shavedColors??colors):colors
       // Ribbons already carry the shaft, but the root recess and stubble
       // pigment belong on skin. Live brows show contact only when shaved.
-      const contactOnly=glb&&!shaved&&settings.fiberOutput!=='bake'
+      const contactOnly=glb&&!hybrid&&!shaved&&settings.fiberOutput!=='bake'
       if(contactOnly&&layer==='brows')continue
       for(const [i,root] of list.entries()){
         const uv=lookup(root)
@@ -50,7 +54,7 @@ function collect(figure,settings,glb){
         const diameter=root.diameter??settings[prefix+'DiameterMm']??.075
         const hair={group,uv,color,shadow,diameter,shaved,seed:variation(root.id),roughness:mesh.material?.roughness??.48,points:[]}
         if(shaved){row.shaved++;retained.push(hair);continue}
-        if(contactOnly){
+        if(contactOnly||physical?.has(i)){
           row.contacts=(row.contacts??0)+1
           contacts.push(hair)
           continue
@@ -76,7 +80,7 @@ function collect(figure,settings,glb){
   return {hairs,retained,contacts,stats,missingUV}
 }
 
-export function bakeFaceGroom(stage,geometry,size,glb=false){
+export function bakeFaceGroom(stage,geometry,size,glb=false,projection={}){
   const {figure,look}=stage
   if(look?.faceFidelity!==true||!figure.portrait||look.fiberOutput==='none')return
   const {body}=figure
@@ -88,14 +92,14 @@ export function bakeFaceGroom(stage,geometry,size,glb=false){
   const {hairs,retained,contacts,stats,missingUV}=collect(figure,settings,glb)
   if(glb&&!hairs.length&&!retained.length&&!contacts.length)return
   const mode=settings.fiberBakeMode,reach=settings.fiberBakeReachMm,padding=glb?0:settings.fiberBakePadding
-  const atlas=projectFibers(geometry,hairs,{size,reach,mode,padding})
+  const atlas=projectFibers(geometry,hairs,{size,reach,mode,padding,...projection})
   const rootSize=settings.fiberRootSize,footprint=settings.fiberRootPixels
   const warnings=[]
   if(missingUV)warnings.push(missingUV+' missing root coordinates. These follicles are omitted from root masks.')
   if(atlas.overlaps)warnings.push(atlas.overlaps+' overlapping UV samples. Nearest depth wins, with face order breaking ties.')
   if(atlas.invalid)warnings.push(atlas.invalid+' degenerate triangles were skipped.')
   const descriptor={version:1,section:'Face',tile:1001,uv:0,size,mesh:'posed export surface',
-    layout:body.nativeOnly?'native':'source',mode,reachMm:reach,padding,
+    output:settings.fiberOutput,layout:body.nativeOnly?'native':'source',mode,reachMm:reach,padding,
     rootSize,footprintPx:footprint,group:glb?'all except lashes':settings.fiberBakeGroup,
     groups:Object.fromEntries(layers.map((name,i)=>[i+1,name])),layers:stats,warnings}
   return {atlas,descriptor,hairs,retained,contacts,settings,geometry}
@@ -173,7 +177,7 @@ export function* groomMaps(groom){
         if(!masks.has(k))masks.set(k,new Uint8Array(rootSize**2))
         paintRoot(masks.get(k),rootSize,uv.u,uv.v,footprintPx)
       }
-      if(!shaved)hairs.forEach(paint)
+      if(!shaved){hairs.forEach(paint);groom.contacts?.forEach(paint)}
       retained.forEach(paint)
       const png=linearPngStrips(rootSize,3,8,(data,y,end)=>{
         for(const [k,mask] of masks)for(let i=y*rootSize,j=k;i<end*rootSize;i++,j+=3)data[j]=mask[i]

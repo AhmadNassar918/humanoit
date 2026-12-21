@@ -7,6 +7,7 @@ import {readEpic} from '../epic/archive.js'
 import {loadHead} from '../head/index.js'
 import {createSurface,studioLook} from '../studio/fabric.js'
 import {createPortrait} from '../portrait/index.js'
+import {fiberShadows} from '../portrait/fiber-shadow.js'
 import {makeLight} from '../studio/rig-light.js'
 
 export function portraitLighting(lights,look){
@@ -66,6 +67,7 @@ export async function createViewport(host){
   const ray=new T.Raycaster(),pos=geometry.attributes.position
   const view={yaw:0,pitch:0,roll:0,height:283,x:0,y:0}
   const scatter=createScatter(gl,mesh,portrait.group)
+  fiberShadows(mesh,portrait)
   let scatterAmount=0
   let fitted,previewPose,current
   function animateEyes(sample){

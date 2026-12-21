@@ -72,7 +72,10 @@ function buildPatch(anchor,mirror,triangles){
 // a wide-open mouth or pulling the chin and teeth into a seal.
 export function lipContact(anchor,mirror,p,performance,head,triangles){
   if(!mirror||!triangles?.length||!performance)return p
-  const seal=unit(performance.seal),purse=unit(performance.purse),jaw=unit(performance.jawOpen)
+  // The raw rig has already brought the lips together. Close only the
+  // remaining gap as a speech key approaches its full contact phase.
+  const speech=smooth((unit(performance.together)-.72)/.28)
+  const seal=Math.max(unit(performance.seal),speech),purse=unit(performance.purse),jaw=unit(performance.jawOpen)
   const left=unit(performance.smileL),right=unit(performance.smileR)
   const activity=unit(performance.mouthActivity??Math.max(left,right,seal,purse,jaw))
   if(!activity)return p

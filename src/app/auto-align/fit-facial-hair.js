@@ -1,3 +1,4 @@
+import {groomMismatch} from '../../portrait/fiber-recipe.js'
 import {isRigged} from '../../rig/schema.js'
 import {lipBounds} from '../../portrait/pigment.js'
 import {projection} from '../appearance/projection.js'
@@ -23,6 +24,7 @@ export async function fitFacialHair(ctx,pair){
   if(ctx.loading||ctx.pending)return
   const original=ctx.s
   if(original.look.faceFidelity!==true)return
+  if(groomMismatch(original.look,ctx.body))return ctx.notify('Rebind the groom under Hair → Brows & lashes before fitting.',true)
   if(!pair.item())return ctx.notify('Add a front face reference first.',true)
   if(ctx.motion.active||ctx.comparing||ctx.hairPreview)return ctx.notify('Finish the active preview or playback first.',true)
   if(isRigged(original)||!original.head)return ctx.notify('Choose an editable face before fitting facial hair.',true)
@@ -51,8 +53,21 @@ export async function fitFacialHair(ctx,pair){
         const measure=hairEvidence(readAtlas(uv,data.photo))
         sampler=await createPortraitSampler(ctx,base,data)
         const rect=crop(frame,data.photo)
-        const layers={}
-        const brows=await fitBrows(ctx,base,data,step,{measure,sampler})
+        const layers={},profiles=[],attached=[]
+        for(const angle of ['Left','Right']){
+          const side=ctx.dom.references.facePair(angle)
+          const file=base.attachments['faceReference'+angle]
+          if(!file||file.id!==side?.item()?.id)continue
+          attached.push(angle)
+          await step('Checking '+angle.toLowerCase()+' reference alignment…')
+          const image=side.layer.querySelector('img')
+          if(!image)continue
+          // A missing or unreadable optional profile must not abort a
+          // valid front fit. The review identifies ignored references.
+          const detected=await detect(image,true,file.flip).catch(()=>null)
+          if(detected?.photo)profiles.push({pair:side,data:detected})
+        }
+        const brows=await fitBrows(ctx,base,data,step,{measure,sampler,profiles})
         if(brows.info.changed)layers.brow=brows
         const render=state=>sampler.render(state,{rect,hideHair:true})
         for(const region of ['beard','mustache']){
@@ -67,7 +82,7 @@ export async function fitFacialHair(ctx,pair){
           'Right brow':crop(frame,data.photo,-.23,.51,-.39,.02),
           'Left brow':crop(frame,data.photo,.49,1.23,-.39,.02),
           'Lower face':crop(frame,data.photo,-.15,1.15,.25,1.29)}
-        return {layers,views,photo:data.photo}
+        return {layers,views,photo:data.photo,attached}
       }catch(error){
         if(error.name!=='AbortError')throw error
       }finally{

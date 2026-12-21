@@ -1,5 +1,6 @@
 import {Matrix4} from 'three'
 import {bestFour} from './reduce.js'
+import {fiberResidual} from './fiber-residual.js'
 
 // A barycentric skin root touches up to twelve exported influences. Dropping
 // the eight smallest loses motion if one of them is a moving lip joint.
@@ -61,7 +62,7 @@ function trajectories({count,data}){
       out[a*n+b]=out[b*n+a]=dot/count
     }
   }
-  return {fill,worst,gram,emphasize}
+  return {fill,worst,gram,emphasize,errors}
 }
 
 // With no selected animation, include the body solver's pose sweep. Facial
@@ -91,7 +92,7 @@ function optimizer(samples,reference){
   const prior=new Float64Array(limit),old=prior.slice(),next=prior.slice(),best=prior.slice()
   const stats={basis:samples.total?'clip':samples.basis??'expressions',frames:samples.total??samples.count,
     samples:samples.count,changed:0,peakBeforeMm:0,peakAfterMm:0}
-  function fit({skin,geometry,bindings,stride},r){
+  function fit({skin,geometry,bindings,stride},r,residual){
     const binding=bindings[r],{indices,weights}=binding
     const {skinIndex,skinWeight}=geometry.attributes
     const joints=[]
@@ -147,15 +148,21 @@ function optimizer(samples,reference){
       }
     }
     stats.peakAfterMm=Math.max(stats.peakAfterMm,after)
-    if(after>=before)return
-    const row=[]
-    for(let i=0;i<n;i++)if(best[i]>0)row.push([joints[i],best[i]])
-    row.sort((a,b)=>b[1]-a[1])
-    for(let v=first;v<first+4*stride;v+=4)for(let k=0;k<4;k++){
-      skinIndex.array[v+k]=row[k]?.[0]??0
-      skinWeight.array[v+k]=row[k]?.[1]??0
+    if(after<before){
+      const row=[]
+      for(let i=0;i<n;i++)if(best[i]>0)row.push([joints[i],best[i]])
+      row.sort((a,b)=>b[1]-a[1])
+      for(let v=first;v<first+4*stride;v+=4)for(let k=0;k<4;k++){
+        skinIndex.array[v+k]=row[k]?.[0]??0
+        skinWeight.array[v+k]=row[k]?.[1]??0
+      }
+      stats.changed++
     }
-    stats.changed++
+    // Invert the final skin row, including any fitted change above.
+    if(residual&&after>.055){
+      clip.worst(after<before?best:old,n)
+      residual.add(r,clip.errors)
+    }
   }
   return {fit,stats}
 }
@@ -165,11 +172,12 @@ export function portableFiberFit(rig,basis){
   let samples,next=0
   return {
     add(geometry,skin,bindings,stride){layers.push({geometry,skin,bindings,stride})},
-    sample(frame,total){
+    sample(frame,total,time=frame){
       if(!layers.length)return
       const count=Math.min(sampleLimit,total)
       if(frame!==Math.round(next*(total-1)/Math.max(1,count-1)))return
-      samples??={count,total,data:new Float32Array(rig.bones.length*count*12)}
+      samples??={count,total,times:new Float32Array(count),data:new Float32Array(rig.bones.length*count*12)}
+      samples.times[next]=time
       rig.root.updateMatrixWorld(true)
       for(let i=0;i<rig.bones.length;i++){
         const m=matrix.multiplyMatrices(rig.bones[i].matrixWorld,rig.skeleton.boneInverses[i]).elements
@@ -179,13 +187,19 @@ export function portableFiberFit(rig,basis){
       }
       next++
     },
-    async finish(progress){
+    async finish(progress,clip,out){
       if(!layers.length||!samples&&!this.reference?.count)return
       // Without a clip, reuse the body solver's existing expression sweep.
       const {fit,stats}=optimizer(samples??poseSweep(rig,this.reference,basis),samples?this.reference:null)
-      for(const layer of layers)for(let i=0;i<layer.bindings.length;i++){
-        if(progress&&i%2048===0)await progress('Fitting facial hair motion…')
-        fit(layer,i)
+      for(const layer of layers){
+        const mesh=clip&&out?.children.find(o=>o.geometry===layer.geometry)
+        const residual=mesh&&samples&&fiberResidual(mesh,samples,clip,layer.stride)
+        for(let i=0;i<layer.bindings.length;i++){
+          if(progress&&i%2048===0)await progress('Fitting facial hair motion…')
+          fit(layer,i,residual)
+        }
+        const info=residual?.finish()
+        if(info)stats.correctionChannels=(stats.correctionChannels??0)+info.channels
       }
       layers.length=0
       samples=this.reference=null

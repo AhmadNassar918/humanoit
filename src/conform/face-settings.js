@@ -9,7 +9,7 @@ export async function replaceOptionalParts(head,settings,input,options){
   const {parts,transforms}=await alignParts(input,base,options)
   const next=replacePartOffsets(partOffsets,base,parts)
   const result=next?{...original,partOffsets:next}:original
-  const checked=head.neutral(result)
+  const checked=head.neutral({...result,faceFidelity:true})
   for(const [name,points] of Object.entries(parts)){
     if(!checked[name]?.every((x,i)=>Math.abs(x-points[i])<.001))throw Error('Could not verify the fitted '+name+'.')
   }

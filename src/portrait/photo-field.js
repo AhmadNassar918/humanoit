@@ -27,11 +27,60 @@ export function normalizeGroomPhoto(value){
     if(!pair.some(Boolean)||pair.some((v,i)=>!v&&halves[i]!==null))return null
     fields[key]=pair
   }
+  // Sparse rows sorted by stable candidate ID. Each is a local density
+  // multiplier, weighted direction, contributing view mask and lock ID.
+  if(value.locks!==undefined){
+    const rows=value.locks
+    if(!Array.isArray(rows)||!rows.length||rows.length>5120)return null
+    let prev=-1
+    fields.locks=[]
+    for(const row of rows){
+      if(!Array.isArray(row)||row.length!==6||!Array.from(row).every(Number.isInteger))return null
+      const [id,d,x,y,mask,lock]=row
+      if(id<=prev||id>=5120||d<0||d>200||Math.hypot(x,y)>101||
+        ![1,2,3,4,5].includes(mask)||lock<0||lock>=5120||
+        (id<2560)!==(lock<2560)||(id<2560?mask&2:mask&4))return null
+      prev=id
+      fields.locks.push(row.slice())
+    }
+  }
   return Object.keys(fields).length?fields:null
 }
 
-export function samplePhoto(look,region,side,x,y){
+// Lift the measured x/y direction to the neutral skin triangle. Projecting
+// a z=0 arrow onto a steep temple would shorten the lateral component twice.
+function tangentDepth(anchor,{j,k,l},dx,dy){
+  const a=anchor[k]-anchor[j],b=anchor[l]-anchor[j]
+  const c=anchor[k+1]-anchor[j+1],d=anchor[l+1]-anchor[j+1]
+  const det=a*d-b*c
+  if(Math.abs(det)<1e-12)return 0
+  const u=(d*dx-b*dy)/det,v=(a*dy-c*dx)/det
+  return u*(anchor[k+2]-anchor[j+2])+v*(anchor[l+2]-anchor[j+2])
+}
+
+export function samplePhoto(look,region,side,x,y,id,anchor,root){
   if(look.faceFidelity!==true)return
+  const field=sampleGrid(look,region,side,x,y)
+  const rows=look.faceGroomPhoto?.locks
+  if(region!=='brow'||!rows||!Number.isInteger(id))return field
+  let l=0,r=rows.length
+  while(l<r){
+    const m=(l+r)>>1
+    if(rows[m][0]<id)l=m+1
+    else r=m
+  }
+  if(rows[l]?.[0]!==id)return field
+  const [,d,u,v,views,lock]=rows[l],length=Math.hypot(u,v)
+  const confidence=Math.min(1,length*.01)
+  const label={source:'inferred',views,lock,confidence}
+  const density=Math.min(2,(field?.density??1)*d*.01)
+  const dx=length?u/length:1,dy=length?v/length:0
+  const dz=anchor&&root?tangentDepth(anchor,root,dx*side,dy):0
+  const scale=1/Math.hypot(1,dz)
+  return {density,dx:dx*scale,dy:dy*scale,dz:dz*scale,confidence,label}
+}
+
+function sampleGrid(look,region,side,x,y){
   const a=look.faceGroomPhoto?.[region]?.[+(side>0)]
   if(!a||!Number.isFinite(x)||!Number.isFinite(y))return
   const {width,height,x0,x1,y0,y1}=photoGrids[region]

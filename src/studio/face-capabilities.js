@@ -12,7 +12,8 @@ export function faceCapabilities(look,kind='glb'){
   }
   if(kind==='maps'||kind==='faceMaps'){
     report.skin='Color, normals, roughness and occlusion at the current pose'
-    if(output!=='none')report.hair=['bake','both'].includes(output)?'Root and shaft maps plus a skin composite':'Root and shaft maps'
+    if(output!=='none')report.hair=['bake','both','hybrid'].includes(output)?'Root and shaft maps plus a skin composite':'Root and shaft maps'
+    if(output==='hybrid')report.limitations.push('Keep the matching Hybrid GLB hairs. The composite projects the remaining strands.')
     if(['bake','both'].includes(output))report.limitations.push('Use the skin composite only after hiding the matching strands.')
     return report
   }
@@ -24,17 +25,21 @@ export function faceCapabilities(look,kind='glb'){
   }
   const posed=kind==='glb'||kind==='assembly'
   report.skin=posed?'Color, roughness and normals at the bind pose':'Neutral color, roughness and normals'
-  report.eyes='Opaque eye materials with iris relief'
+  report.eyes=look?.faceFidelity===true?'Iris relief, corneal clearcoat and transmission with opaque fallback':'Opaque eye materials'
   report.mouth='Fitted dentition with baked pigment and surface maps'
   if(output==='bake'){
     report.hair='Skin projection with separate lash geometry'
     report.limitations.push('Projection loses silhouette and parallax. Long tips can extend beyond the bake reach.')
   }else if(output!=='none'){
-    report.hair=kind==='assembly'?'Skinned ribbons and separate editable curves':'Skinned ribbons or lash cards'
+    if(output==='hybrid'){
+      report.hair='Projected hair with skinned brow volume, selected strands and lashes'
+      report.limitations.push('Projected strands lose parallax. Tips can extend beyond the bake reach.')
+    }else report.hair=kind==='assembly'?'Skinned ribbons and separate editable curves':'Skinned ribbons or lash cards'
     report.limitations.push('Standard materials approximate fiber lighting. Fine strands need antialiasing.')
     if(kind==='animation'||kind==='assembly')
       report.limitations.push('Four-weight skinning approximates root motion. Use multi-weight animation for close shots in compatible viewers.')
   }
+  if(output!=='none'&&kind==='assembly')report.limitations.push('A rigged assembly includes a Three.js helper for animated root attachment.')
   report.motion=({
     glb:'Current pose as bind, body joints only',
     game:'Neutral game rig with facial blendshapes',
@@ -42,6 +47,9 @@ export function faceCapabilities(look,kind='glb'){
     performance:'Joint animation on the neutral body and face rig',
     assembly:'Posed model plus neutral animation GLB when rigged'
   })[kind]??report.motion
-  report.limitations.push('Skin shading, eye optics and mouth lighting stay in Humanoit. Surface maps are static.')
+  if(look?.faceFidelity===true)report.limitations.push('Corneal reflections and transmission depend on viewer support. Pupil size is baked at export.')
+  report.limitations.push('Skin shading, lid shadows and mouth lighting stay in Humanoit. Surface maps are static.')
+  if(look?.faceFidelity&&look.skinMotion!==false&&['animation','game','performance','assembly'].includes(kind))
+    report.limitations.push('Optional expression color, normals, roughness and masks with bindFaceSkin(gltf) in three/face-skin.js. The atlas is static in standard viewers.')
   return report
 }

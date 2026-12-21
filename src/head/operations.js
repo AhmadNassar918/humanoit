@@ -1,3 +1,6 @@
+import {prepareDonor,pruneFinishes} from './face-donor.js'
+import {checkSmoothing} from './smoothing.js'
+
 // The transactor starts every gesture with the complete current
 // state. A blend is noncommutative with a transform or a PCA sculpt. Group
 // only adjacent operations that commute. Old documents keep their original
@@ -59,13 +62,14 @@ export function setBlendMode(h,id,mode){
 export function setFaceBlend(h,before,id,items,{restart=false}={}){
   // Restore the begin-drag snapshot on every preview. Neither a long mouse
   // path nor a high refresh rate should accumulate repeated blends.
-  for(const key of ['strokes','regionEdits','appliedBlends','creatorBlend','blend','blendModes','blendSides']){
+  for(const key of ['strokes','regionEdits','appliedBlends','creatorBlend','blend','blendModes','blendSides','blendFinishes']){
     if(before[key]===undefined)delete h[key]
     else h[key]=structuredClone(before[key])
   }
   const other=Object.entries(before.blend||{}).some(([k,v])=>k!==id&&active(v))
   if(restart&&!active(items))return
-  if(hasLocal(before)||other||restart&&hasBlend(before))seal(h,before)
+  const next=hasLocal(before)||other||restart&&hasBlend(before)
+  if(next)seal(h,before)
   h.creatorBlend=true
   h.blend={...h.blend};h.blendModes={...h.blendModes};h.blendSides={...h.blendSides}
   h.blendSides[id]=before.symmetry!==false
@@ -74,20 +78,41 @@ export function setFaceBlend(h,before,id,items,{restart=false}={}){
     // Empty is distinct from absent when a previous step used this region.
     if(h.appliedBlends?.length)h.blend[id]=[]
     else delete h.blend[id]
-  }else h.blend[id]=items.map(x=>h.blendModes[id]==='separate'?{...x,volumeWeight:x.volumeWeight??x.weight}:{...x})
+  }else h.blend[id]=items.map(item=>{
+    const source=prepareDonor(item,h,next||!before.blend?.[id])
+    return h.blendModes[id]==='separate'?{...source,volumeWeight:source.volumeWeight??source.weight}:{...source}
+  })
+  pruneFinishes(h)
 }
 export function removeBlendStep(h,index){
   const steps=h.appliedBlends
   if(!steps?.[index])return
   steps.splice(index,1)
   if(!steps.length)delete h.appliedBlends
+  pruneFinishes(h)
 }
 export function checkFaceSteps(h){
+  const list=h.blendFinishes
+  if(list!==undefined){
+    if(!Array.isArray(list))throw Error('Invalid face blend snapshots.')
+    for(const entry of list){
+      if(!entry||typeof entry!=='object'||Array.isArray(entry))throw Error('Invalid face blend snapshot.')
+      checkSmoothing(entry.smoothing,entry.localSmoothing)
+    }
+  }
+  function references(step){
+    for(const op of Object.values(step.blend||{}))for(const item of rows(op)){
+      const index=item.receiver
+      if(index!=null&&(!Number.isInteger(index)||!list?.[index]))throw Error('Missing face blend snapshot.')
+    }
+  }
+  references(h)
   if(h.appliedBlends==null)return
   if(!Array.isArray(h.appliedBlends)||h.appliedBlends.length>512)throw Error('Invalid face edit history.')
   for(const step of h.appliedBlends){
     if(step?.resetNeck===true&&Object.keys(step).length===1)continue
     if(!step||Array.isArray(step)||typeof step!=='object'||Object.keys(step).some(k=>k!=='pair'&&!keys.includes(k))||step.pair!=null&&!/^[a-f0-9-]{36}$/.test(step.pair))throw Error('Unrecognized face edit.')
+    references(step)
     const regions=Object.entries(step.blend||{})
     if(regions.length>23)throw Error('Too many regions in one face edit.')
     for(const [id,v] of regions){

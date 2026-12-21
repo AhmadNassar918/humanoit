@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {Ray,Vector3} from 'three'
+import {Color,Ray,Vector3} from 'three'
 import {HEAD,TEETH,EYE} from '../../src/head/archive.js'
 import {createPicker} from '../../src/head/picking.js'
-import {createGroomSampler,groomStrokes,normalizeFaceGroom,validateFaceGroom} from '../../src/portrait/face-groom.js'
+import {applyGroomDye,createGroomSampler,groomStrokes,normalizeFaceGroom,validateFaceGroom} from '../../src/portrait/face-groom.js'
 
 const start=[.02,1.55,.11],end=[.032,1.55,.11]
 const brush={region:'beard',strength:100,radius:4}
@@ -192,4 +192,45 @@ test('mirrored Restore returns local density to the photo field while preserving
   }
   assert.equal(restored(start,1,{density:0}).density,0)
   assert.equal(sample(all,'mustache')(start,1,base).density,base.density)
+})
+
+test('a clump gathers from both sides of a lock and mirrors direction in the neutral surface',()=>{
+  const strokes=draw('clump',{clump:80,mirror:true})
+  const read=sample(strokes)
+  for(const side of [-1,1]){
+    const hit=read([side*.024,1.551,.11])
+    near(hit.clump,.8)
+    near(hit.clumpDirection[0],side)
+    near(hit.clumpOffset[1],-.001)
+    near(hit.clumpOffset[0],0)
+  }
+  assert.equal(read([.024,1.555,.11]).clump,0)
+  const dab=sample(draw('clump',{clump:100},[start]))([.021,1.55,.11])
+  assert.equal(dab.clumpDirection,null)
+  near(dab.clumpOffset[0],-.001)
+  const clear=sample([...strokes,...draw('clump',{clump:0})])
+  assert.equal(clear(start).clump,0)
+  assert.throws(()=>validateFaceGroom(draw('clump',{clump:101})))
+})
+
+test('local dye layers blend once per stroke in linear light, from root to tip',()=>{
+  const base=draw('dye',{dyeColor:'#ff0000',tipColor:'#0000ff',mirror:true})
+  const glaze=draw('dye',{dyeColor:'#00ff00',strength:50},[start,end,start,end])
+  const strokes=normalizeFaceGroom(JSON.parse(JSON.stringify([...base,...glaze])))
+  assert.deepEqual(strokes,[...base,...glaze])
+  const read=sample(strokes)
+  const color=(pos,t)=>applyGroomDye(new Color(1,1,1),read(pos).dye,t).toArray()
+  assert.deepEqual(color(start,0),[.5,.5,0])
+  assert.deepEqual(color(start,.5),[.25,.5,.25])
+  assert.deepEqual(color(start,1),[0,.5,.5])
+  assert.deepEqual(color([-.02,1.55,.11],1),[0,0,1])
+  assert.deepEqual(color([0,1.55,.11],0),[1,1,1])
+  assert.equal(sample(strokes,'brows')(start).dye,undefined)
+  const edge=sample(draw('dye',{dyeColor:'#808080',softness:100}))([.02,1.552,.11])
+  near(edge.dye[6],.5)
+  near(edge.dye[0],new Color('#808080').r*.5)
+  for(const bad of ['red','#fff','none','#12345z',5,null]){
+    assert.throws(()=>validateFaceGroom(draw('dye',{dyeColor:bad})))
+    assert.throws(()=>validateFaceGroom([{...base[0],tipColor:bad}]))
+  }
 })

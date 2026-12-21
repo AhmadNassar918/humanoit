@@ -4,13 +4,14 @@ import {normals} from '../math/mesh.js'
 import {sat,smooth,lerp,random} from './surface.js'
 import {browSection} from './brows.js'
 import {fidelitySettings} from './fidelity-settings.js'
-import {createGroomSampler} from './face-groom.js'
+import {applyGroomDye,createGroomSampler} from './face-groom.js'
 import {samplePhoto} from './photo-field.js'
 import {ribbonGeometry} from './fiber-ribbon.js'
 import {follicleMesh,tintFollicle,poseFollicle,showFollicles} from './fiber-contact.js'
-import {fiberColor,lightFibers,updateFiberFrame} from './fiber-light.js'
+import {gpuBrowPose} from './brow-pose.js'
+import {fiberState,fiberColor,lightFibers,updateFiberFrame} from './fiber-light.js'
 
-const guides=640,neighbors=4,segments=6,stations=segments+1
+const guides=640,neighbors=4,segments=8,stations=segments+1
 const {sin,cos,PI,abs}=Math
 
 function interpolate(dst,src,{j,k,l,u,v}){
@@ -22,7 +23,7 @@ function interpolate(dst,src,{j,k,l,u,v}){
 // Stratify along the arch and across its width. Nearby hairs share a
 // direction and parting, but their roots are individually bound and ranked.
 // Reserve half the candidates for local density paint and photo matching.
-function follicles(style,anchor,probe,paint){
+export function browFollicles(style,anchor,probe,paint={}){
   const candidates=[],p=new T.Vector3()
   for(const side of [-1,1]){
     const a=style.sides[+(side>0)]
@@ -37,6 +38,9 @@ function follicles(style,anchor,probe,paint){
       const inner=smooth(.24,.02,center),outer=smooth(.57,.99,center)
       const row=band-.22*(1+band)*inner*(1-.7*a.spread)+.11*wave
       const tilt=noise(),reach=noise()
+      // A second, finer sweep threads between the main locks. These
+      // guide phases cross the primary partings at irregular intervals.
+      const secondary=sin(74*center+2.1*row+side+.7*wave)
       // Some guides grow in close pairs. Give the shorter companion its
       // own root (and its own density test), separated by a few diameters.
       const pair=abs(tilt)<.14+.13*clump
@@ -59,51 +63,72 @@ function follicles(style,anchor,probe,paint){
         const edge=smooth(.72,1.28,abs(y))
         const gap=smooth(.25,1,-cos(phase))*Math.max(0,group)*(.56+.27*inner)
         const coverage=(1-.78*edge)*(1-.59*outer)*(.35+.65*smooth(0,.12,t))*(1-gap)
-        candidates.push({root,position,t,y,a,side,section,group,wave,tilt,reach,inner,outer,edge,rank,coverage,
-          twin,paired:pair&&f<2})
+        candidates.push({root,position,t,y,a,side,section,group,row,part,wave,tilt,reach,inner,outer,edge,rank,coverage,
+          twin,secondary:f%2?secondary:0,paired:pair&&f<2})
       }
     }
   }
   return candidates
 }
 
-// Hairs at the head rise before turning out. A sparser upper row grows
-// down into the main sweep. Followers bend together toward a shared lock,
-// leaving a few shorter wisps across it. Angles are in the skin tangent
-// basis, measured from the outward-going horizontal on either side.
+// The upper row combs down over a rising lower row. Each guide family has
+// a different parting and height, so they can cross without lying in one
+// plane. The shorter companion of a pair fills the space below its leader.
 function shape(style,look,c,edit){
-  const {a,t,y,side,section,inner,outer,group,wave,tilt,reach,edge}=c
-  // Mix the ordinal so neighboring follicles don't advance the RNG by
-  // a fixed amount. Every edit consumes exactly the same random samples.
-  const hash=Math.imul(c.root.id+1,0x9e3779b9)
+  const {a,t,y,side,section,inner,outer,group,tilt,reach,edge}=c
+  // No root moves when changing the variation seed or editing a neighbor.
+  const hash=Math.imul(c.root.id+1,0x9e3779b9)^Math.imul(look.fiberSeed,0x85ebca6b)
   const r=random(hash^(hash>>>16)),noise=()=>r()-.5
+  // Inferred locks share a phase for loft and sweep. Individual root
+  // variation remains independent even when the photo groups hairs together.
+  const {photo}=c.root
+  const wave=photo?lerp(c.wave,sin(photo.lock*2.4),photo.confidence):c.wave
   const variation=look.browVariation*.01
-  // Keep the underlying sweep even in a very unkempt brow.
   const scatter=variation/(.72+1.12*variation)*(c.paired ? .38 : 1)
-  const stray=r()<.036+(.19+.23*inner+.23*edge)*scatter
+  const stray=r()<.034+(.11+.19*inner+.19*edge)*scatter
   const span=style.span+a.end-a.start
   const ahead=browSection(t+5/span,side,style)
   const slope=Math.atan2(ahead.y-section.y,5)
   const brush=a.brush*smooth(.63,.04,t)
-  const counter=r()<.4*(1-inner)&&y>.48
-  const aim=.14*group*wave+.12*outer*a.fan*y
-  const across=Math.atan2((aim-y)*section.radius,9.6)
-  const lay=lerp(slope+across*(1-.44*outer)-(counter ? .29 : 0),.98-.32*y,inner)
-  const drift=group*(.42*tilt+.15*wave)+scatter*noise()*(stray?3.5:1.34+.63*inner)
-  const heading=lay+drift+(.72-.29*inner)*brush+look.browDirection*PI/180
-  const bend=.24*inner+.09*(1-y)+look.browCurl*.009+scatter*noise()*(1.05+.8*inner)
-  const hook=scatter*noise()*(stray?4.3:1.86)
-  const ripple=scatter*noise()*(stray?1.72:.79)
-  const v=1+scatter*(.55*reach+1.61*noise())
-  const natural=look.browLengthMm*edit.length*(1-.28*outer-.18*inner-.09*edge)*(stray ? .73 : c.twin ? .86 : 1)*v
+  const row=lerp(y,c.row,sat(group))
+  const counter=smooth(.08,.56,row-.13*wave+.31*tilt)*(1-inner)
+  const aim=.19*group*wave+.12*outer*a.fan*y
+  const across=Math.atan2((aim-y)*section.radius,10)
+  const sweep=slope+across*(1-.51*outer)+(.10-.14*counter)*(1-.7*outer)
+  // Upright at the nose, then ease into the local arch. Shift the turn
+  // between locks to break the hard seam where the two patterns meet.
+  const rise=sat(inner+group*inner*(1-inner)*(1.3*tilt-.84*c.part))
+  const lay=lerp(sweep,.965-.06*y,rise)
+  const weave=c.secondary*(1-.47*inner)*(1-.4*outer)
+  const drift=.23*weave+group*(.39*tilt+.14*wave+.24*c.part*rise)+scatter*noise()*(stray?2.85:1.12+.39*inner)
+  const heading=lay+drift+(.64-.33*inner)*brush+look.browDirection*PI/180
+  const bend=.037*(1-y)+look.browCurl*.007+.12*weave+
+    (.13*wave-.025)*counter+scatter*noise()*(1.07+.11*inner)
+  const hook=scatter*noise()*(stray?3.4:1.39)
+  const ripple=scatter*noise()*(stray?1.16:.48)
+  const v=1+scatter*(.67*reach+1.45*noise())
+  // A border of fine, short regrowth softens the follicle envelope.
+  // Stagger its reach without thinning the entire contour uniformly.
+  const fringe=smooth(.41,1.13,abs(y))*(.31+.69*smooth(-.36,.36,reach))
+  const natural=look.browLengthMm*edit.length*(1-.28*outer-.15*inner-.09*abs(weave))*(1-.68*fringe)*
+    (stray ? .66 : c.twin ? .71 : 1)*v
   const length=look.browLengthMm===0 ? 0 : edit.guideLengthMm??natural
   const diameter=look.browDiameterMm*edit.diameter*(1+.82*a.gauge)*(1+.17*a.fan*outer)*
-    (1-.25*edge-.19*outer)*(stray ? .64 : 1)*Math.max(.25,1+variation*(2.15*noise()+.42*reach))
-  const lift=.038+look.browLift*.014+edit.elevation+(stray ? .19 : 0)+variation*.78*noise()
-  const shade=Math.exp(Math.min(.84,variation*(3.86*noise()+.42*tilt)))
+    (1-.21*edge-.19*outer)*(1-.62*fringe)*(stray ? .64 : 1)*Math.max(.25,1+variation*(2.15*noise()+.42*reach))
+  // Give saved low-lift grooms headroom. Ease out at high settings.
+  // The lower layer bends back earlier, the upper layer carries more of
+  // its lift to the tip. Short strays stand above their immediate neighbors.
+  const amount=look.browLift*.01
+  const u=lerp(amount,Math.sqrt(amount),.24)
+  const layer=counter-.5+.4*inner-.44*abs(weave)+group*(.43*wave+.54*reach)
+  const elevation=(.05+1.42*u*(2-u))*(1+.17*layer-.11*inner-.13*outer-.25*fringe+scatter*1.24*noise())
+  const lift=elevation*(c.twin ? .73 : 1)+edit.elevation+(stray ? .18 : 0)
+  const settle=.104+.085*layer+.54*scatter*noise()
+  const shade=Math.exp(Math.min(1.35,variation*(4.72*noise()+.8*tilt+.38)))
   const seed=r(),warmth=scatter*1.65*noise(),ash=scatter*1.6*r()**5
+  const alpha=(.99-.17*style.soft)*(stray ? .66 : 1)*(1-.3*fringe)*(1-scatter*.53*r())
   return {heading,bend,ripple,hook,length:Math.min(24,length)*.001,diameter:diameter*.001,shade,
-    lift:Math.max(.014,Math.min(1.5,lift)),seed,warmth,ash,gray:edit.gray,alpha:(.97-.19*style.soft)*(stray ? .74 : 1)}
+    lift:Math.max(.025,Math.min(1.5,lift)),settle,seed,warmth,ash,gray:edit.gray,dye:edit.dye,alpha}
 }
 
 // Walk the neutral skin in equal-length steps. Sample the surface below
@@ -131,7 +156,26 @@ function trace(c,shape,edit,anchor,normal,probe,knots){
         angle+=edit.weight*Math.atan2(sin(delta),cos(delta))
       }
     }
-    const elevation=shape.lift*(.22+.78*cos(PI*t))
+    if(edit.clump){
+      // Converge toward the brush path, then follow its tangent. Only
+      // steer in the skin plane, conserving segment length and clearance.
+      const offset=(1.8-1.6*t)/shape.length
+      d.fromArray(edit.clumpOffset).multiplyScalar(offset)
+      const u=side*d.dot(x),v=d.dot(y)
+      let target=angle
+      if(edit.clumpDirection){
+        d.fromArray(edit.clumpDirection)
+        const dx=side*d.dot(x),dy=d.dot(y)
+        if(Math.hypot(dx,dy)>1e-7)target=Math.atan2(dy,dx)
+      }
+      // Discard the component parallel to the stroke. A short strand
+      // beyond a stroke endpoint must not reverse toward its own root.
+      const turn=target-angle
+      angle+=edit.clump*(Math.atan2(sin(turn),cos(turn))+Math.atan(v*cos(target)-u*sin(target)))
+    }
+    // Distribute lift over the shaft. A steep first step foreshortens
+    // into a hook when viewed along the arch from the temple.
+    const elevation=shape.lift*lerp(.425,shape.settle,smooth(.24,.96,t))
     const travel=step*cos(elevation)
     height+=step*sin(elevation)
     interpolate(point,anchor,binding)
@@ -156,11 +200,12 @@ function plant(style,look,anchor,normal,probe){
   const paint=createGroomSampler(look,'brows')
   const roots=[],shavedRoots=[],knots=[],hairs=[],shaved=[],sites=[]
   const density=sat(style.density*.01)
-  if(density)for(const c of follicles(style,anchor,probe,paint)){
+  if(density)for(const c of browFollicles(style,anchor,probe,paint)){
     const {root,position,t,y,side,rank,coverage}=c
-    const photo=samplePhoto(look,'brow',side,t,y)
+    const photo=samplePhoto(look,'brow',side,t,y,root.id,anchor,root)
+    if(photo?.label)root.photo=photo.label
     const edit=paint(position,root.id,photo&&{density:photo.density,
-      direction:[side*photo.dx,photo.dy,0],weight:photo.confidence})
+      direction:[side*photo.dx,photo.dy,photo.dz??0],weight:photo.confidence})
     if(edit.guide||rank<density*coverage*Math.max(1,edit.density)*.5)sites.push(position)
     if(!edit.density||!edit.guide&&rank>=density*coverage*edit.density*.5)continue
     if(edit.guide)root.guide=true
@@ -181,10 +226,10 @@ function plant(style,look,anchor,normal,probe){
   return {fibers,hairs,shaved,sites,contacts:roots.concat(shavedRoots),knots,taper:look.browTaper*.01}
 }
 
-function pigment(mesh,dots,look,{fibers,hairs,shaved}){
+function pigment(mesh,dots,look,{fibers,hairs,shaved,taper}){
   const color=mesh.geometry.attributes.color,c=new T.Color()
   const {attenuation}=dots.geometry.attributes
-  function tint({seed,gray,shade,warmth,ash},t){
+  function tint({seed,gray,shade,warmth,ash,dye},t){
     fiberColor(look,'brow',seed,t,c,gray)
     // Warm and cooler neighbors around the chosen pigment. Occasional
     // desaturated tips retain their base tone, separate from white hairs.
@@ -194,7 +239,8 @@ function pigment(mesh,dots,look,{fibers,hairs,shaved}){
     c.r=lerp(c.r+red,light,fade)
     c.g=lerp(c.g-.32*red,light,fade)
     c.b=lerp(c.b-.6*red,light,fade)
-    return c.setRGB(sat(c.r*shade),sat(c.g*shade),sat(c.b*shade))
+    c.setRGB(sat(c.r*shade),sat(c.g*shade),sat(c.b*shade))
+    return applyGroomDye(c,dye,t)
   }
   shaved.forEach((hair,i)=>{
     tint(hair,0).toArray(fibers.shavedColors,i*3)
@@ -203,8 +249,9 @@ function pigment(mesh,dots,look,{fibers,hairs,shaved}){
   hairs.forEach((hair,i)=>{
     for(let k=0;k<=segments;k++){
       const v=2*(stations*i+k)
-      const alpha=hair.alpha*(k===0 ? .68 : 1)
-      tint(hair,k/segments)
+      const t=k/segments
+      const alpha=hair.alpha*(.35+.65*smooth(0,.21,t))*(1-.28*taper*smooth(.65,1,t))
+      tint(hair,t)
       if(k===0){
         c.toArray(fibers.colors,i*3)
         tintFollicle(attenuation,i,c,fibers.roots[i].diameter,false)
@@ -230,12 +277,20 @@ export function fittedBrows({anchor,triangles},parent,follower,probe){
   mesh.name='Fitted brow fibers'
   parent.add(mesh)
   const dots=follicleMesh(parent,'Brow')
-  let previous,tint,model
+  let previous,tint,model,gpu
+  for(const obj of [mesh,dots]){
+    obj.raycast=function(ray,hits){
+      gpu?.sync()
+      T.Mesh.prototype.raycast.call(this,ray,hits)
+    }
+  }
+  function widthAt(model,i,scale=1){
+    const k=i%stations
+    return scale*model.hairs[(i-k)/stations].diameter*(1-model.taper*smooth(.53,1,k/segments))
+  }
 
   function pose(head,positions){
     if(!model.contacts.length)return
-    const {fibers:{points,widths},knots,hairs,taper,contacts}=model
-    const {position,normal}=mesh.geometry.attributes
     const src=positions??head?.anchor??anchor,scale=head?.scale??1
     if(positions)local.copy(follower).invert()
     else local.identity()
@@ -252,6 +307,14 @@ export function fittedBrows({anchor,triangles},parent,follower,probe){
     }
     if(!changed)return
     model.scale=scale
+    if(model.hairs.length)normals(coords,patch,moving)
+    if(gpu)gpu.update(scale)
+    else poseCPU()
+  }
+
+  function poseCPU(){
+    const {fibers:{points,widths},knots,hairs,contacts,scale}=model
+    const {position,normal}=mesh.geometry.attributes
     // A cut still has a follicle. Follow its exact welded triangle even
     // when the entire brow is shaved and there are no curves to pose.
     const quad=dots.geometry.attributes.position
@@ -265,9 +328,8 @@ export function fittedBrows({anchor,triangles},parent,follower,probe){
     }
     quad.needsUpdate=true
     if(!hairs.length)return
-    normals(coords,patch,moving)
     for(let i=0;i<knots.length;i++){
-      const {binding,height,along}=knots[i],k=i%stations
+      const {binding,height,along}=knots[i]
       interpolate(n,moving,binding)
       if(n.lengthSq()<1e-12)interpolate(n,rest,binding)
       n.normalize()
@@ -278,7 +340,7 @@ export function fittedBrows({anchor,triangles},parent,follower,probe){
       }
       p.toArray(points,3*i)
       normal.setXYZ(i*2,n.x,n.y,n.z).setXYZ(i*2+1,n.x,n.y,n.z)
-      widths[i]=scale*hairs[(i-k)/stations].diameter*(1-taper*smooth(.53,1,k/segments))
+      widths[i]=widthAt(model,i,scale)
     }
     for(let i=0;i<knots.length;i++){
       const k=i%stations,v=i*2
@@ -290,33 +352,43 @@ export function fittedBrows({anchor,triangles},parent,follower,probe){
       position.setXYZ(v+1,p.x+across.x,p.y+across.y,p.z+across.z)
     }
     normal.needsUpdate=position.needsUpdate=true
-    mesh.geometry.computeBoundingSphere()
+    if(!gpu)mesh.geometry.computeBoundingSphere()
     updateFiberFrame(mesh)
   }
 
   function update(style,head,positions){
     const s=fidelitySettings(style.fidelity),look={...style.fidelity,...s}
-    const key=JSON.stringify([style.key,s.browLengthMm,s.browDiameterMm,s.browLift,s.browDirection,
-      s.browTaper,s.browVariation,s.browCurl,look.faceGroomPhoto?.brow,look.faceGroom?.filter(c=>c.region==='brows')??[]])
-    const color=[look.browColor,s.browMelanin,s.browRedness,s.browGray,s.browDyeColor,s.browDye].join('/')
+    const key=JSON.stringify([style.key,s.fiberSeed,s.browLengthMm,s.browDiameterMm,s.browLift,s.browDirection,
+      s.browTaper,s.browVariation,s.browCurl,look.faceGroomPhoto?.brow,look.faceGroomPhoto?.locks,
+      look.faceGroom?.filter(c=>c.region==='brows')??[]])
+    const color=[look.browColor,s.browMelanin,s.browRedness,s.browGray,s.browGrayBrightness,s.browDyeColor,s.browDye].join('/')
+    lightFibers(mesh,look,'brow')
     if(previous!==key){
       model=plant(style,look,anchor,rest,probe)
       groomSites(mesh,'brows',model.sites)
       const count=model.hairs.length
-      if(mesh.geometry.attributes.position?.count!==count*2*stations){
+      if(gpu||mesh.geometry.attributes.position?.count!==count*2*stations){
         mesh.geometry.dispose()
         mesh.geometry=ribbonGeometry(count,segments)
       }
-      if(dots.geometry.attributes.position?.count!==model.contacts.length*4){
+      if(gpu||dots.geometry.attributes.position?.count!==model.contacts.length*4){
         dots.geometry.dispose()
         dots.geometry=ribbonGeometry(model.contacts.length,1,true)
       }
       mesh.userData.faceFibers=model.fibers
       mesh.visible=count>0||model.fibers.shaved
+      const lighting=fiberState(mesh)
+      gpu=lighting.pose=gpuBrowPose({mesh,dots,model,segments,offsets,coords,moving,rest,widthAt,interpolate},lighting,poseCPU)
+      for(const obj of [mesh,dots]){
+        if(!!obj.material.defines.FIBER_POSE===!!gpu)continue
+        // Distinct program from the root-frame shader used by facial hair.
+        if(gpu)obj.material.defines.FIBER_POSE=2
+        else delete obj.material.defines.FIBER_POSE
+        obj.material.needsUpdate=true
+      }
       previous=key
       tint=null
     }
-    lightFibers(mesh,look,'brow')
     if(tint!==color){
       pigment(mesh,dots,look,model)
       tint=color

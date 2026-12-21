@@ -1,3 +1,4 @@
+import {groomMismatch,recordGroomEdit} from '../portrait/fiber-recipe.js'
 import {Color} from 'three'
 import {crownControls,smileControls,enamelControls,plaqueControl,oralControls,dentalPresets,setDentalPreset} from '../head/dental-identity.js'
 import {dentalDefaults,oralDefaults} from '../portrait/head-properties.js'
@@ -41,7 +42,7 @@ img.alt=''
 const slot=()=>photos[Math.abs(view.yaw)>.9?1:0]
 let gizmo,stage,head,view,doc,tab='Points',group='Eyes',active=3896,mirror=true,visible=true,add=false,clay=false,expression='',align=false,drag,baseline=false
 let balance,proposal
-let undo=[],redo=[],previous,frame=0,dirty=true
+let undo=[],redo=[],previous,lastDocument,frame=0,dirty=true
 const layer=()=>doc.head.precision
 const pair=id=>head.mirrorVertex(id)
 const value=id=>layer().points[id]??[0,0,0,definition.get(id)?.r??definition.get(pair(id))?.r??22]
@@ -59,6 +60,9 @@ function forget(){
   if(!definition.has(active)&&!definition.has(pair(active)))active=groups[group][0][0]
 }
 function checkpoint(){
+  if(doc===lastDocument&&doc.look.faceFidelity===true&&!doc.look.fiberRecipe)
+    recordGroomEdit(doc,JSON.parse(previous),stage.data)
+  lastDocument=doc
   const next=JSON.stringify(doc)
   if(next!==previous){
     if(previous){undo.push(previous);if(undo.length>80)undo.shift()}
@@ -332,6 +336,7 @@ function inspector(){
       const target=k==='lashes'?doc.head:l
       panel.append(caption(k),select(k,options,target[k]??'default',v=>{target[k]=v;checkpoint();paint()}))
     }
+    if(l.faceFidelity===true)panel.append(line('Groom seed',()=>l.fiberSeed??0,v=>l.fiberSeed=Math.round(v),0,65535))
     let last=''
     panel.append(caption('Preview lighting'),
       line('Diffuse spread',()=>l.portraitScatter,v=>l.portraitScatter=v,0,100),
@@ -414,6 +419,8 @@ function orient(yaw){
   align=false;inspector();paint(false)
 }
 function header(){
+  const mismatch=groomMismatch(doc.look,stage.data)
+  if(mismatch)notify(mismatch+' Rebind in the main editor under Hair → Brows & lashes.')
   const undoBtn=tool('Undo2','Undo',()=>travel(true)),redoBtn=tool('Redo2','Redo',()=>travel(false))
   undoBtn.id='undo';redoBtn.id='redo'
   const open=tool('FileUp','Import face',()=>file('.json',async f=>{
@@ -421,7 +428,10 @@ function header(){
     await head.enableCreator()
     doc=parseFace(data,head);dentalReturn=undefined;expression='';header();update()
   }))
-  const exp=tool('Download','Export face',()=>download(faceJSON(doc),doc.name+'.face.json','application/json'))
+  const exp=tool('Download','Export face',()=>{
+    try{download(faceJSON(doc),doc.name+'.face.json','application/json')}
+    catch(e){notify(e.message)}
+  })
   const brand=div('brand',attr(h('img'),{src:'./humanoit.png',alt:'',width:24,height:24}),'Humanoit',span('','Face Studio'))
   title.onchange=()=>{doc.name=title.value.trim()||'Untitled face';update()}
   const preset=faceSelect('Base identity',{...head.presets,...head.nativePresets},selectedPreset(doc.head),v=>{

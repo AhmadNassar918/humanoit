@@ -13,17 +13,26 @@ export function faceCapture(ctx,area,api,save,settings){
   const host=div('face-capture',controls)
   area.append(host)
   if(ctx.s.look.faceFidelity!==true){
-    controls.append(info('Enable Face fidelity to capture video, camera or 3D landmarks.'))
+    controls.append(info('Enable Face fidelity to capture video, camera, depth or 3D landmarks.'))
     return
   }
   const openVideo=async()=>add(await readFile(videoTypes))
   const openPoints=async()=>add(await readFile('.json'))
+  const openDepth=async()=>{
+    const file=await readFile('.zip,.json')
+    if(file)return run('depth',file)
+  }
   const camera=button('Use camera',event=>{
     if(event.isTrusted)run('camera')
   },'Camera','secondary')
   controls.append(
     div('sequence-focus',button('Import video',openVideo,'Upload','secondary'),camera),
     info('Start neutral with one face in view. Up to 3 minutes. Only expression curves are saved. Camera access is optional and uses no microphone.'))
+  host.append(section(ctx,'Depth frames',[
+    button('Import depth sequence',openDepth,'ScanFace','secondary fill'),
+    info('Use a ZIP with depth.json and depth.raw, or a JSON file of depth maps. Include width, height, fps, intrinsics (fx, fy, cx, cy) and mmPerUnit. Raw data is row-major 16-bit little-endian Z.'),
+    info('Start level and neutral. Record separate examples of a blink, open jaw, smile or raised brows. You can select their frames and trim the lead-in before tracking.')
+  ]))
   host.append(section(ctx,'Tracking and 3D landmarks',[
     row('Smoothing',select('Capture smoothing',[[0,'Off'],[.025,'Light'],[.045,'Medium'],[.085,'Strong']],
       settings.smoothing,v=>settings.smoothing=+v)),
@@ -35,21 +44,23 @@ export function faceCapture(ctx,area,api,save,settings){
     info('JSON with fps and frames. Each frame contains 468 or 478 XYZ triples in MediaPipe order, with X right, Y down and Z away. Use equal units or include width and height for normalized coordinates. Use null for a missing frame.')
   ]))
   function add(file){
-    if(file)return run(/\.json$/i.test(file.name)?'landmarks':'video',file)
+    if(!file)return
+    if(/\.(zip|depth\.json)$/i.test(file.name))return run('depth',file)
+    return run(/\.json$/i.test(file.name)?'landmarks':'video',file)
   }
   async function run(source,file){
     if(ctx.loading||!area.isConnected||area.classList.contains('capturing'))return
     if(!ctx.body.head?.previewPose||!ctx.model?.head)return ctx.notify('Load a fitted face with animation data first.',true)
-    if(file&&(!file.size||file.size>(source==='landmarks'?64:512)*1024*1024))
+    if(file&&source!=='depth'&&(!file.size||file.size>(source==='landmarks'?64:512)*1024*1024))
       return ctx.notify('Choose a nonempty video up to 512 MiB or a JSON file up to 64 MiB.',true)
-    const live=source==='camera',points=source==='landmarks'
-    const status=span('motion-heading',points?'Reading landmarks…':'Opening face tracker…')
+    const live=source==='camera',points=source==='landmarks',depth=source==='depth'
+    const status=span('motion-heading',depth?'Reading depth…':points?'Reading landmarks…':'Opening face tracker…')
     const progress=span('motion-sub')
     const video=h('video',live?'mirrored':'')
     video.muted=true;video.playsInline=true;video.preload='auto'
     const cancel=button('Cancel',api.stop,'X','secondary fill')
     const recording=div('pad stack capture-status',titleRow(live?'Camera preview':'Tracking performance'),
-      !points&&video,status,progress,cancel)
+      !points&&!depth&&video,status,progress,cancel)
     const {signal,show,detector}=api.beginCapture()
     area.classList.add('capturing')
     host.append(recording)
@@ -121,7 +132,11 @@ export function faceCapture(ctx,area,api,save,settings){
         progress.textContent=seconds(elapsed)+' / '+seconds(total??maxPerformanceSeconds)+' · '+missed+' missed'
         return finish||elapsed>=maxPerformanceSeconds
       }
-      if(points){
+      if(depth){
+        const {trackDepth}=await import('./depth-capture.js')
+        signal.throwIfAborted()
+        await trackDepth(file,status,cancel,signal,update,bind.hasLipClosure)
+      }else if(points){
         const frames=landmarkSequence(JSON.parse(await file.text()))
         for(const [i,{time,input}] of frames.entries()){
           update(time,input,frames.at(-1).time)

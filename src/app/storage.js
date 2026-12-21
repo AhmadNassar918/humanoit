@@ -22,7 +22,7 @@ import {checkFaceSteps} from '../head/operations.js'
 import {web} from '../platform/host.js'
 import {normalizeSavedProject} from './legacy-project.js'
 import {detachRig,rigSlots,validateRig} from '../rig/schema.js'
-import {checkedSides} from '../portrait/eye-settings.js'
+import {checkedSides,validatePupilResponse} from '../portrait/eye-settings.js'
 import {namedFeatures,dentalSettings,lashSettings} from '../portrait/head-properties.js'
 import {unpackFaceMap} from '../skin/face-map.js'
 import {libraryId} from '../skin/parameters.js'
@@ -222,6 +222,7 @@ export function normalizeProject(input,library){
   }
   if(s.look.creatorEyes)s.look.creatorEyes=checkedPair(s.look.creatorEyes)
   if(s.look.eyeSides)s.look.eyeSides=checkedSides(s.look.eyeSides)
+  validatePupilResponse(s.look)
   if(source.look&&source.look.creatorMakeup==null){
     delete s.look.creatorMakeup;delete s.look.makeupBase
   }

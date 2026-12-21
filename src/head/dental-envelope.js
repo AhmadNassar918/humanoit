@@ -7,10 +7,12 @@ const cache=new WeakMap()
 export function restDentition(head){
   const {layout,dentition}=head
   const entry=cache.get(layout)??{sculpt:{}}
-  const key=JSON.stringify(dentition??{})
-  if(entry.key!==key){
+  const {templateCrown,...controls}=dentition??{}
+  const key=JSON.stringify(controls)
+  if(entry.key!==key||entry.templateCrown!==templateCrown){
     entry.shape=buildDentition(dentition,entry.sculpt)
     entry.key=key
+    entry.templateCrown=templateCrown
     cache.set(layout,entry)
   }
   return entry.shape

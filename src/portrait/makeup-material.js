@@ -123,9 +123,9 @@ uniform highp sampler2DArray paintMasks;
 uniform vec4 paintSlices,paintScale;
 uniform vec4 paintFlags,paintOpacity,paintFinish,paintExtra;
 uniform vec3 paintBase,paintConceal,paintCheek,paintPrimary,paintSecondary,paintLip;
-struct MakeupSample {float metal;float coverage;float specular;float fuzz;};
+struct MakeupSample {float metal;float coverage;float specular;float fuzz;float undercoat;};
 MakeupSample applyMakeup(inout vec3 base,inout float rough,float cavity){
-  MakeupSample s=MakeupSample(0.,0.,.5,1.);
+  MakeupSample s=MakeupSample(0.,0.,.5,1.,rough);
   if(!makeupOn)return s;
   vec2 st=vec2(vNativeUV.x*2.,1.-vNativeUV.y);
   vec4 m=paintFlags*paintOpacity*(1.-step(.5,vNativeUV.x));
@@ -176,13 +176,14 @@ MakeupSample applyMakeup(inout vec3 base,inout float rough,float cavity){
 void lipstickFinish(inout SkinSample tissue,MakeupSample paint,vec3 p){
   if(lipFilm.x<.5||vLipBand.x<=0.||vLipBand.z<=0.)return;
   float d=abs(vLipBand.y);
-  float roll=smoothstep(.01,.18,d)*(1.-smoothstep(.18,.76,d));
+  float roll=smoothstep(.016,.15,d)*(1.-smoothstep(.18,.71,d));
   float exposed=lipBorder(p)*vLipBand.z*(1.-smoothstep(.013,.025,abs(p.x)));
-  float wet=lipFilm.y*roll*exposed*(1.-customFace.z);
-  float available=paint.fuzz;
-  // Blend the underlying roughness by the unpainted fraction without
-  // removing the independently chosen finish of the top layer.
-  tissue.rough=mix(tissue.rough,min(tissue.rough,.18),wet*available);
+  // Keep the crest broken. The captured chart has independent controls,
+  // while procedural alpha already carries the lip moisture setting.
+  float beads=mix(tissue.fold.y,lipFilm.y,lipControls.y);
+  float wet=roll*exposed*(.42*lipFilm.y+.58*beads)*(1.-customFace.z);
+  // Only the unpainted fraction of the underlying finish is still visible.
+  tissue.rough-=max(0.,paint.undercoat-.16)*wet*paint.fuzz;
   tissue.oil=mix(tissue.oil,.94,wet);
-  tissue.fold.y=max(tissue.fold.y,.74*wet)*available;
+  tissue.fold.y=max(tissue.fold.y*(1.-customFace.z),wet)*paint.fuzz;
 }`

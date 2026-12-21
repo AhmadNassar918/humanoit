@@ -1,12 +1,13 @@
 import {Raycaster} from 'three'
 import {appendGroomPoint,groomRootCount,groomSteps,pickGroomPoint,regionPaths} from '../app/groom-path.js'
+import {groomMismatch} from '../portrait/fiber-recipe.js'
 import {validateFaceGroom} from '../portrait/face-groom.js'
 import {CommandError} from './errors.js'
 
 const revisions=new WeakMap(),views=new WeakMap()
 
 function revision({s}){
-  const key=JSON.stringify(Object.entries(s.look).filter(([id])=>/^(faceFidelity|faceGroom|beard|mustache|brow|fuzz)/.test(id)))
+  const key=JSON.stringify(Object.entries(s.look).filter(([id])=>/^(faceFidelity|faceGroom|fiberSeed|fiberRecipe|beard|mustache|brow|fuzz)/.test(id)))
   if(revisions.get(s)?.key!==key)revisions.set(s,{key,id:crypto.randomUUID()})
   return revisions.get(s).id
 }
@@ -14,9 +15,10 @@ function revision({s}){
 function list(ctx){
   const {look}=ctx.s
   return {revision:revision(ctx),enabled:look.faceFidelity===true,
-    strokes:(look.faceGroom??[]).map(({tool,region,radius,strength,softness=.65,value,points},index)=>{
+    strokes:(look.faceGroom??[]).map(({tool,region,radius,strength,softness=.65,value,dyeColor,tipColor,points},index)=>{
       const erase=tool==='density'&&value===0
       return {index,region,tool:erase?'erase':tool,radiusMm:radius,strength:strength*100,softness:softness*100,
+        ...(tool==='dye'&&{dyeColor,tipColor:tipColor??dyeColor}),
         ...(!erase&&value!==undefined&&{target:value*(tool==='elevation'?180/Math.PI:100)}),points:points.length}
     })}
 }
@@ -83,6 +85,7 @@ export async function run(ctx,name,args,{guard}){
   if(ctx.s.engine!=='epic'||!ctx.body?.head||!ctx.model?.head)throw new CommandError('Choose a character with a fitted face.')
   if(name==='humanoit_list_face_groom')return list(ctx)
   if(!ctx.s.look.faceFidelity)throw new CommandError('Enable appearance.faceFidelity before grooming.')
+  if(groomMismatch(ctx.s.look,ctx.body))throw new CommandError('Rebind groom under Hair → Brows & lashes before painting or clearing.')
   const strokes=ctx.s.look.faceGroom??[]
   if(name==='humanoit_clear_face_groom'){
     if(ctx.motion?.active)throw new CommandError('Pause playback before editing facial hair.')
@@ -100,7 +103,7 @@ export async function run(ctx,name,args,{guard}){
   const {paths,hits,misses}=trace(ctx,view,args)
   if(['comb','part','guide'].includes(args.tool)&&paths.every(path=>path.length<2))
     throw new CommandError('Drag across connected skin to set a direction.')
-  const extra=regionPaths(ctx,paths,{...args,radius:args.radiusMm,[args.tool]:args.target})
+  const extra=regionPaths(ctx,paths,{...args,radius:args.radiusMm,...(args.target!==undefined&&{[args.tool]:args.target})})
   if(!extra.length)throw new CommandError('No matching follicles. Check the path and radius or try region auto.')
   const next=[...strokes,...extra]
   try{validateFaceGroom(next)}catch(error){throw new CommandError(error.message)}

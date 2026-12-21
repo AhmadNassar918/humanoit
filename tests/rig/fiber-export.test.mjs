@@ -1,3 +1,4 @@
+import {bindGroom} from '../../src/portrait/fiber-recipe.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -168,6 +169,15 @@ test('Alembic matches the exported local pose, with color, diameter, stable IDs 
   const shaved=await read()
   assert.equal(shaved.manifest.layers[0].shaved.length,1)
   assert.equal(shaved.files['groom.abc'],undefined)
+  assert.equal(shaved.manifest.fiberRecipe,undefined)
+  body.triangles=[0,1,2]
+  bindGroom(look,body)
+  look.fiberSeed=4623
+  assert.deepEqual((await read()).manifest.fiberRecipe,{...look.fiberRecipe,seed:4623})
+  body.triangles=[0,2,1]
+  const mismatch=(await read()).manifest
+  assert.equal(mismatch.fiberRecipe,undefined)
+  assert.match(mismatch.faceFidelity.limitations.at(-1),/different face mesh/)
   assert.equal(source.parent,portrait)
   look.fiberOutput='none'
   await assert.rejects(read,/Enable facial hair/)

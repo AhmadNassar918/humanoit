@@ -8,8 +8,13 @@ import {importedNeutral} from '../../src/head/library.js'
 import {markerSet} from '../../src/head/landmarks.js'
 import {HEAD,JOINTS,LIDS} from '../../src/head/archive.js'
 import {createRelief} from '../../src/head/relief.js'
+import {bindLidTravel,lidClosure,storeLidTravel} from '../../src/head/precision.js'
 import {makeStrokeTool,readStroke} from '../../src/head/strokes.js'
 import {encodeMarkers} from '../../src/head/dmt.js'
+import {project} from '../../src/app/models.js'
+import {bundle,normalizeProject,readProject} from '../../src/app/storage.js'
+import {editableFace} from '../../src/epic/package-writer.js'
+import {faceDocument,faceJSON,readFaceFile} from '../../src/precision/document.js'
 
 const zero=()=>[0,0,0]
 const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-6,x+' vs '+y)
@@ -34,8 +39,10 @@ function rig(){
   const listing=markerSet(db)
   db.regions=createRegions(db,db)
   const identity=createIdentity(db,listing,(delta,h)=>{
-    if(h.precision)delta[JOINTS*3+2]+=h.precision.points[0][2]*.1
-    return delta
+    if(!h.precision)return {shape:delta}
+    const shape=delta.slice()
+    shape[JOINTS*3+2]+=h.precision.points[0][2]*.1
+    return {shape}
   })
   return {db,listing,identity}
 }
@@ -44,6 +51,109 @@ function donor(nose={},rest={}){
   return faceDonor({head,id:'s',name:'Source'},1)
 }
 const preview=(mode,rows,id='global',overrides={})=>({preset:'neutral',creatorBlend:true,blendMode:mode,blend:{[id]:rows},...overrides})
+
+test('saved faces replace the existing finish once, including self-blends and nested history',()=>{
+  const {identity,db}=rig()
+  const edited=z=>({preset:'neutral',precision:{version:1,points:{0:[0,0,z,18]}}})
+  const tip=h=>shapeDelta(db,identity(h),h)[JOINTS*3+2]*10+h.precision.points[0][2]
+  const h={...edited(2),expression:{smile:.5},teeth:{private:true},attachments:{private:true}}
+  const before=structuredClone(h)
+  const apply=(head,weight)=>setFaceBlend(h,before,'global',[faceDonor({id:'test',name:'Source',head},weight)])
+  apply(h,1)
+  near(tip(h),2)
+  apply(edited(4),1)
+  near(tip(h),4)
+  apply(edited(4),.5)
+  near(tip(h),3)
+  assert.doesNotMatch(JSON.stringify(h.blend),/private|expression|teeth|attachments/)
+  commitBlend(h,h)
+  h.precision.points[0][2]=3
+  near(tip(h),4)
+  const nested=JSON.parse(JSON.stringify(h))
+  const reuse=blendSources(h,'global').map(x=>({...x,weight:1}))
+  setFaceBlend(h,structuredClone(h),'global',reuse)
+  near(tip(h),4)
+  h.blend={}
+  removeBlendStep(h,0)
+  near(tip(h),3)
+  assert.equal(h.blendFinishes,undefined)
+  setFaceBlend(h,structuredClone(h),'global',[faceDonor({id:'a',name:'Nested',head:nested},1)])
+  near(tip(h),4)
+  near(tip(before),2)
+})
+
+test('invalid finish references and offsets fail while opening active and applied blends',()=>{
+  const s=project('neutral'),h=s.head
+  h.localSmoothing={0:[.01,0,0]}
+  setFaceBlend(h,structuredClone(h),'global',[donor()])
+  for(const sealed of [false,true]){
+    if(sealed)commitBlend(h,h)
+    for(const value of [null,{},[],[null],[{localSmoothing:{0:[100,200,300]}}]]){
+      assert.throws(()=>normalizeProject({...s,head:{...h,blendFinishes:value}}),/snapshot|smoothing/)
+    }
+  }
+})
+
+test('three sources and repeated Apply share a dense smoothing snapshot across archives',async()=>{
+  const s=project('neutral'),h=s.head
+  h.localSmoothing=Object.fromEntries(Array.from({length:8000},(_,i)=>[i,[.03257,-.00123,.00477]]))
+  const items=['a','b','c'].map(id=>faceDonor({id,name:id,head:{preset:'neutral'}},.25))
+  for(let i=0;i<7;i++){
+    setFaceBlend(h,structuredClone(h),'global',items)
+    commitBlend(h,h)
+  }
+  const projectCopy=await readProject(await bundle(s))
+  delete h.localSmoothing
+  const faceCopy=await readFaceFile(new Blob([faceJSON(faceDocument(h))]))
+  for(const copy of [faceCopy.head,projectCopy.head]){
+    assert.equal(copy.blendFinishes.length,1)
+    assert.equal(Object.keys(copy.blendFinishes[0].localSmoothing).length,8000)
+    assert.ok(copy.appliedBlends.every(step=>step.blend.global.every(x=>x.receiver===0)))
+    while(copy.appliedBlends)removeBlendStep(copy,0)
+    assert.equal(copy.blendFinishes,undefined)
+  }
+})
+
+test('face downloads reject oversized distinct finishes before writing, and undo restores export',async()=>{
+  const s=project('neutral'),h=s.head
+  h.localSmoothing=Object.fromEntries(Array.from({length:8000},(_,i)=>[i,[.03257,-.00123,.00477]]))
+  for(let i=0;i<5;i++){
+    h.localSmoothing[i][0]+=.001
+    setFaceBlend(h,structuredClone(h),'global',[donor()])
+    commitBlend(h,h)
+  }
+  const before=structuredClone(h),tooLarge=/too large.*blend/i
+  await assert.rejects(readFaceFile(new Blob([JSON.stringify(faceDocument(h))])),/too large/)
+  assert.throws(()=>faceJSON(faceDocument(h)),tooLarge)
+  await assert.rejects(editableFace({s}),tooLarge)
+  assert.deepEqual(h,before)
+  removeBlendStep(h,4)
+  const {bytes}=await editableFace({s})
+  const copy=await readFaceFile(new Blob([bytes]))
+  assert.deepEqual(copy.head.blendFinishes,h.blendFinishes)
+})
+
+test('eye volume blends replace existing blink travel and obey separate side and strength',()=>{
+  const db={raw:['eyeBlinkL','eyeBlinkR'],byName:{eye_L:{index:0},eye_R:{index:1}}}
+  const anchor=new Float32Array(HEAD*3)
+  anchor[0]=.03;anchor[3]=-.03
+  const close=lidClosure(db,anchor),patches=[{},{}],j=3*JOINTS
+  function fit(travel){
+    const shape=new Float32Array((HEAD+JOINTS)*3),rest=shape.slice()
+    rest[j+1]=rest[j+4]=travel
+    return {shape,eyes:{open:shape,rest,mobile:[[j,0],[j+3,1]]}}
+  }
+  const target=fit(-.15),receiver=fit(-.05)
+  storeLidTravel(db,anchor,close,patches,target,receiver)
+  const state=patches.map((patch,i)=>({details:[{patch,amount:i?.5:1}]}))
+  bindLidTravel(db,receiver.eyes,state,{})
+  const blink=raw=>close(receiver.shape,receiver.shape,raw,receiver.eyes)
+  near(blink([1,0])[j+1],-.15)
+  near(blink([1,0])[j+4],0)
+  near(blink([.5,1])[j+1],-.075)
+  near(blink([.5,1])[j+4],-.1)
+  assert.equal(blink([0,0]),receiver.shape)
+})
 
 test('placement and volume isolate translation, rotation, uniform size, sculpt and precision',()=>{
   const {identity,db}=rig()

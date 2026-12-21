@@ -368,3 +368,102 @@ test('cached paths survive removal, regrowth and changes in segment count exactl
     }
   }
 })
+
+test('clump draws cheek tips together while preserving every anchor and physical length',()=>{
+  const {draw}=fixture()
+  const settings={beardLengthMm:3,beardVariation:0,beardCurl:0}
+  const before=draw(settings),points=before.points.slice()
+  const path=[[.046,1.536,.096],[.046,1.524,.096]]
+  const faceGroom=groomStrokes([path],{tool:'clump',region:'beard',radius:6,clump:100,strength:100,softness:0})
+  const after=draw({...settings,faceGroom})
+  assert.deepEqual(ids(after.roots),ids(before.roots))
+  let original=0,gathered=0
+  after.roots.forEach((root,i)=>{
+    const start=i*(after.segments+1),tip=start+after.segments
+    assert.deepEqual(xyz(after.points,start),xyz(points,start))
+    assert.ok(Math.abs(length(after,i)-.003)<.000001)
+    if(root.j!==0)return assert.deepEqual(xyz(after.points,tip),xyz(points,tip))
+    original+=Math.abs(xyz(points,tip).x-.046)
+    gathered+=Math.abs(xyz(after.points,tip).x-.046)
+  })
+  assert.ok(gathered<original*.65)
+  const release={...faceGroom[0],value:0}
+  assert.deepEqual(draw({...settings,faceGroom:[...faceGroom,release]}).points,points)
+})
+
+test('local dye reaches both ribbon edges, shaved stubble and the contact tint without moving follicles',()=>{
+  const {draw,face,layer}=fixture(),settings={beardLengthMm:3}
+  const before=draw(settings),points=before.points.slice(),colors=before.colors.slice()
+  const faceGroom=groomStrokes([[[.046,1.53,.096]]],{tool:'dye',region:'beard',dyeColor:'#ff0000',tipColor:'#0000ff',
+    radius:12,strength:100,softness:0})
+  const dyed=draw({...settings,faceGroom})
+  assert.deepEqual(dyed.points,points)
+  const color=layer('beard').geometry.attributes.color
+  const contact=face.getObjectByName('Beard follicles').geometry.attributes.attenuation
+  const vertex=i=>[color.getX(i),color.getY(i),color.getZ(i)]
+  const stride=dyed.verticesPerStrand
+  const i=dyed.roots.findIndex(r=>r.j===0)
+  assert.ok(i>=0)
+  assert.deepEqual(xyz(dyed.colors,i).toArray(),[1,0,0])
+  assert.equal(contact.getX(4*i),0)
+  assert.ok(contact.getY(4*i)>0)
+  for(const side of [0,1]){
+    assert.deepEqual(vertex(i*stride+side),[1,0,0])
+    assert.deepEqual(vertex((i+1)*stride-2+side),[0,0,1])
+  }
+  const other=dyed.roots.findIndex(r=>r.j===9)
+  assert.deepEqual(xyz(dyed.colors,other),xyz(colors,other))
+  faceGroom[0].dyeColor='#00ff00'
+  const green=draw({...settings,faceGroom})
+  assert.deepEqual(xyz(green.colors,i).toArray(),[0,1,0])
+  const shaved=draw({beardLengthMm:0,faceGroom})
+  assert.deepEqual(xyz(shaved.shavedColors,i).toArray(),[0,1,0])
+})
+
+test('residual stubble and follicle marks toggle independently without rebuilding the cut',()=>{
+  const {draw,face}=fixture()
+  for(const beardLengthMm of [1.2,0]){
+    const hair=draw({beardLengthMm})
+    const set=visibility=>draw({beardLengthMm,[groomVisibility]:visibility})
+    const marks=['Beard','Mustache'].map(prefix=>face.getObjectByName(prefix+' follicles'))
+    const fuzz=face.getObjectByName('Peach fuzz follicles')
+    function check(roots,stubble){
+      for(const mark of marks){
+        const u=mark.material.uniforms
+        assert.equal(mark.visible,roots||stubble)
+        assert.equal(u.rootStrength.value,roots?.4:0)
+        assert.equal(u.stubbleShade.value,stubble?.45:0)
+      }
+    }
+    check(true,true)
+    assert.equal(set({follicles:false,stubble:true}),hair)
+    check(false,true)
+    assert.equal(fuzz.visible,false)
+    set({stubble:false})
+    check(true,false)
+    assert.equal(set({beard:false,mustache:false,stubble:true,follicles:false,stubbleOnly:true}),hair)
+    check(false,true)
+    set({beard:false,mustache:false,stubble:false,follicles:false})
+    check(false,false)
+    set(undefined)
+    check(true,true)
+  }
+})
+
+test('a glazed patch stays on the same follicles through thinning and facial movement',()=>{
+  const {draw,positions,layer}=fixture()
+  const faceGroom=groomStrokes([[[.046,1.53,.096]]],{tool:'dye',region:'beard',dyeColor:'#9e704e',tipColor:'#f2e4cd',
+    radius:5,strength:72,softness:90})
+  const settings={beardLengthMm:2,beardVariation:0,faceGroom}
+  const dense=draw(settings)
+  const rgba=layer('beard').geometry.attributes.color.array
+  const width=dense.verticesPerStrand*4
+  const pigments=new Map(dense.roots.map(({id},i)=>[id,rgba.slice(width*i,width*(i+1))]))
+  // Move the whole cheek beyond the original brush footprint.
+  for(let i=0;i<9;i+=3)positions[i]+=.012
+  const sparse=draw({...settings,beardDensity:43})
+  assert.ok(sparse.roots.length<dense.roots.length)
+  assert.ok(sparse.roots.some(root=>root.j===0))
+  const moved=layer('beard').geometry.attributes.color.array
+  sparse.roots.forEach(({id},i)=>assert.deepEqual(moved.subarray(width*i,width*(i+1)),pigments.get(id)))
+})

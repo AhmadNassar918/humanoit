@@ -199,3 +199,66 @@ test('animated arch transforms, shading normals and culling match a full mesh up
   }
   view.dispose()
 })
+
+test('the export rig carries sliding bite clearance in model space and leaves neutral unchanged',async()=>{
+  const {biteTransfer}=await import('../../src/rig/dental-transfer.js')
+  const {posedJaws,jawMatrix}=await import('../../src/head/dental-frame.js')
+  const {restDentition}=await import('../../src/head/dental-envelope.js')
+  const head=mouth()
+  head.faceFidelity=true
+  const solve=biteTransfer(head)
+  const rest=restDentition(head)
+  const world=new T.Matrix4().makeRotationZ(.7).scale(new T.Vector3(1.1,1.1,1.1)).setPosition(.24,.52,.16)
+  const rotation=new T.Matrix3().setFromMatrix4(world)
+  const target=new Float32Array(head.teeth.length)
+  for(const [x,z] of [[0,0],[.008,0],[0,.007],[0,0]]){
+    const teeth=head.teeth.slice()
+    for(let j=9;j<18;j+=3){teeth[j]+=x;teeth[j+2]+=z}
+    const vector=new T.Vector3()
+    for(let j=0;j<teeth.length;j+=3)vector.fromArray(teeth,j).applyMatrix4(world).toArray(target,j)
+    const measured=solve(target,world)
+    const wanted=new T.Vector3().setFromMatrixPosition(posedJaws(head,teeth,rest)[1])
+      .sub(vector.setFromMatrixPosition(jawMatrix(head.layout.jaws[1],teeth))).applyMatrix3(rotation)
+    if(x||z)assert.ok(wanted.length()>.0005)
+    else assert.equal(wanted.length(),0)
+    assert.ok(measured.distanceTo(wanted)<.000001)
+  }
+})
+
+test('opening the jaw forms a soft tongue groove and leaves the shut pose unchanged',async()=>{
+  const {tongueFit}=await import('../../src/head/tongue-fit.js')
+  const {posedJaws}=await import('../../src/head/dental-frame.js')
+  const {restDentition}=await import('../../src/head/dental-envelope.js')
+  const head=mouth(),width=21,count=6+width*2
+  const raw=new Float64Array(count*3)
+  raw.set(head.teeth.subarray(0,18))
+  head.layout.toothUV=new Float32Array(count*2).fill(.53)
+  const faces=[]
+  for(let j=0;j<width;j++){
+    const i=6+j
+    for(let k=0;k<2;k++)raw.set([.001*(j-10),1.549,.088+k*.003],3*(i+k*width))
+    if(j>0)faces.push(i-1,i,i+width,i+width,i+width-1,i-1)
+  }
+  head.layout.teeth=new Uint16Array(faces)
+  const shape=restDentition(head)
+  const sample=(drop,faceFidelity)=>{
+    const teeth=raw.slice()
+    for(let j=10;j<teeth.length;j+=3)teeth[j]-=drop
+    const jaws=posedJaws(head,teeth,shape)
+    const fit=tongueFit({...head,faceFidelity},teeth,jaws,shape)
+    return Array.from({length:width},(_,i)=>fit(new T.Vector3(),6+i))
+  }
+  const {biteTransfer}=await import('../../src/rig/dental-transfer.js')
+  const points=raw.slice()
+  for(let k=10;k<points.length;k+=3)points[k]-=.022
+  const solve=biteTransfer({...head,teeth:raw,faceFidelity:true})
+  const fitted=sample(.022,true)
+  solve(points,new T.Matrix4())
+  assert.deepEqual(points.subarray(0,9),raw.subarray(0,9))
+  for(let i=0;i<width;i++)assert.ok(fitted[i].distanceTo(new T.Vector3().fromArray(points,3*(6+i)))<1e-6)
+  assert.deepEqual(sample(0,true),sample(0,false))
+  const flat=sample(.022,false),groove=sample(.022,true)
+  assert.ok(groove[10].y<flat[10].y-.001)
+  assert.ok(groove[10].y<groove[15].y-.0005)
+  assert.ok(groove.every((v,j)=>v.distanceTo(flat[j])<.006))
+})

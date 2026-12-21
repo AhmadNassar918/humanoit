@@ -1,11 +1,10 @@
 import {encodeCell,fieldGrid} from './brow-field.js'
 import {clamp,quantile,sample} from '../appearance/transfer.js'
 import {mapSize as n} from '../../skin/face-map.js'
-import {fidelityDefaults} from '../../portrait/fidelity-settings.js'
+import {fidelityDefaults,fiberFinishFields} from '../../portrait/fidelity-settings.js'
 
 const mean=list=>list.reduce((s,v)=>s+v,0)/Math.max(1,list.length)
 const level=([r,g,b])=>.24*r+.61*g+.15*b
-const finish=['Color','Gray','Melanin','Redness','Roughness','Dye','DyeColor']
 
 // Changing a beard must not bring back an absent mustache, or silently
 // recolor or trim one that the artist chose to keep in the review dialog.
@@ -18,7 +17,7 @@ export function preserveMustache(look){
     if((look.mustacheLengthMm??-1)<0)result.mustacheLengthMm=Math.min(30,look.beardLengthMm??1)
     if(look.mustacheLinked!==false){
       result.mustacheLinked=false
-      for(const suffix of finish){
+      for(const suffix of fiberFinishFields){
         const key='beard'+suffix
         result['mustache'+suffix]=look[key]??fidelityDefaults[key]??'#392322'
       }

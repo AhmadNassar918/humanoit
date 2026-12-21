@@ -27,7 +27,14 @@ export function validateRig(s){
     const {multi=false,reel=false,clip=null}=options
     if(typeof multi!=='boolean'||typeof reel!=='boolean')throw Error('Invalid animation rig settings.')
     s.rig.options={multi,reel:mode==='shapes'&&reel,clip:null}
-    const {poseSamples}=options
+    const {poseMix,mixExport,poseSamples}=options
+    if(poseMix!=null){
+      if(typeof poseMix!=='object'||Array.isArray(poseMix)||Object.entries(poseMix).some(([name,w])=>
+        !expressionNames.includes(name)||!Number.isFinite(w)||w<0||w>1))throw Error('Invalid expression mix.')
+      if(Object.keys(poseMix).length)s.rig.options.poseMix={...poseMix}
+    }
+    if(mixExport!=null&&typeof mixExport!=='boolean')throw Error('Invalid expression mix export setting.')
+    if(mixExport&&s.rig.options.poseMix)s.rig.options.mixExport=true
     if(poseSamples!=null){
       if(mode!=='shapes'||!Array.isArray(poseSamples)||!poseSamples.length||poseSamples.length>2||
         new Set(poseSamples).size!==poseSamples.length||poseSamples.some(name=>!expressionNames.includes(name)))

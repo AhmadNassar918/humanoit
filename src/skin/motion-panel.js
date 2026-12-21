@@ -1,4 +1,5 @@
 import {fidelityControls,fidelitySettings} from '../portrait/fidelity-settings.js'
+import {download} from '../app/download.js'
 import {posedControls} from './posed-panel.js'
 
 const views=['Off','Live response','Brows','Eyes','Cheeks and nose','Mouth and jaw','Smile + squint','Expression maps']
@@ -31,6 +32,18 @@ export function skinMotionControls(options){
     jump.className='sk-packages'
     jump.onclick=()=>options.ctx.switchTab('Face',false,'Expression')
     section.append(jump)
+  }
+  const helper=document.createElement('button')
+  if(options.ctx?.task){
+    helper.type='button'
+    helper.textContent='Download skin helper'
+    helper.title='Play expression detail on animation and game GLBs with Three.js'
+    helper.className='sk-packages'
+    helper.onclick=()=>options.ctx.task('Reading skin helper…',async()=>{
+      const {default:source}=await import('../rig/face-skin.js?raw')
+      await download(source,'face-skin.js','text/javascript')
+    })
+    section.append(helper)
   }
   const switches=section.querySelectorAll('[data-motion]'),status=section.querySelector('[role=status]')
   const inspect=section.querySelector('select'),{motion,uniforms}=stage.figure.surface
@@ -94,6 +107,7 @@ export function skinMotionControls(options){
   function refresh(){
     const settings=fidelitySettings(read())
     root.hidden=!settings.faceFidelity
+    helper.disabled=!settings.skinMotion
     if(root.hidden&&view.value)select(0)
     for(const box of switches)box.checked=settings[box.dataset.motion]
     for(const row of rows)row(settings)

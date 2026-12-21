@@ -67,6 +67,22 @@ function updatePositions(g,vertex,src){
     dst[k++]=src[v];dst[k++]=src[v+1];dst[k++]=src[v+2]
   }
   refresh(g)
+  // The atlas can collapse both corners of a tapered tip into one point.
+  // Borrow a non-degenerate neighbour's normal for those vertices only.
+  if(g.userData.lashBindings){
+    const n=g.attributes.normal.array,tri=g.index.array
+    for(let i=0;i<n.length;i+=3)if(!n[i]&&!n[i+1]&&!n[i+2]){
+      const j=tri.indexOf(i/3),start=j-j%3
+      n[i+2]=1
+      if(j<0)continue
+      for(let k=start;k<start+3;k++){
+        const v=3*tri[k]
+        if(v===i||!(n[v]||n[v+1]||n[v+2]))continue
+        n[i]=n[v];n[i+1]=n[v+1];n[i+2]=n[v+2]
+        break
+      }
+    }
+  }
 }
 
 // Group close follicles on each lid once in the template. Clusters keep
@@ -91,7 +107,7 @@ function lashClusters(refs,{lashBase,strips},segments){
       group.members.push({...ref,follow:.72+.26*rand()})
     }
   }
-  return (dst,amount)=>{
+  const clump=(dst,amount)=>{
     if(!amount)return
     for(const {members,reach,sway} of groups){
       for(let axis=0;axis<3;axis++){
@@ -112,6 +128,8 @@ function lashClusters(refs,{lashBase,strips},segments){
       }
     }
   }
+  clump.groups=groups
+  return clump
 }
 
 // Expand the actual two-column eyelash cards into tapered fibres. Each
@@ -163,8 +181,12 @@ export function lashFibres(group,head,data){
         detailed.update(current,opts,rim)
         return
       }
+      if(detailed&&opts?.faceFidelity!==true){
+        detailed.dispose()
+        detailed=undefined
+      }
       if(!obj.parent){
-        detailed.mesh.removeFromParent()
+        detailed?.mesh.removeFromParent()
         fallback.parent.add(obj)
       }
       obj.visible=show
@@ -254,7 +276,7 @@ export function articulation(group,data){
       if(!parts)parts=[
         globe(group.getObjectByName('Right eye'),'eyeRight',head.layout),
         globe(group.getObjectByName('Left eye'),'eyeLeft',head.layout),
-        dentition(group,head),lashFibres(group,head,data)
+        dentition(group,head,data.head?.mirrorVertex),lashFibres(group,head,data)
       ]
       if(parts.length===4&&head?.layout.lashAtlas?.vertex&&hasHeadMaps())parts.push(lashCards(group.getObjectByName('Brows and lashes'),head,updatePositions,data))
       const fidelity=opts?.faceFidelity===true
@@ -263,7 +285,7 @@ export function articulation(group,data){
         lastFidelity=fidelity
         hadMaterials=!!opts?.creatorMaterials
         const rim=fidelity&&positions&&head?
-          (poseLids??=movingLids())(positions,group.parent.matrix):undefined
+          (poseLids??=movingLids(data))(positions,group.parent.matrix):undefined
         for(const p of parts)p.update(head,opts,rim)
         last=head;lastDental=opts?.creatorDental;lastLashes=opts?.creatorLashes
       }

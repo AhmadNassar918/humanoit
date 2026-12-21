@@ -3,7 +3,7 @@ import {attr,button,div,info,pressed,section,span,toggle} from './ui.js'
 
 const layers={
   tint:'Brow fill',brow:'Eyebrows',lash:'Eyelashes',beard:'Beard',mustache:'Mustache',
-  fuzz:'Peach fuzz',follicles:'Follicles',shadow:'Fiber shadows'
+  fuzz:'Peach fuzz',follicles:'Follicles',stubble:'Five o’clock shadow',shadow:'Fiber shadows'
 }
 const names=Object.keys(layers)
 const visibleExcept=hidden=>Object.fromEntries(names.map(id=>[id,!hidden.has(id)]))
@@ -20,9 +20,10 @@ export function startGroomInspection(ctx){
     const visible=visibleExcept(hidden)
     const noGrowth=!visible.brow&&!visible.beard&&!visible.mustache&&!visible.fuzz
     visible.folliclesOnly=visible.follicles&&noGrowth
+    visible.stubbleOnly=visible.stubble&&noGrowth
     visible.shadowOnly=visible.shadow&&noGrowth
     return {...look,[groomVisibility]:visible,browFill:visible.tint?look.browFill:0,
-      fiberDebug:visible.shadowOnly||visible.folliclesOnly?'off':look.fiberDebug}
+      fiberDebug:visible.shadowOnly||visible.stubbleOnly||visible.folliclesOnly?'off':look.fiberDebug}
   }
   stage.onUpdate.add(preview)
   function draw(){

@@ -401,6 +401,8 @@ export async function createSurface(body,{studio=false}={}){
       skinWeight=max(skinWeight,.35*rim);
       metalnessFactor=surface.paint.metal*skinExposure;
       skinOilWeight*=surface.paint.fuzz;
+      float lipMoisture=surface.fold.y*skinExposure*lipFilm.x;
+      skinFilmWidth=mix(skinFilmWidth,min(.19,skinFilmWidth),lipMoisture);
       roughnessFactor=mix(surface.skinRough,.77,surface.cloth)-surface.stocking*.117+surface.micro*.16;
       #ifdef STUDIO_PREVIEW
         diffuseColor.rgb*=mix(vec3(1.),studioClayTint,clayMode);
@@ -507,9 +509,12 @@ export async function createSurface(body,{studio=false}={}){
       // on the rolled wet surface instead of the skin over the bow.
       float rimFilm=max(smoothstep(.015,.023,abs(vForm.x)),smoothstep(.4,.93,vLipBand.y));
       float dryEdge=rimFilm*lipBorder(vForm)*vLipBand.z*skinExposure*lipResponse.x;
-      reflectedLight.directSpecular*=(1.+wet*.9)*(1.-.92*dryEdge);
-      reflectedLight.indirectSpecular+=wet*.29*vec3((reflectedLight.directDiffuse.r+reflectedLight.indirectDiffuse.r)/max(.1,surface.albedo.r));
-      reflectedLight.indirectSpecular*=(1.+wet*.48)*(1.-.85*dryEdge);
+      // Keep the film dependent on reflected light. A diffuse white veil
+      // would desaturate the whole wet line, especially on dark skin.
+      reflectedLight.directSpecular*=(1.+wet*.9+.62*lipMoisture)*(1.-.92*dryEdge);
+      if(lipFilm.x<.5)
+        reflectedLight.indirectSpecular+=wet*.29*vec3((reflectedLight.directDiffuse.r+reflectedLight.indirectDiffuse.r)/max(.1,surface.albedo.r));
+      reflectedLight.indirectSpecular*=(1.+wet*.48+.46*lipMoisture)*(1.-.85*dryEdge);
       // Fine creases occlude some fill light even outside specular highlights.
       float crease=lipControls.y*clamp(-surface.pores*.56,0.,.52)*skinExposure*outerLip;
       reflectedLight.indirectDiffuse*=1.-crease;

@@ -1,18 +1,21 @@
 import {Raycaster} from 'three'
+import {groomMismatch} from '../portrait/fiber-recipe.js'
 import {validateFaceGroom} from '../portrait/face-groom.js'
 import {groomRegions} from '../portrait/groom-regions.js'
 import {fidelitySettings} from '../portrait/fidelity-settings.js'
 import {appendGroomPoint,groomSteps,pickGroomPoint,regionPaths,groomRootCount} from './groom-path.js'
 import {faceAngles} from './reference-data.js'
-import {button,div,info,pressed,row,select,slider,titleRow,toggle,tool} from './ui.js'
+import {button,colorPicker,div,info,pressed,row,select,slider,titleRow,toggle,tool} from './ui.js'
 
 const regions={auto:'Auto',brows:'Eyebrows',beard:'Beard',mustache:'Mustache',fuzz:'Peach fuzz'}
 const tools={
-  comb:'Comb',part:'Part',guide:'Single hair',density:'Paint density',erase:'Erase',restore:'Restore',
-  length:'Length',diameter:'Diameter',elevation:'Lift',gray:'White hairs'
+  comb:'Comb',clump:'Clump',part:'Part',guide:'Single hair',density:'Paint density',erase:'Erase',restore:'Restore',
+  length:'Length',diameter:'Diameter',elevation:'Lift',gray:'White hairs',dye:'Local dye'
 }
 const hints={
   comb:'Drag in the direction of growth. Reverse flips the stroke.',
+  clump:'Trace the center of a lock in the direction of growth. A dab gathers hairs toward a point. Set clumping to zero to loosen a lock.',
+  dye:'Paint the roots you want to color. Choose a second color to blend toward the tips.',
   part:'Trace the part to open a narrow gap and sweep hairs away from it.',
   guide:'Draw a hair from root to tip. The closest follicle follows the curve and length of your stroke.',
   density:'Paint within the selected hairline. 100% restores the base density. Higher values fill sparse spots.',
@@ -24,8 +27,15 @@ const hints={
   gray:'Paint a change in the share of white hairs. Negative values bring back color.'
 }
 const targets={
-  density:['Target density',0,200],length:['Target length',0,200],diameter:['Target diameter',10,200],
+  clump:['Clumping',0,100],density:['Target density',0,200],length:['Target length',0,200],diameter:['Target diameter',10,200],
   elevation:['Lift adjustment',-60,60,'°'],gray:['White hair adjustment',-100,100]
+}
+
+function brushTint(brush){
+  if(brush.tool==='dye')return brush.dyeColor
+  if(brush.tool==='erase')return '#ff6c4a'
+  if(brush.tool==='restore')return '#46daa9'
+  return '#7e9fff'
 }
 
 export function attachGroomBrush(ctx,brush,exit){
@@ -66,7 +76,7 @@ export function attachGroomBrush(ctx,brush,exit){
   }
   function usable(element){
     const ready=element===canvas?!references.active:references.active&&!references.placing
-    return ready&&!ctx.loading&&!ctx.pending&&!ctx.fullImage&&!ctx.comparing&&
+    return ready&&!groomMismatch(ctx.s.look,ctx.body)&&!ctx.loading&&!ctx.pending&&!ctx.fullImage&&!ctx.comparing&&
       !ctx.dom.finder.active&&!ctx.motion.active&&ctx.s.look.faceFidelity
   }
   function pick(e,intermediate=false){
@@ -123,8 +133,7 @@ export function attachGroomBrush(ctx,brush,exit){
     Object.assign(ring.style,{left:x+'px',top:y+'px',width:2*radius+'px',height:2*radius+'px'})
     const softness=brush.tool==='guide'?0:(brush.softness??65)/100
     const diameter=2*radius*(1-softness)
-    const color=brush.tool==='erase'?'255 108 74':brush.tool==='restore'?'70 218 169':'126 159 255'
-    const tint='rgb('+color+' / '+(.08+.2*brush.strength/100)+')'
+    const tint=brushTint(brush)+Math.round(255*(.08+.2*brush.strength/100)).toString(16)
     ring.style.background=softness?'radial-gradient(closest-side, '+tint+' '+100*(1-softness)+'%, transparent)':tint
     if(softness){
       const size=Math.max(2,diameter)+'px'
@@ -147,7 +156,7 @@ export function attachGroomBrush(ctx,brush,exit){
     else ink.moveTo(x,y)
     ink.lineTo(x+.01,y)
     ink.lineCap='round'
-    ink.strokeStyle=brush.tool==='erase'?'#ff7b5c88':brush.tool==='restore'?'#46daa988':'#7e9fff88'
+    ink.strokeStyle=brushTint(brush)+'88'
     ink.lineWidth=2*radius
     ink.stroke()
     ink.strokeStyle='#ffffffe6'
@@ -160,6 +169,7 @@ export function attachGroomBrush(ctx,brush,exit){
     if(element!==canvas&&(!e.shiftKey||references.placing||e.target.closest('button')))return
     if(doc.activeElement?.matches('input[type=number]'))doc.activeElement.blur()
     if(events.signal.aborted)return
+    if(groomMismatch(ctx.s.look,ctx.body))return ctx.notify('Rebind groom under Hair → Brows & lashes before painting.')
     if(!usable(element))return ctx.notify('Stop playback and close comparison to groom the face.')
     e.stopImmediatePropagation();e.preventDefault()
     try{
@@ -243,7 +253,7 @@ export function attachGroomBrush(ctx,brush,exit){
 
 export function groomBrushPanel(ctx){
   const brush=ctx.faceBrush??={region:'auto',tool:'comb',radius:4,strength:100,softness:65,
-    density:160,length:60,diameter:140,elevation:15,gray:80,mirror:false,reverse:false}
+    clump:85,dyeColor:'#77432e',tipColor:'#cb875d',density:160,length:60,diameter:140,elevation:15,gray:80,mirror:false,reverse:false}
   const active=!!ctx.origin&&brush.origin===ctx.origin
   if(!active)brush.origin=null
   function arm(on){
@@ -297,6 +307,13 @@ export function groomBrushPanel(ctx){
     field('strength','Brush strength',1,100))
   if(brush.tool!=='guide')panel.append(field('softness','Softness',0,100))
   if(targets[brush.tool])panel.append(field(brush.tool,...targets[brush.tool]))
+  if(brush.tool==='dye'){
+    const swatches=['#231813','#77432e','#cb875d','#e2c7a0','#ede6da','#72869b']
+    for(const [key,label] of [['dyeColor','Root dye'],['tipColor','Tip dye']]){
+      panel.append(colorPicker(ctx,label,swatches,()=>brush[key],value=>{brush[key]=value;ctx.refresh()}))
+    }
+    panel.append(button('Match tips to roots',()=>{brush.tipColor=brush.dyeColor;ctx.refresh()},'Copy','link'))
+  }
   panel.append(div('split',toggle('Mirror',brush.mirror,v=>{brush.mirror=v}),
     brush.tool==='comb'?toggle('Reverse',brush.reverse,v=>{brush.reverse=v}):null),
     titleRow(regions[region],focus,undo,redo,clear),count,

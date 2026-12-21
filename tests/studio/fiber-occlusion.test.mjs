@@ -41,7 +41,7 @@ test('skin ambient visibility follows the posed fibers and stays bounded at any 
   mesh.material.opacity=.2
   assert.ok(visibility()[0]>values[0])
   mesh.material.opacity=1
-  for(const fiberOutput of ['strands','bake','both']){
+  for(const fiberOutput of ['strands','bake','both','hybrid']){
     assert.deepEqual(visibility({fiberOutput,beardStubbleShade:0}),values)
     assert.deepEqual(visibility({fiberOutput,beardStubbleShade:100}),values)
   }

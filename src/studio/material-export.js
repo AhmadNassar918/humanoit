@@ -122,7 +122,9 @@ export async function textureBundle(stage,size,{faceOnly=false,progress=()=>{}}=
         'OcclusionGroom includes skin AO and ambient blocking from exposed shafts. Use it in place of Occlusion.',
         'Use clean Occlusion when your renderer calculates hair occlusion. Keep both maps out of BaseColor.',
         'If present, BaseColorGroom and RoughnessGroom replace their plain counterparts for a static surface.',
-        'Hide corresponding strands when using those variants. Retain geometry for motion and silhouettes.',
+        descriptor.tiles[0].groom.output==='hybrid'?
+          'Keep the matching Hybrid GLB strands. Only the remaining shafts are projected. Root masks and ambient occlusion include both sets.':
+          'Hide corresponding strands when using those variants. Retain geometry for motion and silhouettes.',
         ...descriptor.tiles[0].groom.warnings
       ]:[]),
       ...epicExportNotice

@@ -176,6 +176,12 @@ export function bindDialogs(ctx){
     await ctx.replace(state,{tab:'Face',sub:'Precision'})
     ctx.notify('Applied '+doc.name)
   }
+  const downloadFace=()=>{
+    try{
+      const {head,look,name}=ctx.s
+      download(faceJSON(faceDocument(head,look,name)),slug(name)+'.face.json','application/json')
+    }catch(e){ctx.notify(e.message,true)}
+  }
   ctx.faceFiles=()=>{
     const {main,close}=modal('Face files')
     main.append(action('Import face','Open a .face or .face.json file on this character','FileUp',()=>{close();ctx.importAny()}))
@@ -185,7 +191,7 @@ export function bindDialogs(ctx){
       if(doc?.head)main.append(action(label,doc.name,'ScanFace',()=>{close();ctx.task('Applying face…',()=>ctx.importPrecision(doc))}))
     }
     main.append(action('Download face','Editable precision points, shape and color','Download',()=>{
-      close();download(faceJSON(faceDocument(ctx.s.head,ctx.s.look,ctx.s.name)),slug(ctx.s.name)+'.face.json','application/json')
+      close();downloadFace()
     }))
     main.append(info('Face edits are saved with the character. Use Import to load a .face.json file.'))
   }
@@ -249,9 +255,7 @@ export function bindDialogs(ctx){
         save('Facial hair curves','Alembic strands and skin bindings in the current pose · ZIP','Waypoints',send('faceCurves'))
     }
     main.append(titleRow('Reference'))
-    if(ctx.s.engine==='epic')save('Editable face','Humanoit face settings and precision points','FileJson2',()=>{
-      download(faceJSON(faceDocument(ctx.s.head,ctx.s.look,ctx.s.name)),slug(ctx.s.name)+'.face.json','application/json')
-    })
+    if(ctx.s.engine==='epic')save('Editable face','Humanoit face settings and precision points','FileJson2',downloadFace)
     save('Measurements','CSV with active pins, targets, fits and slider bounds','FileSpreadsheet',send('csv'))
     save('Viewport image','PNG of the current camera view','Camera',()=>ctx.capture())
     main.append(info('Use the editable project to keep the full rig, imported sources and wardrobe settings.'))

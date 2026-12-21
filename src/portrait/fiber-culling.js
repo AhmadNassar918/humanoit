@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {selectFiberPages,restoreFiberPages} from './fiber-pages.js'
 import {fiberState} from './fiber-light.js'
 import {materialSource} from '../studio/material-variants.js'
 
@@ -35,15 +36,18 @@ export function fiberPixels(face,camera,viewport){
 // collection. The skin still traverses the real, visible contributors.
 export function previewFiberCulling(){
   const viewport=new T.Vector4(),projection=new T.Matrix4(),frustum=new T.Frustum()
-  const sphere=new T.Sphere(),masked=[]
+  const sphere=new T.Sphere(),masked=[],partial=[]
   function restore(){
+    for(const geo of partial)restoreFiberPages(geo)
+    partial.length=0
     for(const obj of masked){
       obj.layers.mask=skipped.get(obj).mask
       skipped.delete(obj)
     }
     masked.length=0
   }
-  function outside(obj,bounds,camera){
+  let camera
+  function outside(obj,bounds){
     // Only the live deformation path guarantees up-to-date bounds. Allow
     // extra room for the shader's pixel filter and projected contact skirt.
     if(!bounds)return false
@@ -55,7 +59,8 @@ export function previewFiberCulling(){
     sphere.radius+=.002*obj.matrixWorld.getMaxScaleOnAxis()+3*depth/focal
     return !frustum.intersectsSphere(sphere)
   }
-  function prepare(renderer,camera,figure){
+  function prepare(renderer,lens,figure){
+    camera=lens
     const face=figure?.portrait?.face
     if(!camera.userData.studioViewport||camera.isArrayCamera||!face?.visible||
       !figure.group.visible||!figure.portrait.group.visible)return
@@ -74,7 +79,11 @@ export function previewFiberCulling(){
         state.fiberDebug.value||obj.userData.fiberLayer==='lash')return
       fade??=film?fiberBlend(state.quality,fiberPixels(face,camera,viewport)):0
       if(obj.castShadow||state.fiberShadowOnly.value)return
-      if(!(fade===1&&fiberTransfer(state)===1)&&!outside(obj,state.bounds,camera))return
+      if(!(fade===1&&fiberTransfer(state)===1)&&!outside(obj,state.bounds)){
+        const pages=selectFiberPages(obj,state.pose,outside)
+        if(pages)partial.push(pages)
+        if(pages!==0)return
+      }
       skipped.set(obj,{camera,mask:obj.layers.mask})
       masked.push(obj)
       obj.layers.mask=0

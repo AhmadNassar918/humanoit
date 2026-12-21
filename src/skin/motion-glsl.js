@@ -30,7 +30,7 @@ void motionFold(inout vec3 folds,vec2 q,vec2 center,vec2 arc,vec2 radius,float a
 // resting line already turns under the light.
 void foreheadFolds(inout vec3 f,vec2 q,float strength,float footprint){
   motionFold(f,q,vec2(19.,31.7),vec2(.021,-.007),vec2(19.,.51),.206*strength,footprint,false);
-  motionFold(f,q,vec2(17.,39.),vec2(.01,-.004),vec2(26.,.76),.26*strength,footprint,false);
+  motionFold(f,q,vec2(17.,39.),vec2(.053,-.007),vec2(23.,.68),.24*strength,footprint,false);
   motionFold(f,q,vec2(14.,47.4),vec2(-.032,-.003),vec2(19.,.47),.145*strength,footprint,false);
 }
 void orbitalFolds(inout vec3 f,vec2 q,float strength,float footprint){
@@ -41,30 +41,34 @@ void orbitalFolds(inout vec3 f,vec2 q,float strength,float footprint){
   motionFold(f,q,vec2(52.,2.6),vec2(-.42,-.011),vec2(6.7,.54),.19*strength,footprint,false);
   motionFold(f,q,vec2(55.,-.8),vec2(-.31,.014),vec2(4.7,.38),.105*strength,footprint,false);
   motionFold(f,q,vec2(34.,-3.2),vec2(.045,.019),vec2(11.,.52),.19*strength,footprint,false);
-  motionFold(f,q,vec2(38.,-6.4),vec2(.18,.014),vec2(9.,.42),.15*strength,footprint,false);
-  motionFold(f,q,vec2(27.,-6.9),vec2(-.24,.012),vec2(5.,.32),.10*strength,footprint,false);
+  motionFold(f,q,vec2(39.,-6.4),vec2(.22,.017),vec2(7.6,.42),.13*strength,footprint,false);
+  motionFold(f,q,vec2(27.,-6.2),vec2(-.31,.015),vec2(4.3,.32),.093*strength,footprint,false);
 }
 void restFolds(inout SkinSample tissue,vec2 q,float amount,float footprint,float lateral){
   if(amount<=0.)return;
   vec3 f=vec3(0.);
   if(q.y>17.){
-    foreheadFolds(f,q,.91,footprint);
+    // A resting crease fades into the skin between folds. Keep the same
+    // arc as the raised brow, allowing muscle tension to close the gaps.
+    float bridge=smoothstep(1.,13.,q.x);
+    foreheadFolds(f,q,mix(.31,.81,bridge),footprint);
     motionFold(f,q,vec2(24.,35.8),vec2(.18,-.009),vec2(9.,.43),.119,footprint,false);
     motionFold(f,q,vec2(17.,51.3),vec2(-.06,-.008),vec2(12.,.48),.092,footprint,false);
   }
   if(q.y> -28.&&q.y<29.){
-    orbitalFolds(f,q,1.39,footprint);
-    motionFold(f,q,vec2(43.,-9.1),vec2(.22,.019),vec2(6.7,.49),.217,footprint,false);
-    motionFold(f,q,vec2(44.,-11.4),vec2(.29,.017),vec2(4.5,.31),.098,footprint,false);
+    orbitalFolds(f,q,1.27,footprint);
+    motionFold(f,q,vec2(45.,-8.7),vec2(.39,.024),vec2(5.8,.46),.14,footprint,false);
+    motionFold(f,q,vec2(44.,-10.5),vec2(.22,.012),vec2(3.4,.28),.081,footprint,false);
     motionFold(f,q,vec2(57.,-5.),vec2(-.54,-.006),vec2(5.7,.46),.135,footprint,false);
     motionFold(f,q,vec2(51.,-3.),vec2(-.91,.036),vec2(2.8,.36),.09,footprint,false);
-    motionFold(f,q,vec2(28.,-10.),vec2(-.23,.027),vec2(5.3,.45),.14,footprint,false);
+    motionFold(f,q,vec2(28.,-9.4),vec2(-.18,.034),vec2(4.4,.39),.089,footprint,false);
   }
   motionFold(f,q,vec2(5.,17.),vec2(.16,.009),vec2(8.,.8),.17,footprint,true);
   motionFold(f,q,vec2(8.,13.),vec2(.33,.01),vec2(5.,.48),.092,footprint,true);
   motionFold(f,q,vec2(25.,-46.),vec2(-.51,-.009),vec2(14.,.85),.19,footprint,true);
   motionFold(f,q,vec2(26.,-68.),vec2(-.14,-.014),vec2(6.,.62),.15,footprint,true);
-  float weather=1.+.44*tissue.variation.x+.39*tissue.variation.y;
+  float weather=clamp(.94+1.2*tissue.variation.x+.65*tissue.variation.y
+    +.18*sin(.36*q.x*lateral+.73*q.y),.16,1.36);
   f*=amount*weather;
   tissue.relief.slope.xy-=f.xy*vec2(lateral,1.)*.66*skinSpecks.y;
   tissue.pigment*=exp(-f.z*vec3(1.09,1.24,1.27));

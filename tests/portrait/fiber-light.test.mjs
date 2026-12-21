@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
+import {chromium} from 'playwright-core'
+import {fuzzGLSL} from '../../src/skin/diffusion.js'
 import {fiberColor,lightFibers,updateFiberFrame,fiberLOD} from '../../src/portrait/fiber-light.js'
 import {groomVisibility} from '../../src/portrait/fiber-visibility.js'
 import {fiberShadows,fiberBlend} from '../../src/portrait/fiber-shadow.js'
@@ -205,4 +207,87 @@ test('the film follows local motion and clears old cells through near and distan
   prepare(.5)
   assert.equal(fiberField.value,tex)
   assert.deepEqual(bytes,original)
+})
+
+test('vellus area follows the actual shafts, independently of extinction and other layers',()=>{
+  const {body,mesh,long,face,prepare}=setup()
+  mesh.visible=long.visible=false
+  const fuzz=strip('fuzz',{fuzzRootShadow:0})
+  face.add(fuzz)
+  const {fiberField}=compile(body.material).uniforms
+  function read(zoom){
+    prepare(zoom)
+    const {format,image:{data}}=fiberField.value
+    const stride=format===T.RGFormat?2:4
+    const bytes=stride===2?data:data.subarray(data.length/2)
+    let shadow=0,area=0
+    for(let i=0;i<bytes.length;i+=stride){
+      shadow+=bytes[i]
+      area+=(bytes[i+1]/255)**2
+    }
+    return {area,shadow}
+  }
+  const bare=read(4)
+  assert.equal(bare.shadow,0)
+  // 12 strips, two equally long segments each, normalized to 2.5 mm cells.
+  const expected=12*2*Math.hypot(1,.25)*.09*fuzz.material.opacity/(2.5**2)
+  assert.ok(Math.abs(bare.area/expected-1)<.025)
+  assert.deepEqual(read(.4),bare)
+  fuzz.material.opacity*=.5
+  assert.ok(Math.abs(read(4).area/bare.area-.5)<.02)
+  lightFibers(fuzz,{fuzzRootShadow:100},'fuzz')
+  const lit=read(4)
+  assert.ok(lit.shadow>0)
+  assert.equal(lit.area,bare.area)
+  long.visible=mesh.visible=true
+  assert.equal(read(.4).area,bare.area)
+  for(const visibility of [{shadowOnly:true},{fuzz:false}]){
+    lightFibers(fuzz,{[groomVisibility]:visibility},'fuzz')
+    assert.equal(read(.4).area,0)
+    prepare(4)
+    assert.equal(fiberField.value.format,T.RedFormat)
+  }
+  lightFibers(fuzz,{},'fuzz')
+  assert.equal(read(4).area,bare.area)
+  body.material.dispose()
+})
+
+test('the analytical sheen gives way to projected fuzz coverage and returns with the film',async()=>{
+  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']})
+  try{
+    const page=await browser.newPage()
+    const [covered,half,film,bare,onAxis,fine,zero,saturated]=await page.evaluate(source=>{
+      const gl=document.createElement('canvas').getContext('webgl2')
+      const program=gl.createProgram()
+      function attach(type,code){
+        const shader=gl.createShader(type)
+        gl.shaderSource(shader,code)
+        gl.compileShader(shader)
+        if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader))
+        gl.attachShader(program,shader)
+      }
+      attach(gl.VERTEX_SHADER,'#version 300 es\nvoid main(){ gl_Position=vec4(0.,0.,0.,1.);gl_PointSize=1.; }')
+      attach(gl.FRAGMENT_SHADER,'#version 300 es\nprecision highp float;out vec4 color;uniform vec4 args;'+source+
+        'void main(){ color=vec4(unresolvedFuzz(args.x,args.y,args.z,args.w),0.,0.,1.); }')
+      gl.linkProgram(program)
+      if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
+      gl.useProgram(program)
+      gl.viewport(0,0,1,1)
+      const args=gl.getUniformLocation(program,'args'),pixel=new Uint8Array(4)
+      function read(fade,area=.015,cosine=.08,amount=.22){
+        gl.uniform4f(args,amount,cosine,area,fade)
+        gl.drawArrays(gl.POINTS,0,1)
+        gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
+        return pixel[0]
+      }
+      return [read(0),read(.5),read(1),read(0,0),read(0,.015,1),read(0,.001),read(0,1,0,0),read(0,1,0)]
+    },fuzzGLSL)
+    assert.equal(film,Math.round(.22*255))
+    assert.equal(bare,film)
+    assert.ok(covered>0&&covered<half&&half<film)
+    assert.ok(Math.abs(2*half-film-covered)<=1)
+    assert.ok(covered<fine&&fine<=bare&&covered<onAxis&&onAxis<=bare)
+    assert.equal(zero,0)
+    assert.equal(saturated,0)
+  }finally{await browser.close()}
 })

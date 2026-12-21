@@ -93,6 +93,13 @@ function materialColors(add,look,face,fidelity){
   }
   for(const side of sides){
     const prefix='iris.'+side
+    if(fidelity){
+      const field=eyeFields.eyePupilResponse,value=eyeLook(look,side)[field.id]??field.default
+      add(prefix,'Optics · '+side,{...field,id:'pupilResponse',unit:'%'},value,v=>{
+        paintEye(look,side,field.id,v)
+        look.shade='studio'
+      },false)
+    }
     if(!creatorEyesOn(look)){
       const group='Procedural iris · '+side,eye=eyeLook(look,side)
       for(const [id,key] of [['color','eyeColor'],['innerColor','eyeInnerColor']]){
@@ -356,8 +363,8 @@ export function setControls(ctx,changes){
       throw new CommandError('Value outside slider range: '+id)
     if((id.endsWith('.fingerPlates')||id.endsWith('.toePlates'))&&value!==0&&value!==100)
       throw new CommandError('Expected 0 or 100 for '+id)
-    if(id==='appearance.mustacheLengthMm'&&value<0&&value!==-1)
-      throw new CommandError('Mustache length must be nonnegative or −1 to follow the beard.')
+    if(id.startsWith('appearance.')&&info.min===-1&&value<0&&value!==-1)
+      throw new CommandError('Use a nonnegative value or −1 to follow the beard: '+id)
     if(info.step===1&&!Number.isInteger(value))throw new CommandError('Expected a whole number: '+id)
     writers.push(()=>write(value))
   }

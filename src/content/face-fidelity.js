@@ -1,8 +1,9 @@
+import {bindGroom} from '../portrait/fiber-recipe.js'
 import {lashSettings} from '../portrait/head-properties.js'
 import {beardPresets} from '../portrait/fidelity-settings.js'
 
 // A fresh procedural portrait. No fitted maps or package-dependent identity.
-export function faceFidelityStudy(state){
+export function faceFidelityStudy(state,body){
   state.name='Face fidelity · Stubble'
   Object.assign(state.head.values,{
     faceWidth:19,forehead:-9,temples:16,skullDepth:8,
@@ -36,9 +37,10 @@ export function faceFidelityStudy(state){
     creatorLashes:lashSettings({Melanin:.68,Redness:.12,UpperLength:.32,LowerLength:.28,
       FibreWidth:.38,Curl:.25,Fan:.38,Clumping:.15,SaltAndPepper:.01}),
     ...beardPresets.Stubble,beardColor:'#342422',beardGray:4,beardVariation:44,beardDiameterMm:.103,
-    browColor:'#2c211f',browDensity:96,browLengthMm:6.5,browDiameterMm:.096,browVariation:24,browLift:15,
+    browColor:'#3a2821',browDensity:91,browLengthMm:6.6,browDiameterMm:.087,browVariation:38,browLift:26,browTaper:88,
     fuzzDensity:24,fuzzLengthMm:.8,fuzzColor:'#b99471',
     light:'nocturne',lightAngle:-7,keyElevation:29,keyPower:110,fillPower:78,edgePower:68
   })
+  if(body)bindGroom(state.look,body)
   return state
 }

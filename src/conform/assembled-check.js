@@ -16,14 +16,37 @@ export function registerAssembly(positions,fit){
   return {positionsCm:candidate,matrix}
 }
 
-export function assembledHead(ctx,fit,neckInfluence,scale){
+// The current body may already contribute some of the measured size. Estimate
+// the actual scale response after welding, including the fixed neck seam. The
+// reference is the solved neutral surface, so no review landmarks participate.
+export function matchAssemblyScale(evaluate,reference,scale){
+  const initial=evaluate(scale),step=scale<=1.29 ? .01 : -.01
+  const a=initial.positionsCm,b=evaluate(scale+step).positionsCm
+  let numerator=0,denominator=0,loss=0
+  for(let i=0;i<a.length;i++){
+    const gap=reference[i]-a[i],change=b[i]-a[i]
+    numerator+=gap*change;denominator+=change*change;loss+=gap*gap
+  }
+  if(!(denominator>1e-10))return initial
+  const next=Math.max(.8,Math.min(1.3,scale+step*numerator/denominator))
+  if(Math.abs(next-scale)<.000005)return initial
+  const candidate=evaluate(next)
+  let residual=0
+  for(let i=0;i<a.length;i++)residual+=(reference[i]-candidate.positionsCm[i])**2
+  return residual<loss?candidate:initial
+}
+
+export function assembledHead(ctx,fit,neckInfluence,scale,match=false){
   const s=ctx.snapshot(),head=ctx.runtime.root.head
   try{
     return head.withTemporaryNeutral(fit.face.snapshot,id=>{
       const base={...faceSettings(id),templateFit:fit.face.templateFit}
-      s.head={...fittedSettings(s.head,base,neckInfluence,scale),expression:{},rawExpression:{}}
-      const frame=ctx.fitIdentity(false,s)
-      return registerAssembly(frame.restPositions,fit)
+      const evaluate=size=>{
+        s.head={...fittedSettings(s.head,base,neckInfluence,size),expression:{},rawExpression:{}}
+        const frame=ctx.fitIdentity(false,s)
+        return {...registerAssembly(frame.restPositions,fit),scale:size}
+      }
+      return match?matchAssemblyScale(evaluate,fit.reconstructedPositionsCm,scale):evaluate(scale)
     })
   }finally{
     // Body and pose solvers reuse work buffers. Restore the live frame,

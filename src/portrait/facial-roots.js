@@ -1,5 +1,6 @@
 import {Vector3} from 'three'
 import {random,sat,smooth,bell,lerp} from './surface.js'
+import {beardZones} from './fidelity-settings.js'
 import {lipBounds} from './pigment.js'
 import {createGroomSampler,createSpatialGroom} from './face-groom.js'
 import {samplePhoto} from './photo-field.js'
@@ -67,7 +68,13 @@ function zone(anchor,position,fuzz){
   const jaw=smooth(-56,-99,y)
   const sweep=.17*(1-cheek)-cheek*(.28+.39*jaw)+.14*Math.sin(.09*x+.13*y)
   const lift=.32+.26*jaw+.1*(1-cheek)
-  return {layer:'beard',cover,side,sweep,lift,patch,cheek,clump,lay,depth,
+  // Interpolate from cheeks down over the jaw and onto the underside.
+  // These weights partition the surface without reseeding its follicles.
+  const sideburn=smooth(50,63,x)*smooth(-66,-43,y)*smooth(95,78,z)
+  const underside=smooth(3,14,-y-56-.5*z)
+  const mandible=smooth(17,31,x)*smooth(0,12,-y-51-.32*z)*(1-underside)
+  const zones=[sideburn,mandible,underside]
+  return {layer:'beard',zones,cover,side,sweep,lift,patch,cheek,clump,lay,depth,
     trim:(1-.48*depth)*(.75+.25*smooth(border-4,border-23,y))}
 }
 
@@ -109,6 +116,46 @@ export function plantFacialRoots({anchor,triangles},fuzz=false){
   return layers
 }
 
+// A linked region leaves the original field untouched. Explicit values
+// crossfade at the border, including when only one region has any roots.
+function regional(look,key){
+  const values=beardZones.map(zone=>look['beard'+zone+key]??(key==='Direction'?0:-1))
+  return (field,base)=>{
+    let value=base
+    for(let i=0;i<values.length;i++)if(values[i]>=0||key==='Direction')value+=field.zones[i]*(values[i]-base)
+    return value
+  }
+}
+
+// Swirl guides live in the neutral face volume, not the screen plane.
+// Resolve the tangential heading around each guide in the root's own
+// frame. With a full-strength painted guide its heading wins completely.
+const centers=[[67,-36,61,23],[47,-87,78,22],[17,-109,80,17]]
+function swirl(anchor,candidate,flow,strengths){
+  const {j,k,l,position,field}=candidate
+  const {side,zones}=field
+  for(let i=0;i<strengths.length;i++){
+    const power=strengths[i]*zones[i]
+    if(!power)continue
+    const [x,y,z,radius]=centers[i]
+    const radial=new Vector3(1000*position.x-x*side,1000*position.y-1600-y,1000*position.z-z)
+    const d=radial.length()
+    if(d>=radius)continue
+    const a=new Vector3().fromArray(anchor,j)
+    const e=new Vector3().fromArray(anchor,k).sub(a),f=new Vector3().fromArray(anchor,l).sub(a)
+    const normal=new Vector3().crossVectors(e,f).normalize()
+    const down=e.multiplyScalar(flow.e).addScaledVector(f,flow.f).normalize()
+    radial.projectOnPlane(normal)
+    const tangent=new Vector3().crossVectors(normal,radial).multiplyScalar(Math.sign(power)*side)
+    tangent.addScaledVector(radial,.18)
+    const t=Math.abs(power)*smooth(radius,.5*radius,d)*smooth(0,2,radial.length())
+    const axis=new Vector3().crossVectors(normal,down)
+    tangent.normalize()
+    return Math.atan2(t*tangent.dot(axis),1-t+t*tangent.dot(down))
+  }
+  return 0
+}
+
 function density(look,layer){
   if(layer==='fuzz')return ()=>look.fuzzDensity*.01
   const beard=sat((look.beardDensity??0)*.01)
@@ -118,16 +165,17 @@ function density(look,layer){
     return ()=>value
   }
   const cheeks=sat((look.beardCheeks??80)*.01),chin=sat((look.beardChin??100)*.01)
-  const patch=look.beardSoulPatchDensity??-1
+  const patch=look.beardSoulPatchDensity??-1,amount=regional(look,'Density')
   return field=>{
-    const base=beard*(chin+field.cheek*(cheeks-chin))
+    const linked=beard*(chin+field.cheek*(cheeks-chin))
+    const base=amount(field,100*linked)*.01
     return patch<0?base:base+field.patch*(sat(patch*.01)-base)
   }
 }
 
 // Resolve the painted direction once on neutral skin. Storing its two
 // coefficients on triangle edges carries shear as well as rigid rotation.
-function flow(anchor,root,edit,drape){
+function flow(anchor,root,edit,drape,reach){
   const {j,k,l,field}=root
   const a=new Vector3().fromArray(anchor,j)
   const e=new Vector3().fromArray(anchor,k).sub(a),f=new Vector3().fromArray(anchor,l).sub(a)
@@ -160,11 +208,28 @@ function flow(anchor,root,edit,drape){
       return Math.atan2(heading.dot(axis),heading.dot(d))*edit.weight
     }
   }
+  if(edit.clump&&reach){
+    // Aim at the nearest point along the lock, allowing enough travel
+    // parallel to the stroke for hairs that already lie near its centre.
+    // Turn gradually so the root stays fixed and arc length is conserved.
+    const aim=new Vector3()
+    if(edit.clumpDirection)aim.fromArray(edit.clumpDirection).projectOnPlane(n)
+    if(aim.lengthSq()<1e-9)aim.copy(d)
+    aim.normalize().multiplyScalar(.0008*reach).add(new Vector3().fromArray(edit.clumpOffset))
+    const side=new Vector3().crossVectors(n,d)
+    const turn=Math.atan2(aim.dot(side),aim.dot(d))
+    const guide=weights.guide,weight=edit.clump
+    weights.guide=t=>(guide?.(t)??0)*(1-weight)+turn*weight*(.68+.64*t)
+  }
   return weights
 }
 
 function rootEvaluator(anchor,look,layer,sample,eligible){
   const coverage=density(look,layer),vary=look[layer+'Variation']*.01
+  const trimRegion=layer==='beard'&&regional(look,'LengthMm')
+  const rotate=layer==='beard'&&regional(look,'Direction')
+  const strengths=beardZones.map(zone=>(look['beard'+zone+'Swirl']??0)*.01)
+  const whorl=layer==='beard'&&strengths.some(Boolean)
   const length=layer==='mustache'&&look.mustacheLengthMm<0?Math.min(30,look.beardLengthMm):look[layer+'LengthMm']
   const maxLength=layer==='mustache'?30:layer==='beard'?60:4
   return function evaluate(candidate,i){
@@ -175,23 +240,29 @@ function rootEvaluator(anchor,look,layer,sample,eligible){
     const amount=base*edit.density
     eligible[i]=base>0&&(rank<base*Math.max(1,edit.density)||edit.guide)
     if(!(amount>0)||rank>=amount&&!edit.guide)return
-    const rng=random(Math.imul(id+1,0x85ebca6b))
+    const rng=random(Math.imul(id+1,0x85ebca6b)^Math.imul(look.fiberSeed??0,0x9e3779b1))
     const seed=rng(),noise=()=>2*rng()-1
     const clump=field.clump??0,lay=field.lay??0
     const trim=lerp(1,field.trim??1,sat(4*vary))
     const varied=trim*Math.max(.1,1+vary*(.89*noise()+.72*clump))
-    const reach=length?Math.min(maxLength,Math.max(0,edit.guideLengthMm??length*edit.length*varied)):0
+    const cut=trimRegion?trimRegion(field,length):length
+    const reach=cut?Math.min(maxLength,Math.max(0,edit.guideLengthMm??cut*edit.length*varied)):0
     const diameter=look[layer+'DiameterMm']*edit.diameter*Math.max(.2,1+vary*(.56*noise()+.56*clump))
-    const free=1-edit.weight
-    const direction=look[layer+'Direction']*Math.PI/180
-    const drape=layer==='beard'?smooth(2.2,7,reach)*free*Math.cos(direction):0
-    const root={id,j,k,l,u,v,guide:!!edit.guide,seed,diameter,gray:edit.gray,reach,flow:flow(anchor,candidate,edit,drape)}
+    const free=(1-edit.weight)*(1-.85*(edit.clump??0))
+    const direction=(look[layer+'Direction']+(rotate?rotate(field,0):0))*Math.PI/180
+    const drape=layer==='beard'?smooth(2.2,7,reach)*free*Math.max(0,Math.cos(direction)):0
+    const root={id,j,k,l,u,v,guide:!!edit.guide,seed,diameter,gray:edit.gray,dye:edit.dye,reach,flow:flow(anchor,candidate,edit,drape,reach)}
     if(!reach)return root
     const curl=look[layer+'Curl']*.01
-    root.clearance=free*smooth(.35,.95,reach)
+    root.clearance=smooth(.35,.95,reach)
     root.pitch=field.lift+.94*(look[layer+'Lift']*.01-.2)+vary*(.78*noise()+.49*clump)+edit.elevation
     if(layer==='mustache')root.pitch=Math.max(root.pitch,.44*free*smooth(1.8,4,reach))
     root.yaw=free*(direction*field.side+vary*(1.32*noise()+2.68*lay))
+    if(whorl){
+      const tilt=swirl(anchor,candidate,root.flow,strengths)
+      root.yaw+=free*tilt
+      if(root.flow.fall)root.flow.fall[3]*=Math.max(0,Math.cos(tilt))
+    }
     root.bend=-(.1+.18*field.cheek)+.2*noise()*vary
     root.turn=free*curl*(.58*field.side+3*noise()+4*lay)
     root.wave=free*curl*(.35+.65*vary)*noise()

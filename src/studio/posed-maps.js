@@ -47,7 +47,13 @@ export function posedMaps(){
         (look[key+'DirectX']===true?-1:1)*(look[key+'NormalDelta']===true?2:1))
     }
   }
-  return {uniforms,use,update,get active(){return active}}
+  // Export evaluates actions independently, leaving the live inspector intact.
+  function fork(){
+    const copy=posedMaps()
+    copy.use(indices,uniforms.poseGrid.value)
+    return copy
+  }
+  return {uniforms,use,update,fork,get active(){return active}}
 }
 
 // Each expression is evaluated against the same surface, independent of

@@ -4,6 +4,7 @@ import {combinedChannels,compareRigPoses,buildPoseGrid} from '../rig/pose-review
 import {performanceSettings} from '../head/performance.js'
 import {clips,labelOfClip} from '../motion/clip.js'
 import {h,div,span,button,icon,tool,info,titleRow,section,select,toggle,attr,slider,download,clamp} from './ui.js'
+import {poseMixer} from './pose-mixer.js'
 import './rig-panel.css'
 
 const remove=ctx=>ctx.task('Removing the local rig…',async()=>{
@@ -180,6 +181,10 @@ export function rigPanel(ctx){
       requiresRefit(s)&&info('Face fidelity has changed since the rig was built. Comparison and export refit expressions temporarily. Saved data stays intact.'),
       animationOptions(ctx,shapes),
       button('Remove rig',()=>remove(ctx),'LockKeyholeOpen','secondary fill')))
+    if(ctx.s.look.faceFidelity===true){
+      const mixer=poseMixer(ctx,friendly)
+      if(mixer)panel.append(mixer)
+    }
     panel.append(section(ctx,'Test expressions',preview(ctx),true))
   }
   panel.append(section(ctx,'About this rig',div('stack',

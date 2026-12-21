@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
+import {ribbonGeometry} from '../../src/portrait/fiber-ribbon.js'
 import {fiberState,lightFibers,updateFiberFrame} from '../../src/portrait/fiber-light.js'
 import {fiberShadows} from '../../src/portrait/fiber-shadow.js'
 import {fiberInView,previewFiberCulling} from '../../src/portrait/fiber-culling.js'
@@ -79,4 +80,115 @@ test('reject only known live bounds outside the lens, leaving room for the filte
   pass.restore()
   mesh.position.x=1.051
   assert.equal(prepare(),true)
+})
+
+function posedLayer(layer,roots=512){
+  const f=setup(),{mesh,state}=f
+  const segments=2,stride=segments+1
+  const geometry=ribbonGeometry(roots,segments)
+  mesh.geometry=geometry
+  mesh.userData.fiberLayer=layer
+  const skin=new Float32Array(3*4)
+  skin.set([0,1.57,0,0, 2,1.57,0,0, -2,1.57,0,0])
+  const bindings=new Float32Array(12*roots),path=new Float32Array(12*stride*roots)
+  for(let i=0;i<roots;i++){
+    const j=i%2
+    bindings.set([j,j,j],i*12)
+    bindings[i*12+10]=.004
+    for(let k=0;k<stride;k++)path.set([j,j,j],12*(i*stride+k))
+  }
+  const tex=data=>({value:{image:{data}}})
+  state.quality='high'
+  state.pose={count:stride*roots,version:1,uniforms:{
+    groomSkin:tex(skin),groomBindings:tex(bindings),groomPath:tex(path),
+    groomStride:{value:stride},groomScale:{value:1}
+  }}
+  return {...f,geometry,master:geometry.index,skin,bindings,path}
+}
+
+test('paged draw keeps master order and reuses visible pages through motion and restoration',()=>{
+  const {prepare,pass,geometry,master,skin,state}=posedLayer('beard')
+  assert.ok(prepare())
+  const packed=geometry.index,v=packed.version
+  assert.notEqual(packed,master)
+  assert.equal(geometry.drawRange.count,256*12)
+  for(let i=0;i<256;i++)
+    assert.deepEqual(packed.array.subarray(12*i,12*i+12),master.array.subarray(24*i,24*i+12))
+  pass.restore()
+  assert.equal(geometry.index,master)
+  assert.equal(geometry.drawRange.count,master.count)
+  skin[0]=.02
+  state.pose.version++
+  prepare()
+  assert.equal(geometry.index,packed)
+  assert.equal(packed.version,v)
+  pass.restore()
+  skin[0]=2
+  skin[4]=0
+  state.pose.version++
+  prepare()
+  assert.equal(geometry.index,packed)
+  assert.equal(packed.version,v+1)
+  assert.equal(packed.array[0],master.array[12])
+  pass.restore()
+  geometry.addEventListener('dispose',()=>assert.equal(geometry.attributes._fiberIndex,packed))
+  geometry.dispose()
+  assert.equal(geometry.attributes._fiberIndex,undefined)
+})
+
+test('conservative bounds keep tip overhangs for both brow knot and corrected beard paths',()=>{
+  for(const layer of ['brow','beard']){
+    const {prepare,geometry,master,skin,path,bindings}=posedLayer(layer,2)
+    if(layer==='brow')path.set([0,0,0],12*5)
+    else{
+      skin[4]=1.05
+      bindings[12+10]=.03
+    }
+    assert.ok(prepare())
+    assert.equal(geometry.index,master)
+  }
+})
+
+test('offscreen cells still contribute, and diagnostic and restricted ranges stay untouched',()=>{
+  const {prepare,camera,pass,mesh,state,skin,geometry,master}=posedLayer('beard')
+  skin[0]=3
+  assert.equal(prepare(),false)
+  assert.ok(fiberInView(camera,mesh))
+  assert.equal(geometry.drawRange.count,master.count)
+  pass.restore()
+  skin[0]=0
+  state.pose.version++
+  state.fiberDebug.value=1
+  assert.ok(prepare())
+  assert.equal(geometry.index,master)
+  state.fiberDebug.value=0
+  geometry.setDrawRange(12,12)
+  assert.ok(prepare())
+  assert.equal(geometry.index,master)
+  assert.deepEqual(geometry.drawRange,{start:12,count:12})
+})
+
+test('only changed pages upload, and oversized preview lists fall back to the master draw',()=>{
+  const {geometry,master,bindings,skin,prepare,pass,state}=posedLayer('beard',384)
+  // The first 128 roots stay put. Swap the other two groups.
+  for(let i=0;i<384;i++){
+    const j=Math.floor(i/128)
+    bindings.set([j,j,j],12*i)
+  }
+  skin[4]=.5
+  prepare()
+  const page=geometry.index
+  pass.restore()
+  skin[4]=2
+  skin[8]=-.5
+  state.pose.version++
+  prepare()
+  assert.equal(geometry.index,page)
+  assert.deepEqual(page.updateRanges,[{start:128*12,count:128*12}])
+  pass.restore()
+  master.count=2**21+4
+  geometry.drawRange.count=master.count
+  state.pose.count=master.count/4
+  prepare()
+  assert.equal(geometry.index,master)
 })

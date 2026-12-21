@@ -1,9 +1,10 @@
+import {applyGroomDye} from './face-groom.js'
 import {groomSites} from './groom-regions.js'
 import * as T from 'three'
 import {follicleMesh,tintFollicle,poseFollicle,showFollicles} from './fiber-contact.js'
 import {ribbonGeometry} from './fiber-ribbon.js'
 import {smooth} from './surface.js'
-import {fidelitySettings} from './fidelity-settings.js'
+import {beardZones,fidelitySettings,fiberPigmentFields} from './fidelity-settings.js'
 import {gpuPose} from './fiber-pose.js'
 import {fiberState,fiberColor,lightFibers,updateFiberFrame} from './fiber-light.js'
 import {createFacialRootUpdater,plantFacialRoots} from './facial-roots.js'
@@ -35,6 +36,7 @@ function localPaths(roots,segments,taper,state){
     r.pathIndex=i
     const step=r.reach*.001/segments
     let x=0,y=0,z=0
+    r.minRise=1
     for(let j=0;j<=segments;j++){
       const t=j/segments,m=(j-.5)/segments
       if(j){
@@ -55,6 +57,7 @@ function localPaths(roots,segments,taper,state){
         x+=stride*u
         y+=stride*v
         z+=stride*w
+        r.minRise=Math.min(r.minRise,z/(j*step))
       }
       const width=.001*r.diameter*(1-taper*smooth(.61,1,t))
       const turn=r.yaw+r.turn*t+r.wave*Math.sin(2*Math.PI*t)+(r.flow.guide?.(t)??0)
@@ -68,6 +71,65 @@ function localPaths(roots,segments,taper,state){
 }
 
 function binding({id,j,k,l,u,v,guide,diameter}){return {id,j,k,l,u,v,guide,diameter}}
+
+// A long lock can reach the neck or the opposite lip beyond the two
+// adjacent rings. Cache a sparse set of welded skin indices in neutral
+// space and read their current positions at playback. Partition by reach
+// so a single painted extension does not inflate the whole groom.
+function distantSkin(state,roots,ids){
+  const {anchor,coords}=state
+  if(!state.samples){
+    const {offsets}=state.topology
+    const cells=[new Map(),new Map(),new Map()]
+    for(let i=0;i<coords.length;i+=3){
+      const x=anchor[i],y=anchor[i+1],z=anchor[i+2]
+      if(y<1.39||y>1.68||z<-.03||offsets[i/3]===offsets[i/3+1])continue
+      for(let level=0;level<cells.length;level++){
+        const n=160/(level+1),grid=cells[level]
+        const key=Math.floor(x*n)+128*Math.floor(y*n)+65536*Math.floor(z*n)
+        const old=grid.get(key)
+        // On the ear and temple preserve the lateral silhouette too.
+        if(old===undefined||z>anchor[old+2])grid.set(key,i)
+        if(level&&Math.abs(x)>.068){
+          const side=key+100000000,outer=grid.get(side)
+          if(outer===undefined||Math.abs(x)>Math.abs(anchor[outer]))grid.set(side,i)
+        }
+      }
+    }
+    state.samples=cells.map(grid=>Uint32Array.from(new Set(grid.values())))
+    state.horizons=[]
+  }
+  const bins=state.horizons
+  for(let i=0;i<roots.length;){
+    const r=roots[i]
+    let longest=0
+    do{
+      longest=Math.max(longest,roots[i++].reach)
+    }while(i<roots.length&&roots[i].j===r.j&&roots[i].k===r.k&&roots[i].l===r.l)
+    if(longest<=5){r.horizon=null;continue}
+    const bin=Math.ceil(longest/8),j=r.j
+    const near=bins[bin]??=[]
+    if(!near[j]){
+      const range=.008*bin+.01
+      const x=anchor[j],y=anchor[j+1],z=anchor[j+2]
+      const selected=[]
+      // Keep the angular resolution nearly constant as distance grows.
+      for(let level=0;level<3;level++){
+        const samples=state.samples[level],lo=.022*level,hi=Math.min(range,lo+.027)
+        if(lo>=hi)break
+        for(let n=0;n<samples.length;n++){
+          const k=samples[n]
+          const dx=anchor[k]-x,dy=anchor[k+1]-y,dz=anchor[k+2]-z
+          const d2=dx*dx+dy*dy+dz*dz
+          if(d2>=lo*lo&&d2<hi*hi)selected.push(k)
+        }
+      }
+      near[j]=Uint32Array.from(selected)
+    }
+    r.horizon=near[j]
+    for(let k=0;k<r.horizon.length;k++)ids.add(r.horizon[k])
+  }
+}
 
 function build(state,anchor,candidates,look){
   const {mesh,dots,layer}=state
@@ -117,6 +179,8 @@ function build(state,anchor,candidates,look){
       }
       for(const other of rings[id])ids.add(other)
     }
+    if(wide)distantSkin(state,roots,ids)
+    else for(const root of roots)root.horizon=null
   }
   state.ids=Uint32Array.from(ids)
   state.scale=null
@@ -134,17 +198,26 @@ function build(state,anchor,candidates,look){
 function paint({mesh,dots,all,layer},look){
   const {roots,colors,shavedColors,verticesPerStrand}=mesh.userData.faceFibers
   const {color}=mesh.geometry.attributes,{attenuation}=dots.geometry.attributes
-  const c=new T.Color()
+  const c=new T.Color(),base=new T.Color(),segments=verticesPerStrand/2-1
   for(let i=0;i<all.length;i++){
     const r=all[i],cut=i>=roots.length
-    fiberColor(look,layer,r.seed,0,c,r.gray)
+    fiberColor(look,layer,r.seed,0,base,r.gray)
+    applyGroomDye(c.copy(base),r.dye)
     if(cut)c.toArray(shavedColors,(i-roots.length)*3)
     else c.toArray(colors,i*3)
     tintFollicle(attenuation,i,c,r.diameter,cut)
     if(cut)continue
-    for(let k=0;k<verticesPerStrand;k++){
-      const lift=1+.035*Math.floor(k/2)/(verticesPerStrand/2-1)
-      color.setXYZW(i*verticesPerStrand+k,Math.min(1,c.r*lift),Math.min(1,c.g*lift),Math.min(1,c.b*lift),1)
+    for(let k=0;k<=segments;k++){
+      // The root tint is already available from the contact pass. Both
+      // edges share one pigment evaluation at every station.
+      if(k){
+        const lift=1+.035*k/segments
+        c.setRGB(Math.min(1,base.r*lift),Math.min(1,base.g*lift),Math.min(1,base.b*lift))
+        if(r.dye)applyGroomDye(c,r.dye,k/segments)
+      }
+      const vertex=i*verticesPerStrand+2*k
+      color.setXYZW(vertex,c.r,c.g,c.b,1)
+      color.setXYZW(vertex+1,c.r,c.g,c.b,1)
     }
   }
   color.needsUpdate=attenuation.needsUpdate=true
@@ -165,7 +238,20 @@ function localRise(rings,coords,r,origin,e,f,normal){
       if(h>1e-6)slope=Math.max(slope,h*h/(dx*dx+dy*dy+dz*dz))
     }
   }
-  return Math.min(.87,3.5*Math.sqrt(slope))
+  const rise=Math.min(.87,3.5*Math.sqrt(slope))
+  const sampled=r.horizon
+  if(!sampled)return rise
+  let far=0
+  for(let i=0;i<sampled.length;i++){
+    const j=sampled[i]
+    const dx=coords[j]-x,dy=coords[j+1]-y,dz=coords[j+2]-z
+    const h=dx*normal.x+dy*normal.y+dz*normal.z
+    if(h<=0)continue
+    const d2=dx*dx+dy*dy+dz*dz
+    if(d2>.000025)far=Math.max(far,h*h/d2)
+    if(far>.54)return .94
+  }
+  return Math.max(rise,Math.min(.94,1.28*Math.sqrt(far)))
 }
 
 // Read the final welded positions, not just head.anchor. The player can
@@ -217,29 +303,33 @@ function poseCPU(state){
     const radius=(state.layer==='fuzz'?.00036:.00085)*scale
     poseFollicle(quad,i,p,forward,side,radius)
     if(i>=roots.length)continue
-    // Rotate the entire curve so the trim, diameter and exact root stay
-    // fixed. The transverse radius undergoes the same rotation.
-    const exit=path[k*6+8]*segments*1000/r.reach
-    // Both rise and exit are sines. Use the angular difference even
-    // for a steep crease, where subtracting slopes underestimates lift.
-    let sin=0
-    if(rise>exit&&r.clearance){
-      const lift=rise*Math.sqrt(Math.max(0,1-exit*exit))-exit*Math.sqrt(1-rise*rise)
-      sin=r.clearance*Math.min(.87,lift)
-    }
-    const cos=Math.sqrt(1-sin*sin)
+    // The skin's slope defines a cone about the posed normal. Every
+    // chord is inside it when both ends clear the cone. Raise only the
+    // segments that need it, preserving their arc length and bearing,
+    // even if a painted guide doubles back. Mirror groomStation in GLSL.
+    const lift=rise*r.clearance,adjust=lift>r.minRise
+    const step=.001*r.reach/segments
+    let du=0,dv=0,dw=0
     for(let j=0;j<=segments;j++,k++){
       const m=k*6
-      const u=(path[m]*cos-path[m+2]*sin)*scale,v=path[m+1]*scale,w=(path[m+2]*cos+path[m]*sin)*scale
+      let u=path[m]+du,v=path[m+1]+dv,w=path[m+2]+dw
+      if(adjust&&j&&w<lift*step*j){
+        const dx=path[m]-path[m-6],dy=path[m+1]-path[m-5],dz=path[m+2]-path[m-4]
+        const delta=lift*step*j-w
+        const q=Math.sqrt(Math.max(0,1-delta*(2*dz+delta)/Math.max(1e-24,dx*dx+dy*dy)))-1
+        du+=q*dx;dv+=q*dy;dw+=delta
+        u+=q*dx;v+=q*dy;w+=delta
+      }
+      u*=scale;v*=scale;w*=scale
       const x=p.x+u*forward.x+v*side.x+w*normal.x
       const y=p.y+u*forward.y+v*side.y+w*normal.y
       const z=p.z+u*forward.z+v*side.z+w*normal.z
       points[k*3]=x;points[k*3+1]=y;points[k*3+2]=z
       widths[k]=path[m+5]*scale
-      const a=path[m+3]*scale*cos,b=path[m+4]*scale,c=path[m+3]*scale*sin
-      const dx=a*forward.x+b*side.x+c*normal.x
-      const dy=a*forward.y+b*side.y+c*normal.y
-      const dz=a*forward.z+b*side.z+c*normal.z
+      const a=path[m+3]*scale,b=path[m+4]*scale
+      const dx=a*forward.x+b*side.x
+      const dy=a*forward.y+b*side.y
+      const dz=a*forward.z+b*side.z
       position.setXYZ(2*k,x-dx,y-dy,z-dz)
       position.setXYZ(2*k+1,x+dx,y+dy,z+dz)
       out.setXYZ(2*k,normal.x,normal.y,normal.z)
@@ -253,7 +343,8 @@ function poseCPU(state){
 function shapeKey(look,layer,withStrokes=true){
   let density
   if(layer==='fuzz')density=[look.fuzzDensity]
-  else if(layer==='beard')density=[look.beardDensity,look.beardChin,look.beardCheeks,look.beardSoulPatchDensity]
+  else if(layer==='beard')density=[look.beardDensity,look.beardChin,look.beardCheeks,look.beardSoulPatchDensity,
+    ...beardZones.flatMap(zone=>['Density','LengthMm','Direction','Swirl'].map(key=>look['beard'+zone+key]))]
   else{
     density=[look.beardMustacheDensity]
     if((look.beardMustacheDensity??-1)<0)density.push(look.beardDensity,look.beardMustache)
@@ -261,12 +352,12 @@ function shapeKey(look,layer,withStrokes=true){
   }
   const values=['LengthMm','DiameterMm','Lift','Direction','Variation','Curl','Taper'].map(k=>look[layer+k])
   return JSON.stringify([density,values,withStrokes?look.faceGroom?.filter(s=>s.region===layer)??[]:null,
-    look.faceGroomPhoto?.[layer],look.faceFidelity])
+    look.faceGroomPhoto?.[layer],look.faceFidelity,look.fiberSeed])
 }
 
 function colorKey(look,layer){
   const prefix=layer==='mustache'&&look.mustacheLinked?'beard':layer
-  return ['Color','Gray','Melanin','Redness','Dye','DyeColor'].map(k=>look[prefix+k]).join('/')
+  return fiberPigmentFields.map(k=>look[prefix+k]).join('/')
 }
 
 export function facialFibers(data,face,follower){
@@ -306,12 +397,17 @@ export function facialFibers(data,face,follower){
       }
       const {mesh,dots}=state
       lightFibers(mesh,look,layer)
+      if(layer==='beard'){
+        const lighting=fiberState(mesh)
+        for(const zone of beardZones)lighting.length=Math.max(lighting.length,look['beard'+zone+'LengthMm'])
+      }
       const shape=shapeKey(look,layer),color=colorKey(look,layer)
       if(shape!==state.shape){
         let candidates=[]
         if(layer==='fuzz'){
           if(look.fuzzDensity>0)candidates=(fine??=plantFacialRoots(data,true)).fuzz
-        }else if(look.beardDensity>0||look.beardMustacheDensity>0||look.beardSoulPatchDensity>0){
+        }else if(look.beardDensity>0||look.beardMustacheDensity>0||look.beardSoulPatchDensity>0||
+          layer==='beard'&&beardZones.some(zone=>look['beard'+zone+'Density']>0)){
           candidates=(lower??=plantFacialRoots(data))[layer]
         }
         build(state,data.anchor,candidates,look)

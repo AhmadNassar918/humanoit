@@ -30,7 +30,7 @@ export function bindSkinActions(names){
   }
 }
 
-function unavailable(look,settings,names){
+export function skinMotionUnavailable(look,settings,names){
   if(!settings.faceFidelity)return 'Enable Face fidelity.'
   if(!settings.skinMotion)return 'Expression detail is off.'
   if(look.shade!=='studio'||look.renderStyle==='anime')return 'Choose Realistic shading.'
@@ -68,7 +68,7 @@ export function skinMotion(posed){
     look=next
     if(!weights)weights=bindSkinActions()()
     const s=fidelitySettings(look)
-    reason=unavailable(look,s,names)
+    reason=skinMotionUnavailable(look,s,names)
     const procedural=!reason&&s.skinMotionProcedural
     posed.update(look,reason?null:weights)
     const moving=Object.values(weights.left).some(Boolean)||Object.values(weights.right).some(Boolean)

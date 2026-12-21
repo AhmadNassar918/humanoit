@@ -1,4 +1,5 @@
 import {browEnvelope,browStyle} from '../../portrait/brows.js'
+import {groomMismatch} from '../../portrait/fiber-recipe.js'
 import {projector} from '../../portrait/attachment.js'
 import {photoGrids} from '../../portrait/photo-field.js'
 import {projection} from '../appearance/projection.js'
@@ -7,11 +8,13 @@ import {browField,browResidual,hairEvidence} from './brow-field.js'
 import {createView} from './features.js'
 import {browFrame,traceBrow} from './brow-trace.js'
 import {browTarget} from './brow-image.js'
+import {fitBrowLocks,lockView} from './fit-brow-locks.js'
 import {searchBrows} from './brow-search.js'
 import {createPortraitSampler,evaluatePortrait} from './portrait-sampler.js'
 
 export async function fitBrows(ctx,state,data,progress=async()=>{},prepared={}){
   const skip=reason=>({state,info:{changed:0,reason}})
+  if(groomMismatch(state.look,ctx.body))return skip('Rebind the groom before fitting eyebrows.')
   const item=state.attachments?.faceReferenceFront
   if(!item?.height||!data?.photo||!data.points?.[336]||data.crop)return skip('Use a clear front face reference.')
   if(state.look.browDensity===0||state.look.faceFidelity===true&&state.look.browLengthMm===0)return skip('Eyebrow hair is hidden.')
@@ -71,6 +74,11 @@ export async function fitBrows(ctx,state,data,progress=async()=>{},prepared={}){
     }
   }
   const sampler=prepared.sampler??await createPortraitSampler(ctx,state,data)
-  try{return await searchBrows(state,sampler,target,progress,derive)}
+  try{
+    const coarse=await searchBrows(state,sampler,target,progress,derive)
+    if(!derive)return coarse
+    const views=[{pair,data},...(prepared.profiles??[])].map(v=>lockView(ctx,model,v.pair,v.data)).filter(Boolean)
+    return await fitBrowLocks(ctx,model,coarse,views,sampler,target,progress,!!prepared.profiles)
+  }
   finally{if(!prepared.sampler)sampler.dispose()}
 }

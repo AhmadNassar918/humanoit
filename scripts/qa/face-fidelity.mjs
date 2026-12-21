@@ -198,5 +198,61 @@ try{
     }
     await checkRender()
     console.log('GPU pose and '+(frames.atlas?'GPU':'fallback')+' shadows passed')
+
+    // Exercise the actual portrait starter. The shape and the material can
+    // both be present with no visible height, so measure the paths too.
+    url.searchParams.set('preset','neutral')
+    url.searchParams.set('study','face-fidelity')
+    url.searchParams.set('focus','eyes')
+    await page.goto(url.href)
+    await page.waitForSelector('html[data-ready=true]')
+    const brow=await page.evaluate(async()=>{
+      const c=window.humanoit,{stage,s}=c
+      const {fiberState}=await import('/src/portrait/fiber-light.js')
+      const mesh=stage.scene.getObjectByName('Fitted brow fibers')
+      const model=mesh.userData.faceFibers
+      const stride=model.segments+1,ids=model.roots.map(r=>r.id).join(',')
+      const heights=[]
+      const neutral=model.points.slice(),normal=mesh.geometry.attributes.normal
+      // Peak projection on the follicle normal in mm. This is a lower-cost
+      // regression check, distinct from closest distance to the posed skin.
+      for(let i=0;i<model.roots.length;i++){
+        const k=i*stride,a=3*k
+        let peak=0
+        for(let j=1;j<stride;j++){
+          const b=a+3*j
+          peak=Math.max(peak,1000*((neutral[b]-neutral[a])*normal.getX(k*2)+
+            (neutral[b+1]-neutral[a+1])*normal.getY(k*2)+
+            (neutral[b+2]-neutral[a+2])*normal.getZ(k*2)))
+        }
+        heights.push(peak)
+      }
+      heights.sort((a,b)=>a-b)
+      const pose=fiberState(mesh).pose,version=pose?.version
+      const buffer=mesh.geometry.attributes.position
+      let travel=0,returnError=0
+      for(const browLiftL of [.25,.5,.75,1,.75,.5,.25,0]){
+        const before=buffer.version
+        s.head.expression={browLiftL}
+        c.draw()
+        await new Promise(resolve=>requestAnimationFrame(resolve))
+        const f=mesh.userData.faceFibers
+        if(f.roots.map(r=>r.id).join(',')!==ids)throw Error('Brow roots changed during lift')
+        if(pose&&buffer.version!==before)throw Error('Rebuilt CPU brows during lift')
+        if(browLiftL===1||browLiftL===0){
+          // An explicit export-style read may materialize CPU geometry.
+          const points=f.points
+          if(browLiftL===1){
+            for(let j=1;j<points.length;j+=3*stride)travel=Math.max(travel,1000*(points[j]-neutral[j]))
+          }else for(let j=0;j<points.length;j++)returnError=Math.max(returnError,Math.abs(points[j]-neutral[j])*1000)
+        }
+      }
+      return {count:heights.length,median:heights[Math.floor(heights.length/2)],travel,returnError,
+        updated:pose&&pose.version>version}
+    })
+    assert.ok(brow.count>0&&brow.median>.8,'Stubble brows lost volume '+JSON.stringify(brow))
+    assert.ok(brow.updated&&brow.travel>1&&brow.returnError<.001,'Brow lift failed '+JSON.stringify(brow))
+    await checkRender()
+    console.log('Stubble brow volume and return to neutral passed',brow)
   }
 }finally{await browser.close()}

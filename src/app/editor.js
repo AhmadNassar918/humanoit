@@ -1,3 +1,4 @@
+import {groomMismatch,recordGroomEdit} from '../portrait/fiber-recipe.js'
 import {copyForHistory,meshComparison,restoreHistory,sameComparison} from '../clothing/mesh-snapshot.js'
 import {moduleFailure} from '../platform/module-errors.js'
 import {prepareAtlas} from '../head/tissue/atlas/index.js'
@@ -178,6 +179,7 @@ const ctx={
     try{
       const goal=ctx.gazeGoal
       write(ctx.s)
+      if(end&&ctx.s.engine==='epic')recordGroomEdit(ctx.s,ctx.pending.s,ctx.body)
       // Gaze edits can come from Eyes, Expression, Precision or the raw rig.
       if(goal&&goal===ctx.gazeGoal&&gazeChanged(ctx.pending.s.head,ctx.s.head))ctx.gazeGoal=null
       if(isRigged(ctx.pending.s)&&identityKey(ctx.s)!==identityKey(ctx.pending.s)){
@@ -364,6 +366,8 @@ const ctx={
     }
     if(resume!=null)await ctx.motion.startRoutine(resume)
     if(newProject&&!assistantSignal)ctx.assistant.restore()
+    const mismatch=state.engine==='epic'&&groomMismatch(state.look,ctx.body)
+    if(mismatch)ctx.notify(mismatch+' Rebind in Hair → Brows & lashes to restore brush and photo edits.',true)
   },
   async replace(state,options={}){
     if(options.newProject)return ctx.files.activate({state,...options})
@@ -853,7 +857,7 @@ export async function start(choice){
     }
     const portraitStudy=engine==='epic'&&(key||draft?.preset)==='neutral'&&!choice&&!requestedFile&&
       (params.has('preset')?params.get('study'):preview?.study??draft?.study)==='face-fidelity'
-    if(portraitStudy)faceFidelityStudy(state)
+    if(portraitStudy)faceFidelityStudy(state,data.root)
     const tryOn=!portraitStudy&&!footStudy&&!study&&!choice&&!requestedFile&&engine==='epic'&&
       starter.bodies.some(body=>body.id===key)&&starter.garments.some(g=>g.id===garment)
     if(tryOn)addGarmentPreset(state,garment)

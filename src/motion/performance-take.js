@@ -6,7 +6,7 @@ export const performanceSlot=key=>/^performance_[0-9a-f]{64}$/.test(key)
 
 export function checkPerformance(slot,item){
   if(slot!=='performance_'+item.id||typeof item.name!=='string'||!item.name.trim()||item.name.length>144||
-    !['video','camera','landmarks'].includes(item.source)||!Number.isFinite(item.duration)||
+    !['video','camera','landmarks','depth'].includes(item.source)||!Number.isFinite(item.duration)||
     item.duration<1/performanceFps||item.duration>maxPerformanceSeconds||
     !Array.isArray(item.peaks)||item.peaks.length!==96||item.peaks.some(v=>!Number.isInteger(v)||v<0||v>100))
     throw Error('Invalid face performance.')

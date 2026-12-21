@@ -119,7 +119,7 @@ export function voiceLibrary(ctx){
     area.ondrop=e=>{
       e.stopPropagation();e.preventDefault();intro.classList.remove('dragging')
       const file=e.dataTransfer.files[0]
-      if(capture&&file&&(file.type.startsWith('video/')||/\.(mp4|mov|m4v|json)$/i.test(file.name)))capture(file)
+      if(capture&&file&&(file.type.startsWith('video/')||/\.(mp4|mov|m4v|json|zip)$/i.test(file.name)))capture(file)
       else add(file)
     }
     if(!item)return ()=>{}

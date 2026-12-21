@@ -123,3 +123,93 @@ test('the corneal waterline uses projected lower margins after the weld and pose
     assert.equal(line[33],before)
   }finally{material.map.dispose();material.dispose()}
 })
+
+test('portable corneas preserve opaque fallback and constrain light transmission to the iris',()=>{
+  const {material,update}=cornea({anchor:new Float32Array(3*24049)},1,new Vector3())
+  const exports=[]
+  const save=(value)=>{
+    update({faceFidelity:true,eyeWetness:value,eyeIrisDepth:value})
+    const out=portableEye(material)
+    exports.push(out)
+    return out.mat
+  }
+  try{
+    const dry=save(0),wet=save(100)
+    assert.equal(wet.isMeshPhysicalMaterial,true)
+    assert.equal(wet.transparent,false)
+    assert.equal(wet.opacity,1)
+    assert.equal(wet.metalness,0)
+    assert.ok(wet.normalScale.x>0&&wet.normalScale.x<1)
+    assert.ok(wet.clearcoatRoughness<wet.roughness)
+    assert.ok(wet.clearcoat>dry.clearcoat&&wet.clearcoatRoughness<dry.clearcoatRoughness)
+    assert.ok(wet.transmission>0&&wet.transmission<.25&&wet.ior>1)
+    assert.ok(wet.thickness>dry.thickness&&wet.thickness<.005)
+    const {width:n,data}=wet.transmissionMap.image
+    const sample=x=>4*(Math.floor(.455*n)*n+Math.floor(x*n))
+    assert.equal(data[sample(.49)],0)
+    assert.ok(data[sample(.65)]>200)
+    assert.equal(data[sample(.94)],0)
+    assert.ok(wet.thicknessMap.image.data[sample(.49)+1]>wet.thicknessMap.image.data[sample(.65)+1])
+    assert.deepEqual(save(100).transmissionMap.image.data,data)
+    let count=0
+    wet.transmissionMap.addEventListener('dispose',()=>count++)
+    exports.splice(1,1)[0].dispose()
+    assert.equal(count,1)
+  }finally{for(const out of exports)out.dispose();material.map.dispose();material.dispose()}
+})
+
+test('pupils react to studio light without changing the saved dilation, iris or vessel placement',async()=>{
+  const {irisEditor}=await import('../../src/portrait/iris.js')
+  const editor=irisEditor(1),look={faceFidelity:true,eyePupil:40,eyeColor:'#85aed1'}
+  const {data,width:n}=editor.map.image
+  const opening=(power,settings={})=>{
+    editor.update({...look,keyPower:power,ambientPower:power,fillPower:power,...settings})
+    let width=0
+    for(let k=Math.floor(n*.486)+n*Math.floor(n*.455);k<data.length/4&&data[4*k]<=15;k++)width++
+    return width
+  }
+  try{
+    const base=opening(100),source=data.slice(),dim=opening(10),bright=opening(200)
+    assert.ok(dim>base+5&&bright<base-5)
+    assert.deepEqual(data.slice(0,4*n*70),source.slice(0,4*n*70))
+    for(const settings of [{eyePupilResponse:0},{faceFidelity:false}]){
+      assert.equal(opening(10,settings),base)
+      assert.deepEqual(data,source)
+    }
+    assert.equal(opening(100,{exposure:-2}),base)
+    assert.deepEqual(data,source)
+  }finally{editor.dispose();editor.map.dispose()}
+})
+
+test('pupil sensitivity survives asymmetric transfer and older optical presets',()=>{
+  for(const options of [{},{eyeSource:'creator',creatorEyes:defaultEyes}]){
+    const preset=materialPreset({...options,eyeSides:{left:{eyePupilResponse:0},right:{eyePupilResponse:95}}},'Asymmetric')
+    const target={}
+    applyMaterialPreset(target,readMaterialPreset(preset))
+    assert.equal(target.eyePupilResponse,0)
+    assert.equal(target.eyeSides.right.eyePupilResponse,95)
+    delete preset.left.eyePupilResponse
+    assert.equal(readMaterialPreset(preset).left.eyePupilResponse,60)
+    preset.left.eyePupilResponse=-1
+    assert.throws(()=>readMaterialPreset(preset))
+  }
+})
+
+test('project and face imports validate explicitly set pupil responses and keep old looks sparse',async()=>{
+  const {project}=await import('../../src/app/models.js')
+  const {normalizeProject,checkedRecipe}=await import('../../src/app/storage.js')
+  const {captureFace}=await import('../../src/app/face-recipe.js')
+  const source=project('neutral')
+  assert.equal(Object.hasOwn(normalizeProject(source).look,'eyePupilResponse'),false)
+  source.look.faceFidelity=true
+  for(const bad of [-1,101,'bad',{},null]){
+    source.look.eyePupilResponse=bad
+    assert.throws(()=>normalizeProject(source),/Pupil light response/)
+    assert.throws(()=>checkedRecipe(captureFace(source)),/Pupil light response/)
+  }
+  source.look.eyePupilResponse=0
+  source.look.eyeSides={right:{eyePupilResponse:100}}
+  const result=checkedRecipe(captureFace(source))
+  assert.equal(result.look.eyePupilResponse,0)
+  assert.equal(result.look.eyeSides.right.eyePupilResponse,100)
+})

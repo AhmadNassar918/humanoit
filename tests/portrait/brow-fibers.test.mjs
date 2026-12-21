@@ -123,8 +123,8 @@ test('unrelated layer edits and recoloring reuse posed paths, including when edi
     points:[point,[x,y+.003,z],[x+.003,y+.003,z]]}]
   const groom=make({faceGroom}),i=groom.roots.findIndex(root=>root.guide)
   assert.ok(i>=0)
-  assert.ok(center(groom,i,3).y-y>.0023)
-  assert.ok(center(groom,i,6).x-x>.0023)
+  assert.ok(center(groom,i,groom.segments/2).y-y>.0023)
+  assert.ok(center(groom,i,groom.segments).x-x>.0023)
   const {position,color}=groom.mesh.geometry.attributes
   const p=position.version,c=color.version
   const other=make({faceGroom:[...faceGroom,{...faceGroom[0],region:'beard'}],
@@ -172,7 +172,7 @@ test('brush masks, single guides, photo coverage and shaving keep distinct expor
   const drawn=make({faceGroom:[guide]})
   const i=drawn.roots.findIndex(root=>root.guide)
   assert.equal(drawn.roots.filter(root=>root.guide).length,1)
-  assert.ok(center(drawn,i,6).y-center(drawn,i).y>.0026)
+  assert.ok(center(drawn,i,drawn.segments).y-center(drawn,i).y>.0026)
   const {width,height}=photoGrids.brow
   const field={brow:[Array(3*width*height).fill(0),null]}
   const single=make({faceGroomPhoto:field})
@@ -284,4 +284,78 @@ test('cosmetic fill is independent of hair density in fidelity mode and legacy g
   assert.equal(red(100,40),red(0,40))
   assert.ok(red(100,0,false)<1)
   assert.equal(red(100,0),1)
+})
+
+// Signed distance in mm to the plane of the synthetic skin under each
+// sample. The quadratic is separable, so each 2 mm quad is coplanar.
+function clearanceMm(p){
+  const x=p.x*1000,y=p.y*1000-1624
+  const a=2*Math.floor(x/2),b=2*Math.floor(y/2)
+  const dx=(2*a+2)/165,dy=(2*b+2)/144
+  const skin=114-a*a/165-b*b/144-dx*(x-a)-dy*(y-b)
+  return (p.z*1000-skin)/Math.hypot(1,dx,dy)
+}
+
+test('brow lift creates layered volume with attached roots and clear shafts on curved skin',()=>{
+  const {make}=setup()
+  function measure(settings){
+    const g=make(settings),peaks=[],tips=[]
+    g.roots.forEach((root,i)=>{
+      let p=center(g,i),peak=0
+      assert.ok(Math.abs(clearanceMm(p))<.001)
+      for(let k=1;k<=g.segments;k++){
+        const q=center(g,i,k)
+        const gap=clearanceMm(q)
+        assert.ok(gap>0&&clearanceMm(p.lerp(q,.5))>0)
+        peak=Math.max(peak,gap)
+        p=q
+      }
+      peaks.push(peak)
+      tips.push(clearanceMm(p))
+    })
+    const median=Math.floor(peaks.length/2)
+    peaks.sort((a,b)=>a-b)
+    tips.sort((a,b)=>a-b)
+    return {peak:peaks[median],tip:tips[median],high:peaks[Math.floor(peaks.length*.95)]}
+  }
+  const low=measure({browLift:0}),regular=measure({}),high=measure({browLift:90})
+  const older=measure({browDensity:96,browLift:15,browVariation:24,browLengthMm:6.5,browDiameterMm:.096})
+  assert.ok(low.peak<.2&&older.peak>.7)
+  assert.ok(regular.peak>.85&&regular.peak<1.45&&regular.tip>.7)
+  assert.ok(regular.high>regular.peak+.32&&regular.high<2.35)
+  assert.ok(high.peak>1.7*regular.peak)
+})
+
+test('secondary guides, local clumping, dye and seeded variation preserve root placement',()=>{
+  const {make}=setup(false)
+  const base=make(),original=paths(base)
+  const selected=base.roots.findIndex((_,i)=>Math.abs(center(base,i).x-.03)<.0005)
+  const [x,y,z]=center(base,selected).toArray()
+  const stroke={region:'brows',strength:1,radius:4,softness:0,points:[[x-.003,y,z],[x+.003,y,z]]}
+  const clump={...stroke,tool:'clump',value:1}
+  const gather=make({faceGroom:[clump]})
+  assert.deepEqual(gather.roots,base.roots)
+  const gathered=paths(gather)
+  let before=0,after=0
+  base.roots.forEach(({id},i)=>{
+    const p=center(base,i)
+    if(p.x<0)assert.deepEqual(original.get(id),gathered.get(id))
+    if(Math.abs(p.x-x)<.003&&Math.abs(p.y-y)<.004){
+      before+=Math.abs(center(base,i,base.segments).y-y)
+      after+=Math.abs(center(gather,i,gather.segments).y-y)
+    }
+  })
+  assert.ok(after<before*.6)
+  const dye={...stroke,tool:'dye',dyeColor:'#ff0000',tipColor:'#0000ff'}
+  const colored=make({faceGroom:[clump,dye]})
+  assert.deepEqual(colored.points,gather.points)
+  assert.deepEqual(Array.from(colored.colors.slice(3*selected,3*selected+3)),[1,0,0])
+  const tip=(selected+1)*colored.verticesPerStrand-2
+  assert.equal(colored.mesh.geometry.attributes.color.getZ(tip),1)
+  const seeded=make({fiberSeed:77})
+  assert.notDeepEqual(seeded.points,base.points)
+  assert.deepEqual(seeded.roots.map(r=>r.id),base.roots.map(r=>r.id))
+  for(let i=0;i<base.roots.length;i++)assert.deepEqual(center(seeded,i),center(base,i))
+  assert.deepEqual(make().points,base.points)
+  assert.deepEqual(make({fiberSeed:77}).points,seeded.points)
 })

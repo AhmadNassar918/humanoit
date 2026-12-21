@@ -61,7 +61,7 @@ function materialMap(pixels,w,h,name,srgb=false){
   tex.generateMipmaps=true;tex.needsUpdate=true
   return tex
 }
-export function bakeOutfit(stage,geometry,resolution=2048,{tile=null,onGroom,preview=false}={}){
+export function bakeOutfit(stage,geometry,resolution=2048,{tile=null,onGroom,projection,preview=false,expressionAtlas}={}){
   const {figure,renderer}=stage,{surface,body}=figure
   if(surface.overrides?.pending)throw Error('Skin maps are still loading. Retry the export when the preview is ready.')
   const motion=!preview&&tile===0&&stage.look.faceFidelity&&surface.motion?.active
@@ -114,10 +114,11 @@ export function bakeOutfit(stage,geometry,resolution=2048,{tile=null,onGroom,pre
         float nose=bakeAperture?nasalRegion(vForm,vShade.x)*(1.-customFace.x):0.;
         SurfaceInfo s=surfaceAt(.82,nose);
         float access=nasalAccess(s.occlusion);
-        if(bakeOutput==0){
+        if(bakeOutput==0||bakeOutput==6){
           vec3 color=separateMaps?s.baseColor:s.albedo;
           color*=mix(1.,nasalAperture(access),nose);
           gl_FragColor=sRGBTransferOETF(vec4(max(color,vec3(0.)),1.));
+          if(bakeOutput==6)gl_FragColor.a=(1.+254.*smoothstep(-.005,.005,vForm.x))/255.;
         }else if(bakeOutput==1){
           float r=mix(s.skinRough,.77,s.cloth)-s.stocking*.117+s.micro*.16;
           r=mix(r,max(r,.92),nose*(1.-access)*(1.-customFace.z));
@@ -152,6 +153,7 @@ export function bakeOutfit(stage,geometry,resolution=2048,{tile=null,onGroom,pre
           vec3 result=normalize(vec3(clamp(-vec2(x,y),vec2(-1.4),vec2(1.4)),1.));
           result=blendSurfaceNormal(result,s.mapped.ts,s.mapped.clothDirection,s.mapped,skin,s.cloth*(1.-clayMode));
           gl_FragColor=vec4(result*.5+.5,1.);
+          if(bakeOutput==7)gl_FragColor=vec4(result.xy*.5+.5,clamp(s.skinRough,.1,1.),s.motionMask);
         }
       }`
   })
@@ -173,18 +175,19 @@ export function bakeOutfit(stage,geometry,resolution=2048,{tile=null,onGroom,pre
       if(populated<w*h/1600)throw Error('The graphics device could not bake the material atlas.')
       maps.push(pixels)
     }
+    expressionAtlas?.bake(renderer,mesh,camera,dilate)
   }finally{
     renderer.setRenderTarget(prev)
     renderer.setClearColor(color,alpha)
     uvMesh.dispose();mat.dispose();target.dispose()
   }
   const padding=Math.ceil(h/185)
-  const groom=tile===1?null:bakeFaceGroom(stage,geometry,h,!single)
+  const groom=tile===1?null:bakeFaceGroom(stage,geometry,h,!single,preview?projection:undefined)
   let composite
   if(groom){
     onGroom?.(groom.descriptor)
     if(!single)compositeGroom(groom,maps,w)
-    else if(preview||['both','bake'].includes(groom.settings.fiberOutput)){
+    else if(preview||['both','bake','hybrid'].includes(groom.settings.fiberOutput)){
       composite=[maps[0].slice(),maps[1].slice()]
       if(preview&&visibility){
         const combined=composite[1]

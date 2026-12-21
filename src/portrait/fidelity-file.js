@@ -1,3 +1,4 @@
+import {readFiberRecipe} from './fiber-recipe.js'
 import {skinGroups,validateSkinIdentity} from '../skin/parameters.js'
 import {performanceControls} from '../head/performance.js'
 import {validateFidelity,fidelityKeys} from './fidelity-settings.js'
@@ -19,6 +20,7 @@ export function readFidelity(look){
     if(v===undefined)continue
     if(v!==initial||look.faceFidelity!==undefined)values[id]=v
   }
+  if(Object.hasOwn(values,'fiberRecipe'))values.fiberRecipe=readFiberRecipe(values.fiberRecipe)
   if(Object.hasOwn(values,'faceGroom')){
     validateFaceGroom(values.faceGroom)
     values.faceGroom=normalizeFaceGroom(values.faceGroom)

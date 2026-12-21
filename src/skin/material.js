@@ -69,6 +69,8 @@ export function skinMaterial(complexion){
     uniforms.skinSpread.value.set(scale*s.skinRed,scale*s.skinGreen,scale*s.skinBlue,s.skinScatter*.01)
     uniforms.skinBack.value.set(s.skinTransmission*.01,s.skinDepth,s.skinForward*.01,s.skinShadow*.01)
     uniforms.skinOil.value.set(s.skinOil*.01,0,s.skinZone*.01,s.skinSweat*.01)
+    // Keep the authored fuzz value for the body and uncovered face. The
+    // lighting pass accounts for actual visible fibers locally per camera.
     uniforms.skinLight.value.set(0,s.skinFuzz*.01,uniforms.skinLight.value.z,((s.skinIOR-1)/(s.skinIOR+1))**2)
     uniforms.skinRelief.value.set(s.skinPoreScale*.01,s.skinLines*.01,s.skinDry*.01,s.skinCavity*.01)
     uniforms.skinPattern.value.set(s.skinMottle*.01,s.skinFreckleSize*.01,s.skinFreckleDark*.01,s.skinSpots*.01)
@@ -201,6 +203,8 @@ SkinSample sampleSkin(vec3 p,vec3 base){
   sampleData.variation=vec2(broad.g,fine.g)-.5;
   vec4 chart=sampleLipChart(p);
   sampleData.fold=vec2(chart.r,chart.a)*lipResponse.y*lipControls.y;
+  // Procedural droplets follow the resting chart through stretch and folding.
+  if(lipFilm.x>.5&&lipControls.y<.5)sampleData.fold.y=chart.a;
   sampleData.pigment=complexionColor(clamp(mix(tone,varied,zone),.001,1.),p,fine,skinRegion.w,chart.g);
   sampleData.height=((fine.r-.5)*.49*skinFinish.x*(.68+.32*face)+dry*(fine.a-.5)*.28-.82*lines)*zone;
   // A wider dynamic range makes small captured furrows legible under

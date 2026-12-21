@@ -7,7 +7,7 @@ import {fiberLOD} from '../portrait/fiber-light.js'
 export const faceTiers=[
   {label:'Fidelity',profile:0,fiberQuality:'high',fiberOutput:'both',fiberRootSize:2048},
   {label:'Balanced',profile:1,fiberQuality:'auto',fiberOutput:'strands',fiberRootSize:1024},
-  {label:'Portable',profile:2,fiberQuality:'low',fiberOutput:'bake',fiberRootSize:512}
+  {label:'Portable',profile:2,fiberQuality:'low',fiberOutput:'hybrid',fiberRootSize:512}
 ]
 
 export function faceTier(look){

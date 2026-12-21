@@ -82,6 +82,8 @@ Enable `appearance.faceFidelity` with `humanoit_set_controls`. Pause motion and 
 
 Preview counts skin hits, including intermediate samples. Check misses and the returned `regions`. Auto selects intersected layers and uses fuzz only when no coarser hair is in the path. To limit the brush, name one region (`beard`, `mustache`, `brows` or `fuzz`). Repeat with `preview:false` to commit one Undo step. Check `rootDelta` (negative for roots removed) and capture again after each edit. Use `restore` to brush back the original density or `humanoit_list_face_groom` followed by `humanoit_clear_face_groom` with `region`, the listed `revision` as `expected` and an optional `index` to remove a single stroke. Omitting `index` clears all strokes in that region.
 
+To group nearby hairs, use `"tool":"clump","target":65` on the same kind of path. The target is a percentage from 0 to 100. For local dye, use `"tool":"dye","dyeColor":"#452b22","tipColor":"#ad7655","strength":70`. Both colors use `#RRGGBB`. Omit `tipColor` for a solid color. Use `strength` for coverage and leave out `target` for dye. Check a fresh capture for shape and color because `rootDelta` measures density only. If the editor reports a mismatched groom, review the mesh under **Hair → Brows & lashes** before rebinding.
+
 ## Local face smoothing
 
 For broad roughness, use `humanoit_list_controls` and `humanoit_set_controls` with `smoothing.cheeks`, `smoothing.chin` or `smoothing.forehead` (%). These preserve paint and brush strokes. For neck placement read `neckFit.length` (mm) and `neckFit.width` (%) separately. Check the assembled head in profile.

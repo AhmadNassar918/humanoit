@@ -2,7 +2,7 @@ import {button,choose,colorPicker,component,div,info,pressed,row,section,select,
 import {previewBake} from './groom-preview.js'
 import {groomInspectionPanel} from './groom-inspection.js'
 import {appearanceControls} from '../portrait/complexion.js'
-import {beardPresets,browPresets,fuzzPresets,fidelityControls,fidelitySettings} from '../portrait/fidelity-settings.js'
+import {beardZones,beardPresets,browPresets,fuzzPresets,fidelityControls,fidelitySettings,fiberFinishFields} from '../portrait/fidelity-settings.js'
 
 const fields=Object.fromEntries([...appearanceControls,...fidelityControls,
   {id:'browFill',label:'Brow fill',min:0,max:100,step:1,default:0}].map(c=>[c.id,c]))
@@ -20,7 +20,8 @@ export function fidelitySwitch(ctx){
 
 const outputNotes={
   strands:'Export facial hair as ribbons in the GLB.',
-  bake:'Project hair onto the GLB skin. Eyelashes keep their geometry.',
+  bake:'Flatten all facial hair onto the GLB skin except eyelashes, which keep their geometry.',
+  hybrid:'Keep raised brows, selected hairs and lashes in 3D. Bake the remaining hairs onto skin.',
   both:'Keep ribbons in the GLB. Choose Face textures separately for the baked composite.',
   none:'Omit facial hair from mesh and texture exports.'
 }
@@ -60,7 +61,7 @@ export function fiberPanel(ctx,palette,editShape){
     const name=fields[prefix+'Color'].group
     return [
       pigment(prefix+'Color',fields[prefix+'Color'].label),
-      field(prefix+'Gray'),field(prefix+'Roughness'),
+      field(prefix+'Gray'),field(prefix+'GrayBrightness'),field(prefix+'Roughness'),
       section(ctx,'Pigment and dye',[
         field(prefix+'Melanin'),field(prefix+'Redness'),
         pigment(prefix+'DyeColor',name+' dye'),field(prefix+'Dye')
@@ -71,7 +72,7 @@ export function fiberPanel(ctx,palette,editShape){
     const changes={mustacheLinked:linked}
     // The first separate material starts at the linked appearance. Keep
     // previous independent edits available through any future relinking.
-    if(!linked)for(const suffix of ['Color','Gray','Roughness','Melanin','Redness','DyeColor','Dye']){
+    if(!linked)for(const suffix of fiberFinishFields){
       const key='mustache'+suffix,source='beard'+suffix
       if(look[key]===undefined)changes[key]=look[source]??fields[source].default
     }
@@ -88,7 +89,7 @@ export function fiberPanel(ctx,palette,editShape){
     const linked=(look[id]??-1)<0
     const link=toggle(linkLabel,linked,on=>commit(ctx,{[id]:on?-1:initial(ctx.s.look)}))
     if(linked)return link
-    const group=id==='beardSoulPatchDensity'?'Beard':'Mustache'
+    const group=id==='mustacheLengthMm'||id==='beardMustacheDensity'?'Mustache':'Beard'
     return [link,field(id,fieldLabel,{
       aria:group+' '+fieldLabel.toLowerCase(),
       bounds:()=>({min:0,max:fields[id].max}),
@@ -103,7 +104,8 @@ export function fiberPanel(ctx,palette,editShape){
       titleRow('Facial hair',tool('Focus','Frame face',()=>ctx.focus('head'))),
       row('Detail',choose('Hair detail',[['auto','Auto'],['low','Low'],['high','High']],settings.fiberQuality,
         value=>commit(ctx,{fiberQuality:value}))),
-      menu('fiberDebug',['Shaded','Roots','Direction','Density']),
+      field('fiberSeed'),
+      menu('fiberDebug',['Shaded','Roots','Direction','Density','Visibility']),
       groomInspectionPanel(ctx),
       titleRow('Beard and mustache',tool('Focus','Frame mouth',()=>ctx.focus('mouth'))),
       presets('Beard preset',beardPresets),
@@ -119,6 +121,15 @@ export function fiberPanel(ctx,palette,editShape){
       field('beardDensity'),field('beardLengthMm'),field('beardDiameterMm'),
       field('beardCheeks'),field('beardChin'),
       linked('beardSoulPatchDensity','Link soul patch to chin','Soul patch',s=>Math.round((s.beardDensity??0)*(s.beardChin??100)/100)),
+      ...beardZones.map(zone=>{
+        const key='beard'+zone
+        return section(ctx,zone==='Sideburn'?'Sideburns':zone,[
+          linked(key+'Density','Link '+zone.toLowerCase()+' density',zone+' density',
+            s=>Math.round((s.beardDensity??0)*(zone==='Neck'?s.beardChin??100:s.beardCheeks??80)/100)),
+          linked(key+'LengthMm','Link '+zone.toLowerCase()+' length',zone+' length',s=>s.beardLengthMm??1),
+          field(key+'Direction'),field(key+'Swirl')
+        ],false,null,key)
+      }),
       ...finish('beard'),shape('beard')
     ]),
     section(ctx,'Mustache',[
@@ -134,7 +145,7 @@ export function fiberPanel(ctx,palette,editShape){
       field('fuzzDensity'),field('fuzzLengthMm'),field('fuzzDiameterMm'),...finish('fuzz'),shape('fuzz')
     ]),
     section(ctx,'Hair output',[
-      menu('fiberOutput',['Strands','Bake onto skin','Strands + maps','None']),info(outputNotes[settings.fiberOutput]),
+      menu('fiberOutput',['Strands','Bake onto skin','Strands + maps','None','Hybrid']),info(outputNotes[settings.fiberOutput]),
       settings.fiberOutput!=='none'&&[
         titleRow('Hair maps'),menu('fiberBakeGroup',['All','Beard','Mustache','Peach fuzz','Brows','Lashes']),
         menu('fiberBakeMode',['Both sides','Exterior','Interior']),field('fiberBakeReachMm'),

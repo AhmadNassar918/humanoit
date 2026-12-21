@@ -232,7 +232,9 @@ test('fidelity eye controls edit one eye without replacing its pattern or the ot
   set({id:'iris.left.Relief',value:1.4},{id:'pupil.left.Feather',value:.8},
     {id:'cornea.left.LimbusSoftness',value:.1},{id:'sclera.left.customTint',value:1},
     {id:'sclera.left.tint.g',value:133},{id:'sclera.left.TransmissionSpread',value:.14},
-    {id:'iris.left.structural',value:1})
+    {id:'iris.left.structural',value:1},{id:'iris.left.pupilResponse',value:0,expected:60})
+  assert.equal(list('iris.left.pupilResponse')[0].value,0)
+  assert.equal(list('iris.right.pupilResponse')[0].value,60)
   const {EyeLeft,EyeRight}=ctx.s.look.creatorEyes
   assert.deepEqual(EyeRight,source.EyeRight)
   assert.equal(EyeLeft.Iris.Relief,1.4)

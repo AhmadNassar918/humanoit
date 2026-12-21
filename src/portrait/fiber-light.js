@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {fiberDepth,depthVS,depthFS,splitGLSL} from './fiber-depth.js'
+import {castSampler} from './fiber-cast.js'
 import {atlasSampler} from './fiber-atlas.js'
 import {fiberPoseGLSL,poseRibbon} from './fiber-pose.js'
 import {groomVisibility} from './fiber-visibility.js'
@@ -20,7 +22,11 @@ export function fiberColor(look,layer,seed,t=0,target=new T.Color(),grayOffset=0
   const noise=((seed*3917.43+.37)%1)-.5
   const mass=1+noise*fraction(look,layer+'Variation',25)*.72
   if(seed<gray||gray===1){
-    target.setRGB(.68,.67,.64).multiplyScalar(1-.36*Math.abs(noise))
+    // Keep the original silver at the midpoint. Darken to charcoal below
+    // it and lift toward white above it, before applying any dye.
+    const brightness=fraction(look,k+'GrayBrightness',50)
+    const gain=brightness<.5 ? (.25+1.5*brightness)**2 : 1+.92*(brightness-.5)
+    target.setRGB(.68,.67,.64).multiplyScalar((1-.36*Math.abs(noise))*gain)
   }else{
     const depth=-Math.log(1-.985*fraction(look,k+'Melanin'))
     const warm=fraction(look,k+'Redness')
@@ -29,7 +35,8 @@ export function fiberColor(look,layer,seed,t=0,target=new T.Color(),grayOffset=0
     target.b*=Math.exp(-mass*(1.43*depth+1.25*warm))
   }
   const amount=fraction(look,k+'Dye')
-  if(amount)target.lerp(dye.set(look[k+'DyeColor']??'#743b25'),amount)
+  if(amount===1)target.set(look[k+'DyeColor']??'#743b25')
+  else if(amount)target.lerp(dye.set(look[k+'DyeColor']??'#743b25'),amount)
   const scale=(1+.035*t)/mass
   return target.setRGB(clamp(target.r*scale),clamp(target.g*scale),clamp(target.b*scale))
 }
@@ -99,7 +106,7 @@ export function updateFiberFrame(mesh){
   }
   const state=settings.get(mesh)
   if(state){
-    state.reach=Math.sqrt(reach2)
+    if(!state.pose)state.reach=Math.sqrt(reach2)
     state.points=points
     state.widths=widths
   }
@@ -122,6 +129,7 @@ uniform int fiberDebug;
 // in pixels, then integrate the actual fiber over that pixel in fragment.
 // An end-on cut still has a visible disk even at zero projected length.
 const project=`
+  vFiberID=gl_VertexID/2+1;
   transformed-=fiberOffset.xyz;
   #include <project_vertex>
   vec3 axis=mat3(modelViewMatrix)*fiberTangent.xyz;
@@ -141,6 +149,9 @@ const project=`
   vec3 view=isOrthographic?vec3(0.,0.,1.):normalize(-mvPosition.xyz);
   float faceOn=smoothstep(.16,.67,dot(view,vNormal));
   float contact=fiberFinish.y*fiberRoot*faceOn*(1.-smoothstep(.01,.77,height));
+  #ifdef FIBER_ATLAS
+    if(fiberCastReady)contact*=1.-fiberCastMix;
+  #endif
   float pxPerMm=.0005*abs(projectionMatrix[1][1])*fiberViewport.w*iw;
   float cosine=dot(vNormal,fiberKeyVS);
   float shift=clamp(-dot(across,fiberKeyVS.xy)*height/max(.45,cosine),-.19,.19)
@@ -149,6 +160,7 @@ const project=`
   float skirt=smoothstep(0.,.025,contact)*(abs(shift)+spread);
   float side=(2.*uv.x-1.)*(pixels+filterRadius+skirt);
   float visibility=1.;
+  #ifndef FIBER_DEPTH
   if(fiberCellSize.x>0.){
     vec3 cell=((viewToFiber*mvPosition).xyz-fiberGrid.xyz)*fiberGrid.w+.5;
     vec3 coord=cell/fiberCellSize;
@@ -160,6 +172,7 @@ const project=`
     #endif
     visibility=.4+.6*exp(-2.9*depth);
   }
+  #endif
   vFiberContact=vec4(shift,spread,contact,visibility);
   float cap=uv.y==1.?pixels+filterRadius:0.;
   // Signed distances to the two ends of the physical shaft, as distinct
@@ -172,14 +185,20 @@ const project=`
   vFiberStrip=vec3(side,pixels,uv.y);
 `
 
-const physical=`
-  #include <lights_physical_pars_fragment>
+const integral=`
   // Integral of a unit tent filter. Adjacent pixel weights sum to one
   // even for narrow strands translating through fractional pixel phases.
   float fiberCDF(float distancePx){
     float q=max(0.,1.-abs(distancePx));
     return distancePx<0.?.5*q*q:1.-.5*q*q;
   }
+`
+const physical=`
+  #include <lights_physical_pars_fragment>
+  ${integral}
+  ${castSampler}
+  uniform vec3 fiberKeyVS;
+  float fiberBeam=1.;
   vec3 strandAxis(){
     return vFiberAxis*inversesqrt(max(1.e-10,dot(vFiberAxis,vFiberAxis)));
   }
@@ -199,7 +218,8 @@ const physical=`
     float reach=smoothstep(-.62,.64,dot(n,lamp.direction));
     float depth=(1.-smoothstep(.03,.77,vFiberStrip.z))*fiberRoot;
     float access=(1.-depth*(.63-.34*reach))*vFiberContact.w;
-    vec3 light=lamp.color*RECIPROCAL_PI*access;
+    float key=smoothstep(.91,.996,dot(lamp.direction,fiberKeyVS));
+    vec3 light=lamp.color*RECIPROCAL_PI*access*mix(1.,fiberBeam,key);
     vec3 pigment=max(vec3(0.),finish.diffuseColor);
     float incident=(.17+.76*cosL)*(.1+.9*reach);
     vec3 bounce=pigment*sqrt(pigment)*(.065+.14*depth+.19*(1.-vFiberContact.w));
@@ -213,7 +233,10 @@ const physical=`
     float tt=h/(w+.12);
     vec3 glint=vec3(.009/w)*exp2(-r*r);
     vec3 internal=sqrt(pigment)*(.059/(w+.17))*exp2(-trt*trt);
-    vec3 transmission=sqrt(pigment)*(.083+.42*exp2(-tt*tt))*forward;
+    // The path through an obliquely lit shaft is longer. Apply the dye
+    // to transmitted flux before redirecting its share toward the rim.
+    vec3 filtered=pow(max(pigment,vec3(.0001)),vec3(.45+.39*(1.-cosL)));
+    vec3 transmission=filtered*(.083+.42*exp2(-tt*tt))*forward;
     float rim=.18+.82*(1.-abs(dot(n,eye)));
     result.directSpecular+=light*cosL*fiberFinish.x*((glint+internal)*(.21+.79*front)*(.19+.81*reach)+transmission*rim);
   }
@@ -245,27 +268,35 @@ const coverage=`
   if(diffuseColor.a+shade<.0001)discard;
 `
 
-function compile(shader,uniforms,pose){
+function compileVertex(shader,uniforms,pose){
   if(pose){
     Object.assign(shader.uniforms,pose.uniforms)
-    shader.vertexShader=fiberPoseGLSL+shader.vertexShader
-      .replace('#include <beginnormal_vertex>',poseRibbon)
+    shader.vertexShader=(pose.glsl??fiberPoseGLSL)+shader.vertexShader
+      .replace('#include <beginnormal_vertex>',pose.ribbon??poseRibbon)
       .replace('#include <begin_vertex>','vec3 transformed=center.xyz+fiberOffset.xyz;')
   }
   Object.assign(shader.uniforms,uniforms)
-  shader.vertexShader=varying+`
+  shader.vertexShader=depthVS+varying+`
     #ifndef FIBER_POSE
       attribute vec4 fiberOffset;
       attribute vec4 fiberTangent;
     #endif
+    uniform bool fiberCastReady;
+    uniform float fiberCastMix;
     uniform vec3 fiberKeyVS, fiberCellSize;
     uniform vec4 fiberGrid;
     ${atlasSampler}
     uniform mat4 viewToFiber;
     uniform vec4 fiberViewport;
   `+shader.vertexShader.replace('#include <project_vertex>',project)
-  shader.fragmentShader=varying+shader.fragmentShader
-    .replace('#include <color_fragment>',coverage)
+}
+function compile(shader,uniforms,pose){
+  compileVertex(shader,uniforms,pose)
+  shader.fragmentShader=depthFS+splitGLSL+varying+shader.fragmentShader
+    .replace('#include <color_fragment>',`${coverage}
+      if(fiberPass!=0&&fiberIsFront()!=(fiberPass==2))discard;
+      if(fiberResolve>0.)diffuseColor.a=fiberResolvedOpacity(diffuseColor.a);
+      if(fiberCastMix>0.)fiberBeam=mix(1.,fiberCastVisibility(-vViewPosition,.25),fiberCastMix);`)
     .replace('#include <normal_fragment_begin>',`
       vec3 normal=vNormal*inversesqrt(max(dot(vNormal,vNormal),1.e-10));
       vec3 nonPerturbedNormal=normal;`)
@@ -282,6 +313,10 @@ function compile(shader,uniforms,pose){
       if(fiberDebug==1)outgoingLight=vec3(1.,.17,.01);
       if(fiberDebug==2)outgoingLight=.5+.5*strandAxis();
       if(fiberDebug==3)outgoingLight=vec3(.02,.22,.92);
+      if(fiberDebug==4){
+        outgoingLight=fiberPass==1?vec3(1.,.24,.025):vec3(.008,.84,.94);
+        if(fiberPass==2)diffuseColor.a*=.55;
+      }
       #include <opaque_fragment>`)
 }
 
@@ -293,6 +328,9 @@ export function lightFibers(mesh,look,layer){
   let u=settings.get(mesh)
   if(!u){
     u={
+      fiberOrigin:{value:new T.Vector2()},fiberThrough:{value:null},fiberResolve:{value:0},
+      fiberFront:{value:null},fiberPass:{value:0},
+      fiberCastReady:{value:false},fiberCastMap:{value:null},viewToCast:{value:new T.Matrix4()},fiberCastMix:{value:0},
       fiberViewport:{value:new T.Vector4()},fiberFade:{value:0},fiberRoot:{value:0},fiberDebug:{value:0},
       fiberShadowOnly:{value:false},fiberFinish:{value:new T.Vector2()},fiberKeyVS:{value:new T.Vector3()},fiberCellSize:{value:new T.Vector3()},
       fiberGrid:{value:new T.Vector4()},fiberField:{value:null},viewToFiber:{value:new T.Matrix4()}
@@ -304,14 +342,18 @@ export function lightFibers(mesh,look,layer){
     mat.forceSinglePass=true
     mat.onBeforeCompile=shader=>compile(shader,uniforms,u.pose)
     mat.customProgramCacheKey=()=>'facial-fibers'
+    mesh.material=mat
+    const depth=fiberDepth(mesh,u,shader=>compileVertex(shader,uniforms,u.pose),coverage,varying+integral)
     const after=mesh.onAfterRender
     let fullCount
-    mat.onBeforeRender=(renderer,scene,camera,geometry)=>{
+    mat.onBeforeRender=function(renderer,scene,camera,geometry,object,group){
       renderer.getCurrentViewport(u.fiberViewport.value)
       if(u.renderer!==renderer||u.camera!==camera||u.frame!==renderer.info.render.frame){
         u.fiberFade.value=0
         u.fiberKeyVS.value.set(0,0,0)
         u.fiberCellSize.value.set(0,0,0)
+        u.fiberCastReady.value=false
+        u.fiberCastMix.value=0
       }
       // Omit the draw only if this camera already received the skin film.
       // Keep the true curves available to picking, export and other views.
@@ -319,6 +361,7 @@ export function lightFibers(mesh,look,layer){
         fullCount=geometry.drawRange.count
         geometry.drawRange.count=0
       }
+      depth(renderer,scene,camera,geometry,this,group)
     }
     mesh.onAfterRender=function(renderer,scene,camera,geometry,material,group){
       if(fullCount!==undefined){
@@ -327,7 +370,6 @@ export function lightFibers(mesh,look,layer){
       }
       after.call(this,renderer,scene,camera,geometry,material,group)
     }
-    mesh.material=mat
     mesh.userData.fiberLayer=layer
     // A binary ribbon in a full-body shadow map would darken the entire
     // light texel. The face receiver integrates optical depth instead.
@@ -349,7 +391,7 @@ export function lightFibers(mesh,look,layer){
     mat.color.set(0xffffff)
   }
   u.fiberRoot.value=visibility?.shadow===false?0:fraction(look,layer+'RootShadow',40)
-  u.fiberDebug.value=shadowOnly?0:Math.max(0,['off','roots','direction','density'].indexOf(look.fiberDebug))
+  u.fiberDebug.value=shadowOnly?0:Math.max(0,['off','roots','direction','density','visibility'].indexOf(look.fiberDebug))
   u.fiberFade.value=0
   u.quality=look.fiberQuality??'auto'
   const length=layer==='mustache'&&(look.mustacheLengthMm??-1)<0?look.beardLengthMm:look[layer+'LengthMm']

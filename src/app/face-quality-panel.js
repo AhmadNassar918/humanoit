@@ -12,7 +12,7 @@ const format=new Intl.NumberFormat('en-US')
 const count=n=>format.format(n)
 const ms=n=>n==null?'Unavailable':n.toFixed(1)+' ms'
 const layerNames={brow:'Brows',lash:'Lashes',fuzz:'Peach fuzz',mustache:'Mustache',beard:'Beard'}
-const outputNames={strands:'Strands',both:'Strands + maps',bake:'Baked',none:'Off'}
+const outputNames={strands:'Strands',both:'Strands + maps',bake:'Baked',hybrid:'Hybrid',none:'Off'}
 
 function readings({stage,resolution}){
   const {pipeline,quality,figure,renderer}=stage
@@ -175,7 +175,7 @@ export function faceQualityPanel(ctx,profiles){
     for(const b of presets.children)pressed(b,b.dataset.id===active)
   })
   return div('face-quality',section(ctx,'Face delivery',[
-    presets,info('Selects a rendering profile, fiber detail and output. Portable bakes facial hair onto skin and can flatten long beards.'),
+    presets,info('Selects a rendering profile, fiber detail and output. Portable keeps selected hairs in 3D and bakes the rest onto skin.'),
     ...review(ctx)
   ],true),metrics,exportSupport(ctx))
 }

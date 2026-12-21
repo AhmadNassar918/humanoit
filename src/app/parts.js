@@ -1,3 +1,4 @@
+import {groomMismatch,bindGroom} from '../portrait/fiber-recipe.js'
 import {hasClothing} from '../clothing/visibility.js'
 import {toeOutline} from './toe-outline.js'
 import {footTestsPanel} from './foot-tests.js'
@@ -135,7 +136,7 @@ export function stylePanel(ctx){
     }
     if(epic){
       const open=()=>ctx.task('Opening stubble study…',async()=>{
-        const state=faceFidelityStudy(project('neutral'))
+        const state=faceFidelityStudy(project('neutral'),ctx.body)
         if(!await ctx.replace(state,{newProject:true,tab:'Hair',sub:'Brows & lashes'}))return
         ctx.origin.study='face-fidelity'
         ctx.files.remember()
@@ -146,7 +147,14 @@ export function stylePanel(ctx){
       panel.append(controls)
     }
     if(epic&&s.look.faceFidelity===true){
-      panel.append(groomBrushPanel(ctx),...fiberPanel(ctx,hair,editShape),lashPanel(ctx))
+      const mismatch=groomMismatch(s.look,ctx.body)
+      if(mismatch){
+        const rebind=()=>ctx.edit(s=>bindGroom(s.look,ctx.body),'commit',{panel:true})
+        panel.append(div('pad stack',
+          info(mismatch+' Brush and photo edits are paused. Rebind to apply them at their saved positions. Check the result and use Undo if they moved.'),
+          button('Rebind groom',rebind,'RotateCcw','secondary')))
+      }else panel.append(groomBrushPanel(ctx))
+      panel.append(...fiberPanel(ctx,hair,editShape),lashPanel(ctx))
       return panel
     }
     panel.append(div('pad stack',titleRow('Eyebrows',epic?button('Shape and thickness',editShape,'','link'):null),style('browColor','Brow color',hair),

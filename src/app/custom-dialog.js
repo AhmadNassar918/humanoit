@@ -385,17 +385,22 @@ export async function customDialog(ctx,modal,first,example=false,variant='combin
     const registration=scale>=80&&scale<=130
       ?button('Use fitted scale · '+fmt(scale,2)+'%',()=>resize(scale),'Move3D','link')
       :info('Fitted scale '+fmt(scale,2)+'% is outside the character range of 80–130%. Check the units and landmarks.')
-    return div('scan-stack',line('Head scale · %',numeric('Head scale in percent',+(s.headScale*100).toFixed(3),resize,{min:80,max:130})),
-      !s.align.aligned&&!s.lockScale&&registration,
-      button('Check on current body',()=>task('Checking the assembled neutral head…',async signal=>{
-        const frame=assembledHead(ctx,s.fit,s.neckInfluence,s.headScale)
+    function checkAssembly(match){
+      return task('Checking the assembled neutral head…',async signal=>{
+        const frame=assembledHead(ctx,s.fit,s.neckInfluence,s.headScale,match)
         const distances=await measureScan(frame.positionsCm,s.target,signal,b.triangles)
         signal.throwIfAborted()
         const report=assemblyReport(frame,distances,listPoints())
+        s.headScale=frame.scale
         s.assembly={...frame,distances,report};s.showAssembly=true
         changeMode('overlay')
-        say('Assembled head checked. The current body and pose are unchanged.')
-      }),'ScanFace','secondary'),details)
+        say(match?'Previewing the head size matched to this body.':'Assembled head checked. The current body and pose are unchanged.')
+      })
+    }
+    return div('scan-stack',line('Head scale · %',numeric('Head scale in percent',+(s.headScale*100).toFixed(3),resize,{min:80,max:130})),
+      !s.align.aligned&&!s.lockScale&&registration,
+      !s.lockScale&&button('Match size on current body',()=>checkAssembly(true),'Move3D','secondary'),
+      button('Check on current body',()=>checkAssembly(false),'ScanFace','secondary'),details)
   }
   function reviewPanel(){
     const result=s.fit,d=result.diagnostics,assembled=s.showAssembly&&s.assembly

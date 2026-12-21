@@ -31,7 +31,7 @@ function area(poly,n){
 // Keep a small pool of convex footprints for the current facet only. Cut
 // each new footprint against prior ones so coincident hairs, overlapping
 // segments and round joints only contribute their newly occluded area.
-function union(){
+function union(deferred){
   const heads=new Map(),pool=[],scratch=[]
   let current,used,budget
   function uncovered(src,n,prior,depth){
@@ -72,6 +72,9 @@ function union(){
       for(let i=0;i<n;i++)node.poly[i]=src[i]
       node.end=n;node.prev=prev;node.count=(prev?.count??0)+1
       node.coverage=Math.min(1,(prev?.coverage??0)+added)
+      // Deferred batches can outlive this facet's polygon pool. Retain
+      // just one independent opacity accumulator per occupied pixel.
+      if(deferred)node.layer=prev?.layer??{opacity:0}
       node.added=added;node.opacity=prev?.opacity??0;node.hair=prev?.hair
       heads.set(pixel,node)
       return node
@@ -81,8 +84,8 @@ function union(){
   }
 }
 
-export function fiberRaster(size){
-  const addArea=union()
+export function fiberRaster(size,deferred=false){
+  const addArea=union(deferred)
   // Fixed scratch storage, reused for each half-plane clip.
   const [p,q,a,b,c,d]=Array.from({length:6},()=>new Float64Array((sides+16)*2))
   return function raster(face,x,y,r,X,Y,R,visit){

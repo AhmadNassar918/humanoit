@@ -123,3 +123,41 @@ test('a decoded video holds its last key to the nearest end frame',()=>{
   assert.equal(clip.frames,4)
   near(clip.sampler()(.1).raw[3],.26)
 })
+
+test('a captured closure keeps a modest chin drop on rigs with separate lip drivers',()=>{
+  const channels=['open','mouthLipsTogetherUL','mouthLipsTogetherDL','mouthLipsTogetherUR','mouthLipsTogetherDR']
+  const mapped=bindFacePerformance(channels,[{name:'jawOpen',channels:{open:1}}])
+  const tracker=performanceTracker(mapped,{smoothing:0})
+  tracker.sample(0,measure(0))
+  const input=measure(0,{jawOpen:.4,mouthClose:1})
+  input.measures.chin+=.04
+  const closed=tracker.sample(.5,input)
+  assert.ok(closed[0]>.05&&closed[0]<.2)
+  assert.deepEqual([...closed.slice(1,5)],[1,1,1,1])
+  const open=tracker.sample(.6,measure(.9,{jawOpen:.7,mouthClose:0}))
+  assert.ok(open[0]>.5&&open.slice(1).every(x=>!x))
+  assert.deepEqual(tracker.sample(1,measure(0)),new Float32Array(263))
+  const quick=performanceTracker(mapped)
+  quick.sample(0,measure(0))
+  quick.sample(.4,measure(.55,{jawOpen:.4,mouthClose:0}))
+  assert.ok(quick.sample(.4+1/30,input)[1]>.88,'a short contact must survive smoothing')
+  const {bytes,meta}=performanceTake([{time:0,raw:open},{time:.3,raw:closed}],channels,'camera')
+  const read=readPerformance(bytes,channels,meta).sampler()
+  assert.deepEqual([...read(.3).raw.slice(1,5)],[1,1,1,1])
+})
+
+test('landmark-only capture distinguishes a dropped chin behind shut lips from an opening vowel',()=>{
+  const names=['jawOpen','mouthLipsTogetherUL','mouthLipsTogetherDL','mouthLipsTogetherUR','mouthLipsTogetherDR']
+  const bind=bindFacePerformance(names,[{name:'jawOpen',channels:{jawOpen:1}}])
+  const tracker=performanceTracker(bind,{smoothing:0})
+  tracker.sample(0,measure(0))
+  const frames=syntheticFace(0)
+  frames[152][1]+=4
+  const measures=faceMeasures(frames)
+  const closed=tracker.sample(.5,{measures})
+  assert.ok(closed[0]>.05&&closed[0]<.18)
+  assert.equal(closed[1],1)
+  assert.equal(tracker.sample(.6,{measures,scores:{mouthClose:0}})[1],0)
+  frames[14][1]+=3
+  assert.equal(tracker.sample(.8,{measures:faceMeasures(frames)})[1],0)
+})

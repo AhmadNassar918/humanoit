@@ -28,7 +28,7 @@ export function setBodyPose(assembly,b,m){
     bone.scale.setScalar((m.scales?.[i]||1)/sp)
   }
 }
-function trackTable(rig,n){
+export function trackTable(rig,n){
   const rows=[]
   for(const [id,bone] of rig.bones.entries()){
     for(const key of ['position','quaternion','scale']){
@@ -83,7 +83,8 @@ export async function animation(rig,b,m,state,source,progress){
       if(body)setBodyPose(rig,b,body.pose(t,!f))
       const raw=faceSample(sample(t)?.raw,m.head.raw)
       rig.expression(raw??m.head.raw,transfer)
-      rig.fiberFit?.sample(f,frames)
+      rig.skinSampler?.(raw??m.head.raw,times[f],clip.id)
+      rig.fiberFit?.sample(f,frames,times[f])
       table.record(f)
       if(progress&&f%15===0)await progress(f,frames)
     }
@@ -114,7 +115,14 @@ export function shapeReel(group,grid){
   const clock=Float32Array.from(times),data=Float32Array.from(values)
   const tracks=[]
   group.traverse(o=>{
-    if(o.morphTargetInfluences?.length===names.length)tracks.push(new NumberKeyframeTrack(o.uuid+'.morphTargetInfluences',clock,data))
+    const width=o.morphTargetInfluences?.length
+    if(width===names.length)tracks.push(new NumberKeyframeTrack(o.uuid+'.morphTargetInfluences',clock,data))
+    else if(o.userData.faceHair?.corrections?.start===names.length){
+      const padded=new Float32Array(clock.length*width)
+      for(let i=0;i<clock.length;i++)
+        padded.set(data.subarray(i*names.length,(i+1)*names.length),i*width)
+      tracks.push(new NumberKeyframeTrack(o.uuid+'.morphTargetInfluences',clock,padded))
+    }
   })
   return new AnimationClip('Expression review',clock.at(-1),tracks)
 }

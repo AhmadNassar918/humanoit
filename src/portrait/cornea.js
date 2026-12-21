@@ -5,7 +5,7 @@ import * as T from 'three'
 import {defaults} from './complexion.js'
 import {diameter,irisCentre,irisEditor} from './iris.js'
 import {lashTop,lashBottom} from './pigment.js'
-import {lerp,sat} from './surface.js'
+import {lerp,sat,smooth} from './surface.js'
 
 // Opposite-side partners of the welded lash lines, in nasal to temporal
 // order. Look direction rotates the globe independently of these samples.
@@ -108,6 +108,8 @@ export function cornea(data,side,origin){
     uniforms.eyeRadius.value=pigment.update(options)
     uniforms.creatorEye.value=+(creatorEyesOn(options)&&!!pigment.normal)
     uniforms.irisNormalField.value=pigment.normal||pigment.map
+    source.pupil=pigment.pupil
+    source.sclera=pigment.normal?options.creatorEyes[keySlot].Sclera:null
     uniforms.eyeWet.value=sat((options.eyeWetness??defaults.eyeWetness)*.01)
     uniforms.eyeDepth.value=sat((options.eyeIrisDepth??defaults.eyeIrisDepth)*.01)
     const a=head?.anchor??data.anchor
@@ -277,12 +279,30 @@ outgoingLight+=gloss*openEye*meniscus*film*corners*(.68+.19*sin(127.*across)+.13
 #include <opaque_fragment>
 `
 
-// A standard opaque PBR approximation for interchange. The studio atlas
+// glTF transmission samples the scene behind the globe. Keep it subtle
+// and off the opaque pupil and sclera. Pack R transmission and G chamber
+// thickness into one linear map. The smooth clearcoat spans the pupil too.
+function cornealMask(u,pupil,spread,n){
+  const bytes=new Uint8Array(n*n*4)
+  const centre=u.eyeCentre.value
+  for(let y=0,k=0;y<n;y++)for(let x=0;x<n;x++,k+=4){
+    const dx=((x+.5)/n-.5)*diameter-centre.x,dy=((y+.5)/n-.5)*diameter-centre.y
+    const r=Math.hypot(dx,dy)/u.eyeRadius.value
+    bytes[k]=Math.round(255*smooth(pupil,pupil+.1,r)*(1-smooth(.86,1+spread,r)))
+    bytes[k+1]=Math.round(255*sat(1-r*r))
+    bytes[k+3]=255
+  }
+  return bytes
+}
+
+// The opaque standard material remains the fallback in viewers without
+// the optional glTF physical material extensions. The studio atlas
 // stores height in alpha. Export that relief as a unit tangent-space normal
 // and keep the albedo opaque even in viewers which ignore alphaMode.
 export function portableEye(material){
-  const u=eyeSources.get(material)?.uniforms
-  if(!u)return null
+  const source=eyeSources.get(material)
+  if(!source)return null
+  const {uniforms:u,pupil,sclera}=source
   const {width,height,data}=material.map.image
   const normal=u.creatorEye.value?u.irisNormalField.value.image.data:null
   const color=data.slice(),detail=new Uint8Array(data.length)
@@ -308,8 +328,8 @@ export function portableEye(material){
     detail[k+2]=Math.round(127.5+z)
     detail[k+3]=255
   }
-  function texture(bytes,name,space){
-    const map=new T.DataTexture(bytes,width,height)
+  function texture(bytes,name,space,w=width,h=height){
+    const map=new T.DataTexture(bytes,w,h)
     map.name=name
     map.colorSpace=space
     map.magFilter=T.LinearFilter
@@ -320,8 +340,19 @@ export function portableEye(material){
   }
   const map=texture(color,material.map.name,T.SRGBColorSpace)
   const normalMap=texture(detail,'Iris relief',T.NoColorSpace)
-  const roughness=lerp(.38,.13,u.eyeWet.value)
-  const mat=new T.MeshStandardMaterial({name:material.name,map,normalMap,
-    roughness:finish.x<0?roughness:lerp(roughness,finish.x,tint.w)})
-  return {mat,dispose(){mat.dispose();map.dispose();normalMap.dispose()}}
+  // Keep fine iris relief on the diffuse base. A second sharp specular
+  // lobe here produces glitter under the smooth tear film.
+  const roughness=lerp(.48,.3,u.eyeWet.value)
+  const wet=finish.x<0?u.eyeWet.value:lerp(u.eyeWet.value,1-finish.x,tint.w)
+  const n=128
+  const mask=texture(cornealMask(u,pupil,sclera?.TransmissionSpread??.11,n),
+    'Corneal transmission and depth',T.NoColorSpace,n,n)
+  const attenuationColor=new T.Color().fromArray((sclera?.TransmissionColor??[.93,.96,1]).map(sat))
+  const mat=new T.MeshPhysicalMaterial({name:material.name,map,normalMap,normalScale:new T.Vector2(.32,.32),
+    roughness:finish.x<0?roughness:lerp(roughness,finish.x,tint.w),
+    clearcoat:lerp(.12,.89,wet),clearcoatRoughness:lerp(.25,.06,wet),
+    ior:sclera?1.41:1.336,transmission:.12,transmissionMap:mask,
+    thickness:(1.05+3.1*u.eyeDepth.value)*.001,thicknessMap:mask,
+    attenuationColor,attenuationDistance:.004})
+  return {mat,dispose(){mat.dispose();map.dispose();normalMap.dispose();mask.dispose()}}
 }

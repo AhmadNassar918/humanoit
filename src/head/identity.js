@@ -7,7 +7,7 @@ import {allPresets,semantics} from './catalog.js'
 import {applyTransforms,hasRegions} from './regions.js'
 import {applyStrokes} from './strokes.js'
 import {createSculpt} from './sculpt.js'
-import {maxDonorLayers} from './face-donor.js'
+import {donorRecipe,maxDonorLayers} from './face-donor.js'
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const RAD=Math.PI/180
@@ -106,7 +106,7 @@ export function registerPreset(db,id,state,delta,markers){
   db.identities.set(id,{id,patches,markers})
 }
 
-export function createIdentity(db,listing,finishDonor=(delta)=>delta){
+export function createIdentity(db,listing,finishDonor=shape=>({shape}),storeLids){
   relations(db)
   const sculpt=createSculpt(db)
   const cachedPresets=new Map()
@@ -179,12 +179,32 @@ export function createIdentity(db,listing,finishDonor=(delta)=>delta){
       const state=solve(h)
       for(const step of h.appliedBlends||[])applyStep(state,step,prior)
       applyStep(state,h,prior)
-      const delta=finishDonor(shapeDelta(db,state,h),h)
+      const base=shapeDelta(db,state,h)
+      const goal=finishDonor(base,h,state)
+      let delta=goal.shape,receiver
+      if(h.receiver){
+        // Undo the receiver's existing anatomical and precision offsets in
+        // the source's frame. These same controls run after the patch solve.
+        // Most are additive. Tissue directions follow the local surface, so
+        // correct their small remaining error on the resulting geometry.
+        delta=base.slice()
+        for(let pass=0;pass<3;pass++){
+          receiver=finishDonor(delta,h.receiver)
+          let peak=0
+          for(let j=0;j<delta.length;j++){
+            const residual=goal.shape[j]-receiver.shape[j]
+            delta[j]+=residual
+            peak=Math.max(peak,Math.abs(residual))
+          }
+          if(peak<1e-6)break
+        }
+      }
       // Capture precision, smoothing and anatomical edits relative to the
       // same projection used for the recipient, in the donor's local axes.
       const patches=state.map(p=>({...p,unit:1,details:[]}))
       const predicted=db.regions?db.regions.geometry(patches):projectRegions(db,patches,1)
       storeResidual(db,patches,delta,predicted)
+      storeLids?.(patches,goal,receiver)
       for(const p of db.patches)state[p.index].details=[{patch:patches[p.index],amount:1}]
       prior.push(state)
     }
@@ -192,10 +212,10 @@ export function createIdentity(db,listing,finishDonor=(delta)=>delta){
     donors.set(key,prior.at(-1))
     return prior.at(-1)
   }
-  function source(choice,prior){
+  function source(choice,prior,h){
     if(choice.recipe){
       if(prior)throw Error('Invalid nested face donor.')
-      return savedDonor(choice.recipe)
+      return savedDonor(donorRecipe(choice,h))
     }
     if(choice.sourceIndex!=null){
       if(!Number.isInteger(choice.sourceIndex)||!prior?.[choice.sourceIndex])throw Error('Invalid face donor reference.')
@@ -208,7 +228,7 @@ export function createIdentity(db,listing,finishDonor=(delta)=>delta){
     if(!cachedPresets.has(id))cachedPresets.set(id,solve({preset:id}))
     return cachedPresets.get(id)
   }
-  function applyStep(state,settings,prior){
+  function applyStep(state,settings,prior,h=settings){
     if(settings.resetNeck){
       if(!db.regions)throw Error('Load the Creator solver before aligning the neck.')
       return db.regions.blend(state,'neck',[{src:source({preset:'neutral'}),weight:1}],'both',true,true)
@@ -225,7 +245,7 @@ export function createIdentity(db,listing,finishDonor=(delta)=>delta){
         const weight=clamp(Number(item.weight)||0,0,1)
         const size=mode==='separate'?clamp(Number(item.volumeWeight??weight)||0,0,1):0
         if(!weight&&!size)continue
-        const src=source(item,prior)
+        const src=source(item,prior,h)
         if(src&&weight)sources.push({src,weight})
         if(src&&size)volume.push({src,weight:size})
       }
@@ -267,7 +287,7 @@ export function createIdentity(db,listing,finishDonor=(delta)=>delta){
     const key=JSON.stringify([!!db.regions,fixed])
     if(savedKey!==key){
       let state=solve(settings)
-      for(const step of steps)state=applyStep(state,step)
+      for(const step of steps)state=applyStep(state,step,undefined,settings)
       savedBase=state;savedKey=key
     }
     const state=savedBase.map(p=>({...p,weights:p.weights.slice(),translation:p.translation.slice(),

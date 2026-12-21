@@ -80,12 +80,15 @@ export function poseFollicle(quad,i,p,forward,side,radius){
 export function showFollicles(dots,look,layer,{roots,shavedRoots}){
   const visibility=look[groomVisibility]
   const {rootStrength,stubbleShade}=dots.material.uniforms
-  rootStrength.value=look[layer+'RootShadow']*.01
-  stubbleShade.value=layer==='beard'||layer==='mustache'?look.beardStubbleShade*.01:0
   const solo=visibility?.folliclesOnly===true
-  const show=visibility?.follicles!==false&&(visibility?.[layer]!==false||solo)
+  const enabled=visibility?.[layer]!==false
+  const show=visibility?.follicles!==false&&(enabled||solo)
+  const residual=visibility?.stubble??visibility?.follicles??true
+  const lower=layer==='beard'||layer==='mustache'
+  rootStrength.value=show?look[layer+'RootShadow']*.01:0
+  stubbleShade.value=lower&&residual&&(enabled||visibility?.stubbleOnly)?look.beardStubbleShade*.01:0
   const start=layer==='brow'&&!solo?6*roots.length:0
-  const shaded=show&&rootStrength.value+stubbleShade.value>0
+  const shaded=rootStrength.value+stubbleShade.value>0
   const marking=look.fiberDebug==='roots'&&shavedRoots.length>0
   if(look.fiberDebug==='off'){
     inspection.delete(dots)

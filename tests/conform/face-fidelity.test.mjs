@@ -147,3 +147,58 @@ test('moving a seven-point registration mark is one reversible edit, unrelated m
   assert.deepEqual(h.value,{})
   assert.equal(h.canUndo,false)
 })
+
+test('oblique template series preserves measured optional surfaces excluded from alignment',async()=>{
+  const base={head:Float32Array.of(0,8,0, -6,1,0, 6,1,0, 0,0,9, 0,-6,-3, 0,0,-8),
+    eyeLeft:Float32Array.of(3,1,6, 3.5,1.2,6),teeth:Float32Array.of(-1,-2,5, 1,-2,5, 1,-3,4)}
+  for(const [scale,angle,edit] of [[1.08,.66,.03],[.87,-.92,-.05],[.1,1.12,.12]]){
+    const measured=structuredClone(base)
+    measured.teeth[2]+=edit
+    measured.eyeLeft[4]-=edit/2
+    const parts=structuredClone(measured)
+    for(const points of Object.values(parts)){
+      for(let i=0;i<points.length;i+=3){
+        const x=points[i],z=points[i+2]
+        points[i]=scale*(x*Math.cos(angle)+z*Math.sin(angle))+4
+        points[i+1]=scale*points[i+1]-6
+        points[i+2]=scale*(z*Math.cos(angle)-x*Math.sin(angle))+2
+      }
+    }
+    const aligned=await alignParts(parts,base)
+    assert.deepEqual(Object.keys(aligned.transforms),['head'])
+    for(const [name,arr] of Object.entries(measured)){
+      assert.ok(aligned.parts[name].every((x,i)=>Math.abs(x-arr[i])<.00001))
+    }
+  }
+})
+
+test('body scale matching reduces withheld errors through a fixed neck and rolls back an unhelpful proposal',async()=>{
+  const {assembledHead,matchAssemblyScale}=await import('../../src/conform/assembled-check.js')
+  const source=Float32Array.of(0,10,-1, -6,2,0, 6,2,0, 0,0,8, 0,-4,-7, -2,-10,0, 2,-10,0)
+  const held=Float32Array.of(-3,1,5, 3,1,5, -2,-3,6, 2,-3,6)
+  for(const [body,target,angle] of [[1.025,1.08,.5],[.98,.931,-.7],[1.115,1.161,.97]]){
+    const project=(arr,size)=>arr.map((v,i)=>{
+      const offset=i-i%3,x=arr[offset],y=arr[offset+1],z=arr[offset+2]
+      const scale=y<-9?body:size
+      if(i%3===0)return scale*(x*Math.cos(angle)+z*Math.sin(angle))+4
+      if(i%3===1)return scale*y+6
+      return scale*(z*Math.cos(angle)-x*Math.sin(angle))-2
+    })
+    const fit={face:{snapshot:{},templateFit:[]},reconstructedPositionsCm:project(source,target)}
+    let restores=0
+    const ctx={runtime:{root:{head:{withTemporaryNeutral:(s,fn)=>fn('dna:temporary')}}},
+      draw:()=>restores++,snapshot:()=>({head:original}),fitIdentity:(_,s)=>({
+        restPositions:source.map((v,i)=>.01*v*body*(i>=15?1:s.head.scale))
+      })}
+    const frame=assembledHead(ctx,fit,.5,1,true)
+    assert.equal(restores,1)
+    const saved=JSON.parse(JSON.stringify(fittedSettings(original,{preset:'fit'},.5,frame.scale)))
+    assert.deepEqual(assembledHead(ctx,fit,.5,saved.scale),frame)
+    const expected=project(held,target)
+    const error=size=>project(held,size*body).reduce((sum,x,i)=>sum+(x-expected[i])**2,0)
+    assert.ok(error(frame.scale)<error(1)*1e-4)
+  }
+  const evaluate=scale=>({scale,positionsCm:[scale<=1.01?scale:10]})
+  assert.equal(matchAssemblyScale(evaluate,[1.2],1).scale,1)
+  assert.equal(matchAssemblyScale(evaluate,[.5],1).scale,.8)
+})

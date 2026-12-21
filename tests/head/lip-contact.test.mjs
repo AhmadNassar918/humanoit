@@ -109,3 +109,22 @@ test('full seal retains the depth difference of a projecting upper lip',()=>{
   assert.ok(sealed[a+2]-sealed[b+2]>.0025)
   assert.ok(sealed[a+2]-sealed[b+2]<.003)
 })
+
+test('a sampled bilateral closing action seals a residual gap without overriding one-sided articulation',async()=>{
+  const {facialActions}=await import('../../src/head/performance.js')
+  const {faceCSV}=await import('../../src/motion/sequences.js')
+  const names=['jawOpen','mouthLipsTogetherUL','mouthLipsTogetherDL','mouthLipsTogetherUR','mouthLipsTogetherDR']
+  const csv='time,'+names.join(',')+'\n0,.18,0,0,0,0\n.1,.18,1,1,0,0\n.2,.18,1,1,1,1\n.3,.18,0,0,0,0'
+  const sample=faceCSV(csv,names).clip.sampler()
+  const {anchor,correct}=ribbons()
+  const evaluate=t=>{
+    const raw=sample(t).raw
+    const action=facialActions(names,raw)
+    assert.equal(action.seal,0)
+    return gap(correct(anchor.slice(),action))
+  }
+  assert.equal(evaluate(.1),gap(anchor))
+  assert.ok(evaluate(.2)<0)
+  assert.equal(evaluate(.3),gap(anchor))
+  assert.equal(facialActions(names,sample(.2).raw,.4).seal,.4)
+})

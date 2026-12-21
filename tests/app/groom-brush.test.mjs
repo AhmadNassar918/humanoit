@@ -154,3 +154,38 @@ test('wrong explicit region gives guidance without painting, then Auto can resto
     dispose()
   }
 })
+
+test('mirrored clump and dye strokes survive a portable project round trip',async()=>{
+  const {project}=await import('../../src/app/models.js')
+  const {bundle,readProject}=await import('../../src/app/storage.js')
+  const s=project('neutral')
+  s.look.faceFidelity=true
+  const tools=[{tool:'clump',clump:75},{tool:'dye',dyeColor:'#4c3f22',tipColor:'#dfa976'}]
+  for(const brush of tools){
+    const {ctx,emit,dispose}=setup({...brush,softness:55})
+    ctx.s=s
+    emit('pointerdown')
+    emit('pointermove',68)
+    emit('pointerup',70)
+    dispose()
+  }
+  assert.equal(s.look.faceGroom.length,4)
+  assert.equal(s.look.faceGroom[1].value,.75)
+  assert.equal(s.look.faceGroom[2].dyeColor,'#4c3f22')
+  assert.equal(s.look.faceGroom[3].tipColor,'#dfa976')
+  const decoded=await readProject(await bundle(s))
+  assert.deepEqual(decoded.look.faceGroom,s.look.faceGroom)
+})
+
+test('an incompatible recipe blocks painting and cancels an in-progress drag',()=>{
+  const {ctx,emit,history,messages,dispose}=setup()
+  emit('pointerdown')
+  assert.equal(ctx.stage.orbit.enabled,false)
+  ctx.s.look.fiberRecipe={version:999,topology:'unknown'}
+  emit('pointerup',75)
+  assert.equal(ctx.stage.orbit.enabled,true)
+  emit('pointerdown')
+  assert.match(messages.at(-1),/Rebind groom/)
+  assert.equal(history.length,0)
+  dispose()
+})

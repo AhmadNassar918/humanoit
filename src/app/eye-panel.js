@@ -130,7 +130,11 @@ export function eyePanel(ctx){
     }
     return slider(ctx,{...c,unit:id==='eyeRotation'?'°':'%'},()=>readField(id),(v,p)=>change(id,v,p),{saved:values,restore})
   }
-  if(ctx.sub==='Optics')panel.append(section(ctx,'Reflections and depth',opticalKeys.map(field),true))
+  if(ctx.sub==='Optics'){
+    const controls=opticalKeys.filter(id=>fidelity||id!=='eyePupilResponse').map(field)
+    if(fidelity)controls.push(info('Pupils widen in dim light and narrow in bright light. Set response to zero to keep the authored size.'))
+    panel.append(section(ctx,'Reflections and depth',controls,true))
+  }
   if(!enabled){
     if(fidelity)panel.append(div('pad',info(ctx.sub==='Iris'?
       'Choose Creator for iris patterns, pigment blending and pupil softness.':

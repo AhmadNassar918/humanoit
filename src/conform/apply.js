@@ -1,3 +1,4 @@
+import {replacePartOffsets} from '../head/part-offsets.js'
 // A template operation commits exactly once. Read, validate, fit and
 // round-trip each attachment first. A bad part cannot replace an open character.
 import {calculate,faceSettings} from '../app/models.js'
@@ -100,10 +101,20 @@ export async function buildConform(ctx,parts,options={},progress=()=>{}){
     const fit=body?.face??parts.head?.customFace??await conformFace(b,currentHead,input,options)
     report.face=fit.diagnostics;report.alignment=fit.transforms
     progress('Checking fitted face…')
-    face=await bakeFace(b,fit,s.name+' · Face')
+    // Store measured teeth relative to the predicted jaw, just like a
+    // standalone teeth import. This keeps their local sculpt separate from
+    // the fitted neutral and avoids applying the jaw placement twice.
+    const base=fidelity&&fit.predictedTeeth?{...fit,snapshot:{...fit.snapshot,teeth:fit.predictedTeeth}}:fit
+    face=await bakeFace(b,base,s.name+' · Face')
     const head={...faceSettings(),...face.head}
     s.head=fidelity?fittedSettings(s.head,head,options.neckInfluence,options.headScale)
       :{...head,expression:s.head.expression,rawExpression:s.head.rawExpression}
+    if(base!==fit){
+      const offsets=replacePartOffsets(undefined,base.snapshot,{teeth:fit.snapshot.teeth})
+      if(offsets)s.head.partOffsets=offsets
+      const checked=b.head.neutral({...s.head,faceFidelity:true})
+      if(!checked.teeth.every((x,i)=>Math.abs(x-fit.snapshot.teeth[i])<.001))throw Error('Could not verify the fitted teeth.')
+    }
     s.attachments.face=face.format
       ?await saveAsset(face.bytes,face.name+'.hfit',{format:face.format})
       :await saveAsset(face.bytes,face.name+'.dna')
