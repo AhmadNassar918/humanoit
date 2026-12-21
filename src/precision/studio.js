@@ -1,6 +1,6 @@
 import {Color} from 'three'
-import {crownControls,smileControls,enamelControls,dentalPresets,setDentalPreset} from '../head/dental-identity.js'
-import {dentalDefaults} from '../portrait/head-properties.js'
+import {crownControls,smileControls,enamelControls,plaqueControl,oralControls,dentalPresets,setDentalPreset} from '../head/dental-identity.js'
+import {dentalDefaults,oralDefaults} from '../portrait/head-properties.js'
 import {selectedPreset,faceSettings,allPresets,allExpressionPresets} from '../head/catalog.js'
 import {faceSelect} from '../app/face-select.js'
 import {names} from '../app/studio-presets.js'
@@ -194,7 +194,16 @@ function drawMeasures(){
   for(const m of stage.measure())panel.append(div('metric',m.label,span('',m.value.toFixed(2))))
   panel.append(div('hint','These distances follow the current expression. Switch to Neutral for identity measurements.'))
 }
+// A dental tool can temporarily take over the global preview. Keep the
+// user's original preview outside the face document and its undo history.
+let dentalReturn
+function previewDental(pose){
+  if(doc.look.faceFidelity===true)dentalReturn??=expression
+  expression=pose
+  refreshPreview()
+}
 function inspector(){
+  let inDental=false
   balance?.cancel()
   panel.replaceChildren()
   for(const b of context.children)pressed(b,b.textContent===tab)
@@ -211,11 +220,12 @@ function inspector(){
     panel.append(target.root,playback.control,button(label,()=>frameEyes(side),'Focus','wide'))
   }
   function dentalTools(enter=false){
-    if(enter){expression='smile';refreshPreview();frameMouth();return}
+    inDental=true
+    if(enter){previewDental('smile');frameMouth();return}
     const model=doc.head
     const previewBar=div('groups')
     const selectPose=pose=>{
-      expression=pose;refreshPreview()
+      previewDental(pose)
       for(const b of previewBar.children)pressed(b,b.dataset.pose===pose)
       paint()
     }
@@ -234,7 +244,8 @@ function inspector(){
       if(c.id==='variation')delete teeth.variant
       teeth[c.id]=v
     })
-    const material=()=>doc.look.creatorDental??dentalDefaults
+    const fidelity=doc.look.faceFidelity===true
+    const material=()=>({...dentalDefaults,...(fidelity?oralDefaults:{}),...doc.look.creatorDental})
     function set(key,value){doc.look.creatorDental={...material(),[key]:value}}
     function tint(key,label){
       const input=attr(h('input'),{type:'color','aria-label':label})
@@ -250,7 +261,9 @@ function inspector(){
       smileField(smileControls[0]),more,caption('Teeth and gums'),
       ...enamelControls.map(c=>adjust(c,material,v=>set(c.id,v))),
       div('hint','Whiteness runs from ivory to bright. Gum tone runs from red to pink.'),
-      tint('TeethColor','Teeth color'),tint('GumColor','Gum color'),
+      tint('TeethColor','Teeth color'),tint('GumColor','Gum color'),tint('PlaqueColor','Plaque color'),
+      ...[plaqueControl,...(fidelity?oralControls:[])].map(c=>adjust(c,material,v=>set(c.id,v))),
+      ...(fidelity?[tint('TongueColor','Tongue tint')]:[]),
       caption('Dental identity'),div('groups',Object.keys(dentalPresets).map(name=>
         button(name,()=>{setDentalPreset(model,name);update()}))),
       ...crownControls.map(toothField),...head.teethControls.filter(c=>['spacing','length','canine','variation'].includes(c.id)).map(toothField),
@@ -286,8 +299,11 @@ function inspector(){
       const choices={...head.presets,...head.nativePresets}
       const source=Object.keys(choices).find(id=>id!==h.preset&&id!=='neutral')
       if(Array.isArray(blend)&&blend.length===1&&blend[0].preset){
-        panel.append(caption('Identity blend'),faceSelect('Blend source',choices,blend[0].preset,id=>{blend[0].preset=id;update()}),
-          line('Blend amount',()=>blend[0].weight*100,v=>blend[0].weight=v/100,0,100,1,'%'))
+        const item=blend[0],separate=(h.blendModes?.global??h.blendMode)==='separate'
+        panel.append(caption('Identity blend'),item.recipe?div('hint',item.label):
+          faceSelect('Blend source',choices,item.preset,id=>{item.preset=id;update()}),
+          line(separate?'Placement':'Blend amount',()=>item.weight*100,v=>item.weight=v/100,0,100,1,'%'))
+        if(separate)panel.append(line('Volume',()=>(item.volumeWeight??item.weight)*100,v=>item.volumeWeight=v/100,0,100,1,'%'))
       }else if(!blend&&source)panel.append(button('Blend another face',()=>{h.blend??={};h.blend.global=[{preset:source,weight:0}];update()},'Blend','wide'))
     }
     const field=pose?'expression':'values'
@@ -322,7 +338,7 @@ function inspector(){
       line('Contrast',()=>l.portraitContrast,v=>l.portraitContrast=v,0,100),
       line('Key angle',()=>l.portraitAngle,v=>l.portraitAngle=v,-90,90,1,'°'))
     for(const c of [{id:'skin',label:'Skin',type:'color',group:'Skin'},{id:'hairColor',label:'Hair',type:'color',group:'Skin'},...appearanceControls,...accents.map(c=>({...c,group:"Makeup"}))]){
-      if(c.group==='Nails')continue
+      if(c.group==='Nails'||c.id==='lipWetness'&&l.faceFidelity!==true)continue
       if(last!==c.group)panel.append(caption(last=c.group))
       if(c.type==='color'){
         const input=attr(h('input'),{type:'color','aria-label':c.label})
@@ -358,6 +374,12 @@ function inspector(){
       line('Vertical tilt',()=>view.pitch*180/Math.PI,x=>view.pitch=x*Math.PI/180,-45,45,.1,'°'),
       line('Roll',()=>view.roll*180/Math.PI,x=>view.roll=x*Math.PI/180,-45,45,.1,'°'))
   }
+  if(!inDental&&dentalReturn!==undefined){
+    expression=dentalReturn
+    dentalReturn=undefined
+    refreshPreview()
+    paint()
+  }
   bindColors(panel)
   tools.replaceChildren(
     playback.quick,
@@ -374,7 +396,7 @@ function file(accept,cb){
 }
 function save(){localStorage.setItem(sharedKey,JSON.stringify(doc));notify('Saved to Humanoit. Open Face → Precision → Face files.')}
 function refreshPreview(){
-  preview.replaceChildren(select('Expression preview',[['','As edited'],...Object.entries(head.expressionPresets).map(([k,p])=>[k,p.label])],expression,x=>{expression=x;if(tab==='Shape')inspector();paint()}))
+  preview.replaceChildren(select('Expression preview',[['','As edited'],...Object.entries(head.expressionPresets).map(([k,p])=>[k,p.label])],expression,x=>{dentalReturn=undefined;expression=x;if(tab==='Shape')inspector();paint()}))
 }
 function frameMouth(){
   Object.assign(view,{yaw:0,pitch:0,roll:0,x:0,y:63,height:Math.max(58,101*host.clientHeight/host.clientWidth)})
@@ -397,7 +419,7 @@ function header(){
   const open=tool('FileUp','Import face',()=>file('.json',async f=>{
     const data=await readFaceFile(f)
     await head.enableCreator()
-    doc=parseFace(data,head);expression='';header();update()
+    doc=parseFace(data,head);dentalReturn=undefined;expression='';header();update()
   }))
   const exp=tool('Download','Export face',()=>download(faceJSON(doc),doc.name+'.face.json','application/json'))
   const brand=div('brand',attr(h('img'),{src:'./humanoit.png',alt:'',width:24,height:24}),'Humanoit',span('','Face Studio'))
@@ -517,7 +539,7 @@ async function boot(){
   if(params.has('from'))history.replaceState(null,'',location.pathname)
   events();header();orient(0);update()
   if(params.get('region')==='Eyes')frameEyes()
-  if(params.get('region')==='Dental'){expression='smile';refreshPreview();inspector();frameMouth()}
+  if(params.get('region')==='Dental'){previewDental('smile');inspector();frameMouth()}
   if(tab==='Shape'&&params.get('balance')==='guides'){
     orient(0,false)
     balance.open()

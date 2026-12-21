@@ -61,6 +61,7 @@ export function portableDentition(g,source){
   const size=512
   const maps=[0,1,2].map(()=>new Uint8Array(size*size*4))
   const [base,detail,surface]=maps
+  const [gloss,wetness,plaque]=g.userData.dental?.finish??[0,0,0]
   let seed=73
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)-.5
   const h=new Float32Array(size*size)
@@ -79,7 +80,10 @@ export function portableDentition(g,source){
     base[k+1]=byte(pigment)
     base[k+2]=byte(pigment+(tooth?1.7*patches:0))
     surface[k]=255
-    surface[k+1]=byte(255*(source.roughness+(tooth?-.009:.055)+noise*(tooth?.064:.135)+patches*.022))
+    const level=(t-.055)/.337
+    const deposit=tooth?plaque*smooth(level+.11*smooth(abs(x/size-.5),.196,.396),.19,.88):0
+    const polish=tooth?gloss:wetness
+    surface[k+1]=byte(255*(source.roughness-.112*polish+.10*deposit+(tooth?-.009:.055)+noise*(tooth?.064:.135)+patches*.022))
     surface[k+2]=0
     base[k+3]=surface[k+3]=detail[k+3]=255
   }

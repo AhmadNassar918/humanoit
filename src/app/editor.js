@@ -6,6 +6,7 @@ import {addGarmentPreset} from '../clothing/atelier.js'
 import {starter} from '../content/starter.js'
 import {hasClothing} from '../clothing/visibility.js'
 import {skinLibrary} from '../skin/parameters.js'
+import {faceFidelityStudy} from '../content/face-fidelity.js'
 import {crossedHands} from '../content/crossed-hands.js'
 import {definitionPreview} from '../epic/definition.js'
 import {torsoPreview} from '../epic/torso.js'
@@ -850,7 +851,10 @@ export async function start(choice){
       try{await (await import('./footsie-profile.js')).footsieStudy(state)}
       catch{warning=directLibrary?'Could not download Footsie 2. Reopen the study to retry.':'Download both Footsie 2 packages in Settings → Integrations → Packages.'}
     }
-    const tryOn=!footStudy&&!study&&!choice&&!requestedFile&&engine==='epic'&&
+    const portraitStudy=engine==='epic'&&(key||draft?.preset)==='neutral'&&!choice&&!requestedFile&&
+      (params.has('preset')?params.get('study'):preview?.study??draft?.study)==='face-fidelity'
+    if(portraitStudy)faceFidelityStudy(state)
+    const tryOn=!portraitStudy&&!footStudy&&!study&&!choice&&!requestedFile&&engine==='epic'&&
       starter.bodies.some(body=>body.id===key)&&starter.garments.some(g=>g.id===garment)
     if(tryOn)addGarmentPreset(state,garment)
     params.delete('garment')
@@ -924,6 +928,7 @@ export async function start(choice){
     const oldClothing=params.get('tab')==='Style'&&params.get('tool')==='Clothing'
     const page=oldHair?{tab:'Hair'}:oldEyes?{tab:'Eyes',sub:'Iris'}:
       oldClothing?{tab:'Clothing'}:{tab:params.get('tab')||(study?'Hands':footStudy?'Feet':null),sub:params.get('tool')}
+    if(portraitStudy&&!page.tab)Object.assign(page,{tab:'Hair',sub:'Brows & lashes'})
     let recovered,copy,notice
     if(recover&&!warning){
       try{
@@ -949,6 +954,7 @@ export async function start(choice){
       await ctx.setup(stateFor(undefined,'epic'))
     }
     if(footStudy&&!warning)ctx.origin.study='footsie'
+    if(portraitStudy&&!warning)ctx.origin.study='face-fidelity'
     advance(95,'Finishing setup…')
     if(params.has('view'))ctx.view.orient(params.get('view'),false)
     const compare=params.get('compare')
@@ -960,6 +966,7 @@ export async function start(choice){
     if(params.get('focus')==='ring'&&ctx.tab==='Dynamics'&&ctx.sub==='Ring'){
       ctx.focus('legs',false);ctx.view.orient('front',false);ctx.view.rotate(0,16);ctx.dynamics.focusRing()
     }else if(params.has('focus'))ctx.focus(params.get('focus'),false)
+    else if(portraitStudy&&!recovered)ctx.focus('head',false)
     else if(ctx.tab==='Eyes'&&ctx.crop!=='eyes')ctx.focus('eyes',false)
     if(params.get('balance')==='guides'){
       ctx.balance?.open()
@@ -993,6 +1000,7 @@ export async function start(choice){
     if(tryOn)linkedPreset.garment=garment
     if(study)linkedPreset.study='crossed-hands'
     if(footStudy)linkedPreset.study='footsie'
+    if(portraitStudy)linkedPreset.study='face-fidelity'
     const entry=linked?{presetPreview:linkedPreset}:restoreWorkspace&&workspace&&!choice?{workspace}:null
     history.replaceState(recovered||copy?{...entry,assistantRecovery:recover}:entry,'',location.pathname+(params.size?'?'+params:'')+location.hash)
     const converting=ctx.origin.migration

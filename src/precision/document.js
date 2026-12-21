@@ -7,6 +7,8 @@ import {maxPoints} from '../head/precision.js'
 import {checkSmoothing} from '../head/smoothing.js'
 import {anatomy} from '../head/anatomy.js'
 import {beardKeys,appearanceControls,defaults} from '../portrait/complexion.js'
+import {checkPartOffsets} from '../head/part-offsets.js'
+import {checkPerformanceValues,fidelityFileKeys,readFidelity} from '../portrait/fidelity-file.js'
 import {validateLipLook} from '../lips/map.js'
 const lipKeys=appearanceControls.filter(c=>c.group==='Lips').map(c=>c.id)
 export const sharedKey='forma.face.saved.1'
@@ -14,8 +16,10 @@ export const draftKey='forma.face.draft.1'
 export const lookDefaults={...defaults,...Object.fromEntries(accents.map(c=>[c.id,0])),skin:'#e7bba8',hair:'none',hairColor:'#261e1d',frame:-.85,light:'daylight',portraitScatter:85,portraitContrast:0,portraitAngle:0}
 export function faceDocument(head={},look={},name='Untitled face'){
   const copy=structuredClone(head)
+  delete copy.faceFidelity
   if(copy.preset&&!copy.preset.includes(':')&&/^[A-Z]/.test(copy.preset))copy.preset='ue:'+copy.preset
   const vars=Object.fromEntries(Object.entries(lookDefaults).map(([k,v])=>[k,look[k]??v]))
+  Object.assign(vars,readFidelity(look))
   if(look.lipMap!=null)vars.lipMap=look.lipMap
   if(look.creatorDental)vars.creatorDental=dentalSettings(look.creatorDental)
   if(look.creatorLashes)vars.creatorLashes=lashSettings(look.creatorLashes)
@@ -24,7 +28,7 @@ export function faceDocument(head={},look={},name='Untitled face'){
 // Keep ordinary documents readable. Thousands of individual brush edits
 // can otherwise use more space for indentation than for their coordinates.
 export function faceJSON(doc){
-  return JSON.stringify(doc,null,doc.head.localSmoothing?0:2)
+  return JSON.stringify(doc,null,doc.head.localSmoothing||doc.look?.faceGroom?.length?0:2)
 }
 
 export async function readFaceFile(file){
@@ -33,8 +37,13 @@ export async function readFaceFile(file){
   const doc=JSON.parse(await file.text())
   if(file.size>limit){
     const {localSmoothing,...head}=doc?.head??{}
+    const {faceGroom,...look}=doc?.look??{}
     checkSmoothing(head.smoothing,localSmoothing)
-    if(!localSmoothing||new Blob([JSON.stringify({...doc,head})]).size>limit)throw Error('Face file too large')
+    // Share the bounded extra space between verified brush paths and
+    // smoothing offsets. The ordinary document budget stays unchanged.
+    if(faceGroom!==undefined)readFidelity({faceGroom})
+    if((!localSmoothing&&!faceGroom?.length)||new Blob([JSON.stringify({...doc,head,look})]).size>limit)
+      throw Error('Face file too large')
   }
   return doc
 }
@@ -46,6 +55,8 @@ export function parseFace(obj,head){
   if(obj.eyeMaterial)doc.eyeMaterial=readMaterialPreset(obj.eyeMaterial)
   else delete doc.eyeMaterial
   if(obj.previewBody==='asian')doc.previewBody='asian'
+  checkPartOffsets(doc.head.partOffsets)
+  checkPerformanceValues(doc.head)
   checkDentalIdentity(doc.head)
   checkSmoothing(doc.head.smoothing,doc.head.localSmoothing)
   checkNeckFit(doc.head.neckFit)
@@ -66,7 +77,7 @@ export function parseFace(obj,head){
     if(!Number.isInteger(+key)||!head.canDetail(+key)||!Array.isArray(v)||v.length!==4||!v.every(Number.isFinite))throw Error('Invalid point')
   }
   for(const [k,v] of Object.entries(doc.look)){
-    if(k==='creatorDental'||k==='creatorLashes'||k==='lipMap')continue
+    if(fidelityFileKeys.includes(k)||k==='creatorDental'||k==='creatorLashes'||k==='lipMap')continue
     if(typeof v!==typeof lookDefaults[k]||(typeof v==='number'&&!Number.isFinite(v)))throw Error('Invalid appearance')
     if(typeof v==='string'&&k!=='light'&&k!=='hair'&&!/^#[a-f0-9]{6}$/i.test(v))throw Error('Invalid color')
   }
@@ -77,8 +88,15 @@ export function parseFace(obj,head){
 }
 export function applyFace(s,doc){
   s.head=structuredClone(doc.head)
-  for(const k of ['creatorDental','creatorLashes'])if(doc.look[k])s.look[k]=structuredClone(doc.look[k])
+  for(const k of ['creatorDental','creatorLashes']){
+    if(doc.look[k])s.look[k]=structuredClone(doc.look[k])
+    else if(doc.look.faceFidelity===true)delete s.look[k]
+  }
   for(const k of ['eyeColor','eyeIris','eyePupil','eyeRing','eyeVeins','eyeVesselReach','eyeIrisDepth','eyeWetness','browColor','browDensity','browLength','browSoftness',...beardKeys,...lipKeys,...accents.map(c=>c.id)])s.look[k]=doc.look[k]??lookDefaults[k]
+  for(const k of fidelityFileKeys){
+    if(Object.hasOwn(doc.look,k))s.look[k]=structuredClone(doc.look[k])
+    else delete s.look[k]
+  }
   if(doc.look.lipMap==null)delete s.look.lipMap
   else s.look.lipMap=doc.look.lipMap
   if(doc.eyeMaterial)applyMaterialPreset(s.look,doc.eyeMaterial)

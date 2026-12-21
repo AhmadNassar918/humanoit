@@ -79,3 +79,39 @@ The local editor reads **Projects/Hairstyles**. Reopen the library after adding 
 A standalone `.hair` also works. Its optional JPEG must be at most 512,000 bytes. The editor loads each archive when you select it. Editing the character or saving a browser copy leaves the workspace file untouched. Styles carry the hair settings. The receiving project retains its own lights and camera.
 
 Use a current editor for files with saved groups and newer brush operations. Keep private or restricted hairstyles and thumbnails in your own workspace and follow the terms of the source assets.
+
+## Export facial hair
+
+Enable **Face fidelity** in **Hair → Brows & lashes**. Under **Hair output**, choose the representation for your destination. Keep a project save for the editable styling, strokes and pose.
+
+| Hair output | GLB | Face textures |
+| --- | --- | --- |
+| Strands | Skinned ribbons for exposed hairs | Root and projected shaft maps |
+| Bake onto skin | Hair color and roughness on the skin, with lashes kept as geometry | Maps plus an optional skin composite |
+| Strands + maps | Skinned ribbons over the regular skin material | Maps plus an optional skin composite |
+| None | Facial hair omitted | Skin maps only |
+
+Choose **Export → Face textures** separately to obtain the PNGs. **Hair group** filters that export. The GLB bake covers all active groups except lashes. Use the regular skin with ribbons, or hide matching geometry when using the composite. Shaved follicles can leave root marks even at zero length. Set density to zero to remove them. A bake loses silhouette and parallax, especially beyond the selected projection reach. Lash cards remain cards when selected. OBJ carries posed geometry without the atlas or animation.
+
+### Ambient occlusion under facial hair
+
+In Realistic shading, the exported GLB includes the soft shadow beneath exposed brows, beard, mustache and peach fuzz, even when you keep the strands. **Root shadow** controls each layer. The bake estimates how much ambient light reaches the skin from the length, thickness, density and opacity of the posed hairs. This shadow stays on the fitted skin when the lighting changes. The receiving renderer handles directional shadows.
+
+For **Face textures**, choose one linear ambient occlusion map.
+
+- **OcclusionGroom** includes skin occlusion and the selected facial hair. Use it with the regular skin maps and ribbons or with **BaseColorGroom** and **RoughnessGroom** for a static surface.
+- **Occlusion** contains the skin alone. Choose it if your renderer calculates shadowing from the hairs.
+
+Connect the chosen map to the material’s ambient occlusion input. Multiplying it into base color or combining both maps will darken the skin twice. In a GLB the combined visibility uses the red channel of the packed material texture. Shaving removes the shaft shadow. Follicle marks and **Five o’clock shadow** are separate pigment controls and can remain after shaving.
+
+**Rigged model** uses the current pose as its bind with body joints. Choose **Animation rig** for facial joints and optional expression shapes, or **Game-ready GLB** for a reduced skeleton with facial blendshapes. The roots use the fitted skin weights, and the shapes rotate paths with their supporting triangles. GLB materials approximate the studio lighting. Enable antialiasing for fine ribbons.
+
+For a portable animation, Humanoit fits up to four joints per strand against the selected clip, sampling up to 256 frames. Without a clip it reuses expression and body poses from rig fitting. The GLB root's `extras.faceHair.motionFit` reports the sample source, count and peak anchor errors in millimetres. Check the roots between samples and when using another clip. Extreme cheek, jaw and lip movements can still shift the roots. For close shots, use fitted blendshapes or multi-weight animation in a compatible viewer.
+
+### Move curves into a grooming tool
+
+1. Choose **Export → Facial hair curves** for a ZIP in the current pose. For both posed and neutral curves, build an animation rig and choose **Local assembly** with **Strands** or **Strands + maps**. Pair `FaceHair/character/` with `character.glb` and `FaceHair/animation/` with `animation.glb`. If the assembly contains `character.humanoit`, extract it to reopen the editable shape.
+2. Import `groom.abc` as static curves in metres, Y up and +Z forward. Each point's width is a diameter. Hide the matching GLB ribbons before rendering. A fully shaved export has a follicle report without an Alembic file.
+3. Read `bindings.json` before welding or reordering the GLB vertices. Each layer has a curve range, a group ID, material roughness and a list of roots. Match `groom_id` to `groomId`. Keep the original `id` together with the layer name across edits. The group IDs match the projected maps. UVs use the face tile with a bottom-left origin.
+4. For animation, use each root's three zero-based `indices` and `weights` on the **Fitted body** position accessor. Compute the weighted position each frame and carry the strand in the triangle's local frame, preserving its initial root offset. Repeated indices indicate an edge. Use the supplied skinned GLB directly if the receiving tool cannot bind curves.
+5. If an importer drops the custom color fields, read `rgba.f32` in Alembic point order. Each point has four little-endian 32-bit floats for linear RGB and straight opacity. Use `firstPoint` and `pointsPerCurve` to locate each layer's samples.

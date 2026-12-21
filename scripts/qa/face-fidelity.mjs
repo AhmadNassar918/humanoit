@@ -1,0 +1,171 @@
+// node scripts/qa/face-fidelity.mjs http://127.0.0.1:5848/editor
+// Run against an existing build. Save only to the disposable browser profile.
+import assert from 'node:assert/strict'
+import {chromium} from 'playwright-core'
+
+const url=new URL(process.argv[2]||process.env.HUMANOIT_URL||'http://127.0.0.1:5848/editor')
+assert.ok(['127.0.0.1','localhost','[::1]'].includes(url.hostname)&&url.protocol==='http:')
+assert.ok(['/editor','/editor.html'].includes(url.pathname))
+for(const key of url.searchParams.keys())assert.ok(['qa','motion'].includes(key),'Use the default project')
+url.searchParams.set('motion','off')
+const browser=await chromium.launch({channel:'chrome'})
+try{
+  const context=await browser.newContext({
+    viewport:{width:1440,height:980},serviceWorkers:'block',locale:'en-US',reducedMotion:'reduce'
+  })
+  const errors=[]
+  const report=message=>{errors.push(message);console.error(message)}
+  await context.route('**/*',route=>{
+    const req=route.request(),target=new URL(req.url())
+    // The dev Hair tab looks for custom hairstyles on disk. Never call that endpoint.
+    if(target.origin===url.origin&&target.pathname==='/api/humanoit/projects/hairstyles'&&!target.search&&req.method()==='GET')
+      return route.fulfill({json:{hairstyles:[]}})
+    const privateApi=target.pathname.startsWith('/api/')&&!target.pathname.startsWith('/api/humanoit/character-runtime/')
+    if(target.origin!==url.origin||!['GET','HEAD'].includes(req.method())||privateApi){
+      report('Blocked '+req.method()+' '+target.pathname)
+      return route.abort()
+    }
+    return route.continue()
+  })
+  // Also isolate this run from Companion, dev-server reloads and local automation.
+  await context.routeWebSocket('**/*',()=>{})
+  const page=await context.newPage()
+  page.setDefaultTimeout(15000)
+
+  page.on('pageerror',e=>report(e.message))
+  page.on('console',m=>{
+    if(m.type()==='error'||/GL_INVALID|WebGL.*(?:context lost|invalid_|out of memory)|shader error/i.test(m.text()))
+      report(m.text())
+  })
+  const button=name=>page.getByRole('button',{name,exact:true})
+  const label=name=>page.getByLabel(name,{exact:true})
+  const clickText=text=>page.getByText(text,{exact:true}).click()
+  async function travel(name){
+    await button(name).click()
+    await page.locator('#app:not([inert])').waitFor()
+  }
+  const undo=()=>travel('Undo (⌘Z)'),redo=()=>travel('Redo (⇧⌘Z)')
+  const length=async group=>Number(await label(group+' length value').inputValue())
+  const canvas=page.locator('#view canvas').first()
+  const stubble=button('Stubble')
+  async function openHair(){
+    await page.locator('html[data-ready=true]').waitFor({state:'attached',timeout:60000})
+    await button('Hair').click()
+    await clickText('Brows & lashes')
+  }
+  async function toggle(enabled){
+    await clickText('Face fidelity')
+    assert.equal(await label('Face fidelity').isChecked(),enabled)
+    assert.equal(await button('Groom on face').isVisible(),enabled)
+  }
+  async function count(n){
+    await page.getByText(new RegExp('^'+n+' strokes?\\b')).waitFor()
+    if(await label('Groom region').inputValue()==='auto')assert.ok(await button('Clear region').isHidden())
+    else assert.equal(await button('Clear region').isEnabled(),n>0)
+  }
+  async function checkRender(){
+    assert.equal(await canvas.evaluate(el=>{
+      const gl=el.getContext('webgl2')
+      return !!gl&&!gl.isContextLost()&&gl.getError()===gl.NO_ERROR
+    }),true,'Viewport WebGL error or context loss')
+    assert.deepEqual(errors,[])
+  }
+
+  await page.goto(url.href,{waitUntil:'domcontentloaded'})
+  await openHair()
+  assert.equal(await label('Face fidelity').isChecked(),false)
+  await toggle(true)
+  await stubble.click()
+  assert.equal(await stubble.getAttribute('aria-pressed'),'true')
+  await page.locator('summary').getByText('Mustache',{exact:true}).click()
+  assert.ok(await label('Use beard length').isChecked())
+  await clickText('Use beard length')
+  assert.equal(await length('Mustache'),1.2)
+  assert.equal(await stubble.getAttribute('aria-pressed'),'false')
+  await clickText('Use beard length')
+  assert.equal(await stubble.getAttribute('aria-pressed'),'true')
+
+  const before=await length('Eyebrows')
+  await button('Increase Eyebrows length').click()
+  const after=await length('Eyebrows')
+  assert.ok(after>before)
+  await undo()
+  assert.equal(await length('Eyebrows'),before)
+  await redo()
+  assert.equal(await length('Eyebrows'),after)
+  await toggle(false)
+  await button('Eyes').click()
+  assert.equal(await label('Face fidelity').isChecked(),false)
+  await clickText('Face fidelity')
+  await button('Style').click()
+  assert.ok(await label('Face fidelity').isChecked())
+  await openHair()
+  assert.ok(await label('Face fidelity').isChecked())
+  assert.equal(await length('Eyebrows'),after)
+  assert.equal(await stubble.getAttribute('aria-pressed'),'true')
+  await checkRender()
+  console.log('Face fidelity, linked stubble, eyebrow length and history passed')
+
+  await button('Frame mouth').click()
+  await button('Groom on face').click()
+  const region=label('Groom region')
+  assert.equal(await region.inputValue(),'auto')
+  await label('Groom brush').selectOption({label:'Erase'})
+  await count(0)
+  const {x,y,width,height}=await canvas.boundingBox()
+  // Front mouth crop. Drag across the stubble below the lower lip.
+  const start=x+width*.55,end=x+width*.70,chin=y+height*.64
+  const sample=()=>page.screenshot({clip:{x:start,y:chin-20,width:end-start,height:40}})
+  const untouched=await sample()
+  // Picking loads on demand. Keep hovering until the brush finds the skin.
+  const cursor=page.locator('.groom-cursor').first()
+  for(let i=0;i<20&&!await cursor.isVisible();i++)
+    await page.mouse.move(start+i%2,chin,{steps:3})
+  assert.ok(await cursor.isVisible(),'No brush cursor over chin')
+  assert.equal(await page.locator('.face-groom-label').innerText(),'Beard')
+  await region.selectOption('brows')
+  await page.mouse.click(start,chin)
+  assert.equal(await page.locator('.face-groom-label').innerText(),'Switch to Beard or Auto')
+  assert.ok(await cursor.isHidden(),'Mismatched regions must not preview an erase')
+  await count(0)
+  await region.selectOption('auto')
+  await page.mouse.move(start,chin)
+  await page.mouse.down()
+  await page.mouse.move(end,chin,{steps:14})
+  await page.mouse.up()
+  await count(1)
+  await page.mouse.move(0,0)
+  const erased=await sample()
+  assert.ok(!erased.equals(untouched),'Erasing stubble should change the chin')
+  await undo()
+  await count(0)
+  assert.ok(untouched.equals(await sample()),'Undo should restore the same stubble pixels')
+  await redo()
+  await count(1)
+  assert.ok(erased.equals(await sample()),'Redo should reproduce the erasure')
+  await button('Finish grooming').click()
+  await checkRender()
+  console.log('Stubble changed on erase and matched pixel for pixel after undo and redo')
+
+  await button('Presets').click()
+  await button('Save as preset').click()
+  await page.getByText(/^Saved locally/).waitFor()
+  await page.reload({waitUntil:'domcontentloaded'})
+  await openHair()
+  assert.ok(await label('Face fidelity').isChecked())
+  assert.equal(await length('Eyebrows'),after)
+  assert.equal(await stubble.getAttribute('aria-pressed'),'true')
+  await button('Frame mouth').click()
+  await button('Groom on face').click()
+  await region.selectOption({label:'Beard'})
+  await count(1)
+  assert.ok(erased.equals(await sample()),'Reload should reproduce the erasure')
+  await button('Clear region').click()
+  await count(0)
+  assert.ok(untouched.equals(await sample()),'Clearing the saved stroke should restore the stubble')
+  await undo()
+  await count(1)
+  assert.ok(erased.equals(await sample()),'Undo should restore the saved stroke')
+  await checkRender()
+  console.log('Browser save, reload and editable stroke restoration passed')
+}finally{await browser.close()}

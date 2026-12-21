@@ -5,25 +5,25 @@
 const keys=['blend','blendMode','blendSides','blendModes','creatorBlend','symmetry','strokes','regionEdits']
 const rows=v=>(Array.isArray(v)?v:[v]).filter(Boolean)
 const has=data=>!!Object.keys(data||{}).length
-const active=v=>rows(v).some(x=>x.weight>0)
+export const active=v=>rows(v).some(x=>x.weight>0||x.volumeWeight>0)
 export const hasLocal=h=>has(h.strokes)||has(h.regionEdits)
 export const hasBlend=h=>Object.values(h.blend||{}).some(active)
 export const hasOperation=h=>hasLocal(h)||hasBlend(h)
 const batch=h=>Object.fromEntries(keys.filter(k=>h[k]!=null).map(k=>[k,h[k]]))
-const inactive=items=>items.map(x=>({...x,weight:0}))
+const inactive=(items,mode)=>items.map(({volumeWeight,...x})=>mode==='separate'?{...x,weight:0,volumeWeight:0}:{...x,weight:0})
 export function blendSources(h,id){
   const current=h.blend?.[id]
-  if(current)return hasLocal(h)?inactive(rows(current)):rows(current)
+  if(current)return hasLocal(h)?inactive(rows(current),h.blendMode):rows(current)
   for(let i=(h.appliedBlends?.length||0)-1;i>=0;i--){
     const items=h.appliedBlends[i].blend?.[id]
-    if(items)return inactive(rows(items))
+    if(items)return inactive(rows(items),h.blendMode)
   }
   return []
 }
 export function latestSources(h){
   for(const b of [h,...(h.appliedBlends||[]).slice().reverse()]){
     const last=Object.values(b.blend||{}).at(-1)
-    if(last)return inactive(rows(last))
+    if(last)return inactive(rows(last),h.blendMode)
   }
   return []
 }
@@ -49,6 +49,11 @@ export function setBlendMode(h,id,mode){
   if(!hasLocal(h)&&h.blend?.[id]){
     h.blendModes??={}
     h.blendModes[id]=mode
+    for(const item of rows(h.blend[id])){
+      if(mode==='separate'){item.volumeWeight??=item.weight;continue}
+      if(mode==='volume'&&item.volumeWeight!=null)item.weight=item.volumeWeight
+      delete item.volumeWeight
+    }
   }
 }
 export function setFaceBlend(h,before,id,items,{restart=false}={}){
@@ -69,7 +74,7 @@ export function setFaceBlend(h,before,id,items,{restart=false}={}){
     // Empty is distinct from absent when a previous step used this region.
     if(h.appliedBlends?.length)h.blend[id]=[]
     else delete h.blend[id]
-  }else h.blend[id]=items.map(x=>({...x}))
+  }else h.blend[id]=items.map(x=>h.blendModes[id]==='separate'?{...x,volumeWeight:x.volumeWeight??x.weight}:{...x})
 }
 export function removeBlendStep(h,index){
   const steps=h.appliedBlends
@@ -87,7 +92,8 @@ export function checkFaceSteps(h){
     if(regions.length>23)throw Error('Too many regions in one face edit.')
     for(const [id,v] of regions){
       const list=rows(v)
-      if(!/^[A-Za-z0-9_]{1,64}$/.test(id)||list.length>3||list.some(x=>!x||!Number.isFinite(x.weight)||x.weight<0||x.weight>1))
+      const invalid=x=>!Number.isFinite(x)||x<0||x>1
+      if(!/^[A-Za-z0-9_]{1,64}$/.test(id)||list.length>3||list.some(x=>!x||invalid(x.weight)||x.volumeWeight!=null&&invalid(x.volumeWeight)))
         throw Error('Invalid face blend.')
     }
   }

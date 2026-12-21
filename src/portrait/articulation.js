@@ -1,9 +1,11 @@
 import {normals} from '../math/mesh.js'
 import {applyLashSlot} from '../studio/material-slots.js'
 import {dentition} from './dentition.js'
-import {hasHeadMaps,lashTint,lashCards} from './head-material.js'
-import {diameter} from './iris.js'
-import {lashRoot} from './cornea.js'
+import {hasHeadMaps,lashTint,lashCards,showLashCards} from './head-material.js'
+import {lashStrands} from './lash-fibers.js'
+import {movingLids} from './lash-attachment.js'
+import {globeUV} from './iris.js'
+import {lashRoot,projectEyeMargins} from './cornea.js'
 import * as T from 'three'
 import {random,smooth} from './surface.js'
 
@@ -31,19 +33,24 @@ function geometry(vertices,triangles,uv,color){
 function globe(obj,key,layout){
   const original=obj.geometry,backup=obj.position.clone()
   const points=layout[key+'Base'],triangles=layout[key]
-  const uv=new Float32Array(points.length*2/3)
-  for(let k=0,i=0;k<points.length;k+=3,i+=2){
-    uv[i]=.5+(points[k]-backup.x)*1000/diameter
-    uv[i+1]=.5+(points[k+1]-backup.y)*1000/diameter
-  }
-  const g=geometry(points,triangles,uv)
+  const planar=globeUV(points,backup,false)
+  const g=geometry(points,triangles,planar.slice())
+  let curved,fidelity=false
   function reset(){
     obj.geometry=original
     obj.position.copy(backup)
   }
   return {
-    update(head){
+    update(head,opts,rim){
       if(!head){reset();return}
+      const active=opts?.faceFidelity===true
+      if(fidelity!==active){
+        fidelity=active
+        const uv=g.attributes.uv
+        uv.array.set(fidelity?(curved??=globeUV(points,backup,true)):planar)
+        uv.needsUpdate=true
+      }
+      if(fidelity)projectEyeMargins(obj.material,rim)
       obj.geometry=g
       obj.position.set(0,0,0)
       g.attributes.position.array.set(head[key])
@@ -109,7 +116,7 @@ function lashClusters(refs,{lashBase,strips},segments){
 
 // Expand the actual two-column eyelash cards into tapered fibres. Each
 // strip follows the LOD0 eyelash rig and the selected shape variation.
-function lashFibres(group,head){
+export function lashFibres(group,head,data){
   const fallback=group.getObjectByName('Lashes')
   const {strips,stripTop,stripCounts}=head.layout
   const rand=random(218782)
@@ -141,12 +148,27 @@ function lashFibres(group,head){
   obj.name='Articulated lashes'
   obj.receiveShadow=true
   fallback.parent.add(obj)
+  let detailed
   return {
-    update(current,opts){
+    update(current,opts,rim){
       const appearance=opts?.creatorLashes
       fallback.visible=!current
-      obj.visible=!!current&&current.lashStyle!=='none'&&(current.lashStyle==='default'||appearance?.bEnableGrooms!==false||!hasHeadMaps())
-      if(!obj.visible)return
+      const show=!!current&&current.lashStyle!=='none'&&!showLashCards(current,opts)
+      if(show&&opts?.faceFidelity===true){
+        detailed??=lashStrands(refs,head.layout,data,segments,lashClusters)
+        if(!detailed.mesh.parent){
+          obj.removeFromParent()
+          fallback.parent.add(detailed.mesh)
+        }
+        detailed.update(current,opts,rim)
+        return
+      }
+      if(!obj.parent){
+        detailed.mesh.removeFromParent()
+        fallback.parent.add(obj)
+      }
+      obj.visible=show
+      if(!show)return
       if(appearance)lashTint(appearance,obj.material.color)
       obj.material.roughness=appearance?.Roughness??.77
       applyLashSlot(obj.material,opts??{})
@@ -220,24 +242,29 @@ function lashFibres(group,head){
       cluster(dst,appearance?.Clumping)
       refresh(g)
     },
-    dispose(){obj.removeFromParent();g.dispose()}
+    dispose(){detailed?.dispose();obj.removeFromParent();g.dispose()}
   }
 }
 
-export function articulation(group){
-  let last,parts,lastDental,lastLashes,hadMaterials=false
+export function articulation(group,data){
+  let last,parts,lastDental,lastLashes,lastFidelity,poseLids,hadMaterials=false
   return {
-    update(head,opts){
+    update(head,opts,positions){
       if(!head&&!parts)return
       if(!parts)parts=[
         globe(group.getObjectByName('Right eye'),'eyeRight',head.layout),
         globe(group.getObjectByName('Left eye'),'eyeLeft',head.layout),
-        dentition(group,head),lashFibres(group,head)
+        dentition(group,head),lashFibres(group,head,data)
       ]
-      if(parts.length===4&&head?.layout.lashAtlas?.vertex&&hasHeadMaps())parts.push(lashCards(group.getObjectByName('Brows and lashes'),head,updatePositions))
-      if(last!==head||lastDental!==opts?.creatorDental||lastLashes!==opts?.creatorLashes||opts?.creatorLashes||opts?.creatorMaterials||hadMaterials){
+      if(parts.length===4&&head?.layout.lashAtlas?.vertex&&hasHeadMaps())parts.push(lashCards(group.getObjectByName('Brows and lashes'),head,updatePositions,data))
+      const fidelity=opts?.faceFidelity===true
+      if(fidelity||lastFidelity!==fidelity||
+          last!==head||lastDental!==opts?.creatorDental||lastLashes!==opts?.creatorLashes||opts?.creatorLashes||opts?.creatorMaterials||hadMaterials){
+        lastFidelity=fidelity
         hadMaterials=!!opts?.creatorMaterials
-        for(const p of parts)p.update(head,opts)
+        const rim=fidelity&&positions&&head?
+          (poseLids??=movingLids())(positions,group.parent.matrix):undefined
+        for(const p of parts)p.update(head,opts,rim)
         last=head;lastDental=opts?.creatorDental;lastLashes=opts?.creatorLashes
       }
       group.getObjectByName('Teeth').visible=!!head

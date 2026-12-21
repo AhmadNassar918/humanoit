@@ -32,7 +32,7 @@ export function lipTools(ctx){
 export function lipMaterialPanel(ctx){
   const visible=s=>{s.look.shade='studio'}
   const colors=['#be826b','#ae6f62','#af565f','#903b48','#9a2342','#932735','#793641','#744a46']
-  const controls=[...appearanceControls,...accents.map(c=>({...c,min:0,max:100,step:1}))].filter(c=>c.group==='Lips'&&(c.id!=='lipMapStrength'||ctx.s.look.lipMap))
+  const controls=[...appearanceControls,...accents.map(c=>({...c,min:0,max:100,step:1}))].filter(c=>c.group==='Lips'&&(c.id!=='lipWetness'||ctx.s.look.faceFidelity===true)&&(c.id!=='lipMapStrength'||ctx.s.look.lipMap))
   return section(ctx,'Lip surface',controls.map(c=>c.type==='color'?picker(ctx,c.id,c.label,colors,visible):
     component(ctx,c,s=>s.look,{onSet:visible})),!!ctx.s.look.lipMap)
 }

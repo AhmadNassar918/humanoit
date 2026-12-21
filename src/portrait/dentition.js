@@ -2,11 +2,11 @@ import * as T from 'three'
 import {crownShadows} from './crown-shadows.js'
 import {dentalColors} from '../head/dental-color.js'
 import {normals} from '../math/mesh.js'
-import {buildDentition} from '../head/dentition.js'
+import {restDentition} from '../head/dental-envelope.js'
 import {tongueFit} from '../head/tongue-fit.js'
 import {posedJaws} from '../head/dental-frame.js'
 import {materialSlot} from '../studio/material-slots.js'
-import {dentalDefaults} from './head-properties.js'
+import {dentalDefaults,oralDefaults} from './head-properties.js'
 
 // The face rig animates the tongue and throat independently of the arches.
 // Keep only their UV islands, never the crowns or gingiva from the DNA.
@@ -28,10 +28,11 @@ function oralCavity({toothUV,teeth}){
 function oralMaterial(){
   const mat=new T.MeshPhysicalMaterial({name:'Enamel and gums',vertexColors:true,side:T.DoubleSide,roughness:.28,ior:1.48})
   const centre=new T.Vector3(),opening=new T.Vector2()
-  const shadow=crownShadows(),wear={value:0}
+  const shadow=crownShadows(),wear={value:0},finish=new T.Vector3()
   mat.onBeforeCompile=p=>{
     p.uniforms.lipCentre={value:centre}
     p.uniforms.toothWear=wear
+    p.uniforms.oralFinish={value:finish}
     p.uniforms.opening={value:opening}
     p.vertexShader='attribute vec4 tissue; attribute vec3 restPoint; varying vec4 bio; varying vec3 coord; uniform vec3 lipCentre; varying vec3 localMouth;\n'+p.vertexShader
       .replace('#include <begin_vertex>','#include <begin_vertex>\nlocalMouth=position-lipCentre; bio=tissue; coord=restPoint;')
@@ -55,6 +56,7 @@ function oralMaterial(){
       uniform mat4 modelViewMatrix;
       uniform vec2 opening;
       uniform float toothWear;
+      uniform vec3 oralFinish;
       varying vec3 localMouth;
       float oralLight(vec3 dir){
         vec3 l=normalize((vec4(dir,0.)*modelViewMatrix).xyz);
@@ -155,7 +157,11 @@ function oralMaterial(){
         diffuseColor.rgb*=mix(vec3(1.),vec3(1.33,1.6,1.74),sideWall*throat);
       `)
       .replace('#include <roughnessmap_fragment>',`
-        float roughnessFactor=clamp(roughness+.172*abraded+.025*hard*lowerArch+mix(-.033,-.031,wet)+.056*film+.059*pits+.024*striae+.029*fluid,.13,.55);
+        // Gloss affects enamel. Saliva smooths exposed soft tissue and
+        // collects near the gumline. Plaque scatters the tight reflection.
+        float polish=mix(oralFinish.y,oralFinish.x,hard);
+        float deposit=hard*oralFinish.z*smoothstep(.19,.88,bio.y+.11*edge+.10*collar);
+        float roughnessFactor=clamp(roughness-.112*polish+.10*deposit+.172*abraded+.025*hard*lowerArch+mix(-.033,-.031,wet)+.056*film+.059*pits+.024*striae+.029*fluid,.13,.55);
       `)
       .replace('#include <normal_fragment_maps>',`
         // Physical surface gradient, anchored in the rest pose.
@@ -175,6 +181,7 @@ function oralMaterial(){
         shine*=(1.-.65*collar-.52*fluid)*(1.-.60*lower*hard-.75*tongue-.705*lower*tissueMask);
         shine*=1.-.63*blocked;
         shine*=1.-.785*abraded;
+        shine*=(1.+polish*(.45+.18*fluid))*(1.-.51*deposit);
         material.specularColor*=shine;
         material.specularF90*=shine;
       `)
@@ -227,15 +234,47 @@ function oralMaterial(){
     centre.set((a[left]+a[right])/2,(a[top+1]+a[low+1])/2,(a[top+2]+a[low+2])*.35+(a[left+2]+a[right+2])*.15)
     opening.set(Math.max(.004,Math.abs(a[left]-a[right])*.54),Math.max(.002,Math.abs(a[top+1]-a[low+1])*.5-.003))
   }
-  return {mat,light,shadow,wear}
+  return {mat,light,shadow,wear,finish}
+}
+
+// Each arch and the animated lining have disjoint triangles. Keep a
+// zero-based view for each so a moving jaw never recalculates the stationary
+// upper arch, including its gums and the back wall.
+function movingSurfaces(g,shape){
+  const positions=g.attributes.position.array,normal=g.attributes.normal.array,index=g.index.array
+  let first=0
+  const ranges=[...shape.arches,{start:shape.positions.length/3,end:positions.length/3}]
+  return ranges.map(({start,end})=>{
+    let last=first
+    while(last<index.length&&index[last]<end)last+=3
+    const triangles=start?index.slice(first,last):index.subarray(first,last)
+    if(start)for(let i=0;i<triangles.length;i++)triangles[i]-=start
+    first=last
+    return {start:start*3,end:end*3,triangles,
+      points:positions.subarray(3*start,3*end),normal:normal.subarray(3*start,3*end)}
+  })
+}
+function moveArch(surface,rest,matrix){
+  if(surface.last?.equals(matrix))return
+  ;(surface.last??=new T.Matrix4()).copy(matrix)
+  const {points,normal,triangles,start,end}=surface
+  const m=matrix.elements,w=1/m[15]
+  for(let j=start,k=0;j<end;j+=3,k+=3){
+    const x=rest[j],y=rest[j+1],z=rest[j+2]
+    points[k]=(m[0]*x+m[4]*y+m[8]*z+m[12])*w
+    points[k+1]=(m[1]*x+m[5]*y+m[9]*z+m[13])*w
+    points[k+2]=(m[2]*x+m[6]*y+m[10]*z+m[14])*w
+  }
+  normals(points,triangles,normal)
 }
 
 export function dentition(group,head){
-  const {mat,light,shadow,wear}=oralMaterial(),cavity=oralCavity(head.layout)
+  const {mat,light,shadow,wear,finish}=oralMaterial(),cavity=oralCavity(head.layout)
   const mesh=new T.Mesh(new T.BufferGeometry(),mat)
   mesh.name='Teeth';mesh.receiveShadow=true;group.add(mesh)
-  let key,appearance,shape,previous
-  const p=new T.Vector3(),cache={}
+  let key,appearance,shape,previous,surfaces
+  const p=new T.Vector3()
+  const wetness=cavity.ids.map(id=>T.MathUtils.smoothstep(head.layout.toothUV[2*id+1],.368,.42))
   function restPoints(g,current){
     shadow.fit(g,shape)
     wear.value=current.dentition?.wear??0
@@ -248,8 +287,9 @@ export function dentition(group,head){
   }
   function rebuild(current){
     const g=mesh.geometry
-    shape=buildDentition(current.dentition,cache)
+    shape=restDentition(current)
     if(g.index){
+      for(const part of surfaces)part.last=null
       g.attributes.tissue.array.set(shape.tissue);g.attributes.tissue.needsUpdate=true
       restPoints(g,current)
       return
@@ -265,25 +305,37 @@ export function dentition(group,head){
     g.setAttribute('tissue',bio)
     g.setAttribute('restPoint',new T.BufferAttribute(new Float32Array(n*3),3))
     restPoints(g,current)
-    for(const [i,id] of cavity.ids.entries()){
-      const wet=T.MathUtils.smoothstep(current.layout.toothUV[2*id+1],.368,.42)
-      bio.setXYZW(offset+i,3-wet,0,0,0)
-      colors.setXYZ(offset+i,.044+.226*wet,.004+.067*wet,.005+.063*wet)
-    }
+    for(let i=0;i<wetness.length;i++)bio.setXYZW(offset+i,3-wetness[i],0,0,0)
     g.setIndex([...shape.indices,...cavity.index.map(i=>offset+i)])
+    surfaces=movingSurfaces(g,shape)
   }
   return {
     update(current,look={}){
       if(!current)return
       const next=JSON.stringify(current.dentition??{})
-      const slot=materialSlot(look,'Teeth'),style=JSON.stringify([look.creatorDental,slot])
+      const fidelity=look.faceFidelity===true
+      const slot=materialSlot(look,'Teeth'),style=JSON.stringify([look.creatorDental,slot,fidelity])
       const g=mesh.geometry
       if(next!==key){rebuild(current);key=next;previous=appearance=undefined}
       if(style!==appearance){
         const strength=slot?.strength??0
         mat.roughness=T.MathUtils.lerp(.27,slot?.roughness??.27,strength)
         mat.specularIntensity=T.MathUtils.lerp(.42,slot?.specular??.42,strength)
-        dentalColors(shape,g.attributes.color,look.creatorDental??dentalDefaults,slot)
+        const s=look.creatorDental??dentalDefaults
+        const {EnamelGloss,OralWetness,TongueColor}=fidelity?{...oralDefaults,...s}:oralDefaults
+        finish.set(2*EnamelGloss-1,2*OralWetness-1,fidelity?s.PlaqueAmount??0:0)
+        if(fidelity)g.userData.dental.finish=finish.toArray()
+        else delete g.userData.dental.finish
+        const {color}=g.attributes
+        dentalColors(shape,color,s,slot,fidelity)
+        // Reconstruct from the original UV mask every time so that changing
+        // the dye never accumulates and never colours the pharyngeal wall.
+        const offset=shape.positions.length/3
+        for(let i=0;i<wetness.length;i++){
+          const wet=wetness[i]
+          color.setXYZ(offset+i,.044+(.270*TongueColor[0]-.044)*wet,
+            .004+(.071*TongueColor[1]-.004)*wet,.005+(.068*TongueColor[2]-.005)*wet)
+        }
         appearance=style
       }
       light(current.anchor)
@@ -292,10 +344,7 @@ export function dentition(group,head){
       const dst=g.attributes.position.array
       const jaws=posedJaws(current,current.teeth,shape)
       shadow.pose(jaws)
-      for(const [i,{start,end}] of shape.arches.entries()){
-        const m=jaws[i]
-        for(let j=start*3;j<end*3;j+=3)p.fromArray(shape.positions,j).applyMatrix4(m).toArray(dst,j)
-      }
+      for(let i=0;i<jaws.length;i++)moveArch(surfaces[i],shape.positions,jaws[i])
       let k=shape.positions.length
       const fit=tongueFit(current,current.teeth,jaws,shape)
       for(const id of cavity.ids){
@@ -303,7 +352,8 @@ export function dentition(group,head){
         k+=3
       }
       g.attributes.position.needsUpdate=true
-      normals(dst,g.index.array,g.attributes.normal.array)
+      const lining=surfaces[2]
+      normals(lining.points,lining.triangles,lining.normal)
       g.attributes.normal.needsUpdate=true
       g.computeBoundingSphere()
       if(g.boundingBox)g.computeBoundingBox()

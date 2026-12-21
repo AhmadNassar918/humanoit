@@ -8,6 +8,7 @@ const handlers={
   controls:()=>import('./controls.js'),
   files:()=>import('./files.js'),
   wizard:()=>import('./wizard.js'),
+  faceGroom:()=>import('./face-groom.js'),
   groom:()=>import('./groom.js'),
   outfit:()=>import('./outfit.js'),
   garmentMaps:()=>import('./garment-maps.js'),

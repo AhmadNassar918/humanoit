@@ -10,6 +10,7 @@ import {capture} from './photo.js'
 import {hasConversion} from '../character/compatibility.js'
 const jsonOnly=()=>import.meta.env?.HUMANOIT_PROFILE_ONLY&&!hasConversion('normals')
 import {measurementRows} from './measurement-report.js'
+import {faceCapabilities} from '../studio/face-capabilities.js'
 const quote=v=>'"'+String(v??'').replaceAll('"','""')+'"'
 function wardrobeNote({included,omitted}){
   const names=items=>items.map(({name,type,inactiveMarks:n})=>{
@@ -27,18 +28,33 @@ export function measurements(ctx){
     rows.push([row.group,row.label,row.unit,row.target,row.fitted,row.value,row.min,row.max,row.readOnly])
   return rows.map(r=>r.map(quote).join(',')).join('\r\n')+'\r\n'
 }
+
+// The editor accepts projects up to 256 MB. Two GLBs plus facial curves
+// can cross that limit even when the editable project itself is small.
+// Pack only the already-filtered assembly files. Leave room for ZIP headers,
+// the text guide and compression overhead when estimating the outer size.
+export function placeAssemblyProject(files,project){
+  if(!project['project.json'])return
+  const size=[...Object.values(files),...Object.values(project)]
+    .reduce((sum,item)=>sum+(Array.isArray(item)?item[0]:item).byteLength,0)
+  if(size>255e6)files['character.humanoit']=zipSync(project,{level:1})
+  else Object.assign(files,project)
+}
+
 export async function exportAsset(ctx,kind,save=download){
-  if(!isCharacterFile(kind)&&!['glb','obj','assembly','animation','game','csv','maps','faceMaps'].includes(kind))
+  if(!isCharacterFile(kind)&&!['glb','obj','assembly','animation','game','csv','maps','faceMaps','faceCurves'].includes(kind))
     throw Error('Unsupported export format.')
   if(ctx.s.engine==='epic'&&kind!=='csv'&&!await confirmExport(kind))return false
   const studio=ctx.stage?.figure?.studio
   if(!await confirmHairExport(exportGroom(ctx.s.look,studio,kind),studio?.asset,studio?.assetId))return false
   const run=()=>ctx.eyes ? ctx.eyes.still(()=>exportStill(ctx,kind,save)) : exportStill(ctx,kind,save)
   const inspecting=ctx.model?.head?.inspectTeeth||ctx.drawnDentalPose
+  const restoreGroom=ctx.groomInspection?.suspend()
   try{
     if(inspecting){ctx.suspendDental=true;ctx.draw()}
     return await (ctx.motion?ctx.motion.still(run):run())
   }finally{
+    restoreGroom?.()
     if(inspecting){ctx.suspendDental=false;ctx.draw();ctx.repaint()}
   }
 }
@@ -62,6 +78,12 @@ async function exportStill(ctx,kind,download){
     return download(file.bytes,name+file.suffix,file.type)
   }
   if(kind==='csv')return download(measurements(ctx),name+'.csv','text/csv',{covered:false})
+  if(kind==='faceCurves'){
+    const {faceCurveFiles}=await import('../studio/face-curves.js')
+    const files=await faceCurveFiles(ctx.stage)
+    if(!files['groom.abc'])ctx.notify('No exposed facial hairs. The archive contains the follicle report.')
+    return download(zipSync(files,{level:1}),name+'-face-curves.zip','application/zip')
+  }
   if(kind==='maps'||kind==='faceMaps'){
     const {textureBundle}=await import('../studio/material-export.js')
     const zip=await textureBundle(ctx.stage,ctx.resolution||2048,{faceOnly:kind==='faceMaps',
@@ -74,31 +96,55 @@ async function exportStill(ctx,kind,download){
   if(kind==='obj')return download(await obj(ctx.stage,name),name+'.obj','text/plain',{covered:s.engine==='epic'})
   if(kind==='assembly'){
     const state=ctx.snapshot(true)
+    const project=await assemblyProjectFiles(state)
     const files={
-      ...await assemblyProjectFiles(state),
       'measurements.csv':strToU8(measurements(ctx)),
       'preview.png':new Uint8Array(await (await capture(ctx)).arrayBuffer()),
       'character.glb':await glb(ctx.stage,name,ctx.resolution,null,posedOptions)
     }
     includeHairNotice(files,state.look?.groom,ctx.stage.figure.studio?.asset,ctx.stage.figure.studio?.assetId)
+    const curves=s.look.faceFidelity===true&&!['bake','none'].includes(s.look.fiberOutput)
+    if(s.look.faceFidelity===true)files['FaceFidelity.json']=strToU8(JSON.stringify(faceCapabilities(s.look,'assembly'),null,2))
+    async function addCurves(bind){
+      const {faceCurveFiles}=await import('../studio/face-curves.js')
+      const folder=bind==='neutral'?'animation':'character'
+      for(const [key,bytes] of Object.entries(await faceCurveFiles(ctx.stage,bind)))
+        files['FaceHair/'+folder+'/'+key]=[bytes,{level:1}]
+    }
+    if(curves)await addCurves('posed')
     if(isRigged(s)){
       const {exportAnimation}=await import('../rig/local.js')
-      files['animation.glb']=await exportAnimation(ctx,name,animationReport)
+      files['animation.glb']=await exportAnimation(ctx,name,animationReport,curves?()=>addCurves('neutral'):undefined)
+      if(s.look.faceFidelity===true&&s.rig.options?.poseSamples){
+        const {default:helper}=await import('../rig/pose-grid.js?raw')
+        files['three/pose-grid.js']=strToU8(helper)
+      }
       if(s.rig.options?.multi){
         const {default:adapter}=await import('../rig/influences.js?raw')
         files['three/influences.js']=strToU8(adapter)
       }
     }
+    const records=await writeRecords(ctx,jsonOnly()?['body']:undefined)
+    files['state/'+name+'.body']=records.body
+    if(jsonOnly())files['state/'+name+'.face.json']=(await editableFace(ctx)).bytes
+    else files['state/'+name+'.face']=records.face
+    if(curves)placeAssemblyProject(files,project)
+    else Object.assign(files,project)
     files['README.txt']=strToU8([
         s.name,'',
+        files['character.humanoit']?'Extract character.humanoit and open it to edit the shape. Rebuild the animation rig in Pose if needed.':
         files['project.json']?'Open this ZIP in Humanoit to edit the shape. Rebuild the animation rig in Pose if needed.':
           'Keep the original Humanoit project to edit this imported identity. Its source files are excluded from this assembly.',
         'character.glb is a Y-up rig in metres. The visible pose is its bind pose.',
         'It has four influences per vertex and a texture atlas. Pose corrections are baked at the current pose.',
+        ...(curves?['FaceHair/ contains editable facial curves and root bindings for each matching GLB.',
+          'Hide the corresponding ribbons when using the curves. Export Face textures separately for grooming maps.']:[]),
         ...(clothing?['character.glb wardrobe · '+wardrobeNote(posed),
           'Posed garments use the committed drape, approximate skin weights and standard materials.',
           'Stocking maps carry committed damage. Live tears, fabric highlights, cloth motion and skin response stay in Humanoit.']:[]),
         ...(isRigged(s)?['animation.glb uses a neutral bind and 1,185 joints. Use expression shapes separately from joint animation.',
+        ...(files['three/pose-grid.js']?['For sampled expressions import bindPoseGrid from three/pose-grid.js and call const pose = bindPoseGrid(gltf.scene).',
+          'Call pose('+s.rig.options.poseSamples.join(', ')+') with strengths from 0 to 1. Use pose(0, 0) to release the samples.']:[]),
         ...(clothing?['animation.glb wardrobe · '+wardrobeNote(animation)]:[]),
         ...(animation?.included.length?['Clothing shares the body skeleton. Extreme poses may need corrective shapes.']:[]),
         s.rig.options?.multi?'Multi-weight GLB. Call enableFullSkin(gltf.scene) from three/influences.js after loading in Three.js.':'The portable GLB fits four influences per vertex.']:[]),
@@ -108,12 +154,11 @@ async function exportStill(ctx,kind,download){
         'The preview image shows the studio camera at export time.',
         ...epicExportNotice
       ].join('\n'))
-    const records=await writeRecords(ctx,jsonOnly()?['body']:undefined)
-    files['state/'+name+'.body']=records.body
-    if(jsonOnly())files['state/'+name+'.face.json']=(await editableFace(ctx)).bytes
-    else files['state/'+name+'.face']=records.face
-    const saved=await download(zipSync(files,{level:0}),name+'-assembly.zip','application/zip')
-    if(saved&&!files['project.json'])ctx.notify('Assembly exported. Save the editable project separately to keep imported sources.')
+    const archive=zipSync(files,{level:0})
+    const saved=await download(archive,name+'-assembly.zip','application/zip')
+    if(saved&&files['character.humanoit'])ctx.notify('Large assembly exported. Extract character.humanoit to reopen the editable shape.')
+    else if(saved&&archive.byteLength>256e6)ctx.notify('Assembly exceeds the editor’s import size. Save the editable project separately.')
+    else if(saved&&!files['project.json'])ctx.notify('Assembly exported. Save the editable project separately to keep imported sources.')
     return saved
   }
   const bytes=await glb(ctx.stage,name,ctx.resolution,null,posedOptions)

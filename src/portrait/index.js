@@ -1,3 +1,4 @@
+import {groomVisibility} from './fiber-visibility.js'
 import {createBeard} from './beard.js'
 import {eyeOverlays} from './eye-accessories.js'
 import {inheritSource} from '../studio/material-slots.js'
@@ -20,7 +21,7 @@ import {browStyle} from './brows.js'
  * Hair choices are bun, crop and none. The frame range runs from -1 to +1.
  * Both skin and hairColor are linear THREE.Color values.
  */
-export function createPortrait(data,closure){
+export function createPortrait(data,closure,lashShadow){
   const group=new T.Group()
   group.name='Portrait'
   const follow=follower(data.anchor,group)
@@ -39,7 +40,7 @@ export function createPortrait(data,closure){
   group.add(classic)
   const groom=hair(data,classic)
   const surfaces=eyeOverlays(face)
-  const articulate=articulation(face),attach=attachments(data,group)
+  const articulate=articulation(face,data),attach=attachments(data,group)
   function setLids(head){
     if(closure)closure.set(head?.raw[head.layout.blinkLeft]??0,head?.raw[head.layout.blinkRight]??0)
   }
@@ -48,8 +49,9 @@ export function createPortrait(data,closure){
     follow(positions,head.anchor)
     setLids(head)
     beard(head,current.options,positions)
+    attach.moveBrows(head,positions)
     eye.update(current.frame,current.options,head,pupil)
-    articulate.update(head,current.options)
+    articulate.update(head,current.options,positions)
     surfaces.update(head,current.options)
     socket.update(head,false)
   }
@@ -65,12 +67,29 @@ export function createPortrait(data,closure){
     eye.update(f,options,head,m.preview?.pupil??0)
     beard(head,options,m.positions)
     groom.update(options)
-    articulate.update(head,options)
+    articulate.update(head,options,m.positions)
     surfaces.update(head,options)
     const brow=browStyle(options,f,head?.brows)
-    attach(head,brow,m.preview?.scalp)
-    const dirty=finish.update(options,pigment.update(f,options.hair,brow.density*(1-brow.strength)),brow)
+    attach(head,brow,m.preview?.scalp,m.positions)
+    const fidelity=options.faceFidelity===true
+    const lash=fidelity&&(head?.lashStyle==='none'||options[groomVisibility]?.lash===false)?0:1
+    if(lashShadow)lashShadow.value=lash
+    const dirty=finish.update(options,pigment.update(f,options.hair,brow.density*(1-brow.strength),lash,fidelity),brow)
     return socket.update(head,dirty)
+  }
+  // Export can omit all facial hair while the live preview stays intact.
+  // Evaluate on separate buffers to leave the expression and tint cache alone.
+  function bareTint(){
+    if(!current)return socket.tint.slice()
+    const {frame,options,head}=current
+    const clean={...options,browDensity:0,browFill:0,faceFidelity:true}
+    const base=pigmentation(data.anchor)
+    const accents=createAccents(data.anchor,base)
+    const skin=periocular(data,accents)
+    base.update(frame,clean.hair,0,0,true)
+    accents.update(clean,true,browStyle(clean,frame,head?.brows))
+    skin.update(head,true)
+    return skin.tint
   }
   function dispose(){
     surfaces.dispose();articulate.dispose()
@@ -89,8 +108,9 @@ export function createPortrait(data,closure){
   }
   function previewEyes(look){
     if(!current||!inheritSource(look))return
+    if(look.faceFidelity===true&&look.skin)current.options.skin?.set?.(look.skin)
     for(const key of eyeKeys)current.options[key]=look[key]
     eye.update(current.frame,current.options,current.head)
   }
-  return {group,face,hair:classic,creatorHair:groom.group,tint:socket.tint,update,moveEyes,previewEyes,dispose}
+  return {group,face,hair:classic,creatorHair:groom.group,tint:socket.tint,bareTint,update,moveEyes,previewEyes,dispose}
 }

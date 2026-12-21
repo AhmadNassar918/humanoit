@@ -1,3 +1,4 @@
+import {performanceSettings} from '../head/performance.js'
 import {footMotionInputs} from '../motion/foot-material.js'
 import {attachPack} from '../platform/pack-reader.js'
 import {motionOutfit,usesPortrait} from '../motion/preview-outfit.js'
@@ -69,7 +70,7 @@ export function previewBake(ctx,swap,failed,live=liveRoutine){
     return {...channels,clipName:routines[template].label,fps:clip.fps/clip.stride,loop:true}
   }
   let player,active,faceTimer,liveTemplate,generation=0
-  const identity=()=>JSON.stringify([ctx.s.head,ctx.s.attachments.face?.id])
+  const identity=()=>JSON.stringify([performanceSettings(ctx.s),ctx.s.attachments.face?.id])
   function refreshFace(template){
     clearTimeout(faceTimer)
     if(!player||identity()===active.face)return

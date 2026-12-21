@@ -100,9 +100,11 @@ export function bindDialogs(ctx){
     if(/\.glb$/i.test(file.name))return ctx.chooseGarment(file)
     return ctx.importDocument(file)
   }
-  ctx.customMesh=async (file,example=false)=>{
-    const {customDialog}=await import('./custom-dialog.js')
-    return customDialog(ctx,modal,file,example)
+  ctx.customMesh=async (file,example=false,variant='combined')=>{
+    let module
+    try{module=await import('./custom-dialog.js')}
+    catch(error){return ctx.notify('Custom fitting unavailable. Check the character package in Settings → Packages. '+error.message,true)}
+    return module.customDialog(ctx,modal,file,example,variant)
   }
   ctx.conformMesh=async file=>{
     if(profileOnly){
@@ -243,6 +245,8 @@ export function bindDialogs(ctx){
       main.append(titleRow('Textures'))
       save('Material maps','PNG maps for face and body · UV tiles 1001 and 1002','Layers',send('maps'))
       save('Face textures','Base color, normal, roughness, cavity and occlusion','ScanFace',send('faceMaps'))
+      if(ctx.s.look.faceFidelity===true&&ctx.s.look.fiberOutput!=='none')
+        save('Facial hair curves','Alembic strands and skin bindings in the current pose · ZIP','Waypoints',send('faceCurves'))
     }
     main.append(titleRow('Reference'))
     if(ctx.s.engine==='epic')save('Editable face','Humanoit face settings and precision points','FileJson2',()=>{

@@ -62,7 +62,7 @@ export function projectWorkspace(ctx){
     // imported file's name must never be applied to a reconstructed preset.
     const name=fresh?ctx.origin.state.name:undefined
     const draft={draft:true,engine,preset,fresh,name}
-    if(ctx.origin.study==='footsie')draft.study='footsie'
+    if(['footsie','face-fidelity'].includes(ctx.origin.study))draft.study=ctx.origin.study
     return file?{file,version,updated,engine,folderId}:ctx.saveId?{id:ctx.saveId}:draft
   }
   function remember(){

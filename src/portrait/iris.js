@@ -1,4 +1,5 @@
 import {creatorEyesOn} from './creator-eyes.js'
+import {scleraTint} from './sclera.js'
 import {bakeEye,eyeTile} from './eye-atlas.js'
 import {Color,DataTexture,LinearFilter,LinearMipmapLinearFilter,SRGBColorSpace} from 'three'
 import {defaults} from './complexion.js'
@@ -6,6 +7,32 @@ import {lerp,smooth,sat,random,TAU,bell} from './surface.js'
 
 export const diameter=26.18
 export const irisCentre=side=>[-.37*side,-1.18]
+// Leave the iris in the original planar coordinates. On a sphere, planar
+// sampling stops at the silhouette and repeats the iris on the far side.
+// A tangent-matched curve spreads the outer vessels across the equator.
+export function globeUV(points,origin,curved){
+  const uv=new Float32Array(points.length*2/3)
+  const start=.75,sine=Math.sin(start),cosine=Math.cos(start)
+  for(let k=0,i=0;k<points.length;k+=3,i+=2){
+    const x=(points[k]-origin.x)*1000/diameter,y=(points[k+1]-origin.y)*1000/diameter
+    let scale=1
+    if(curved){
+      const z=(points[k+2]-origin.z)*1000/diameter
+      const radial=Math.hypot(x,y),angle=Math.atan2(radial,z)
+      if(angle>start){
+        if(!radial){uv[i]=1;uv[i+1]=.5;continue}
+        const radius=Math.hypot(radial,z),span=Math.max(.001,.5-radius*sine)
+        const t=angle-start,slope=radius*cosine
+        const rate=slope/span-1/(Math.PI-start)
+        scale=(.5-span+slope*t/(1+rate*t))/radial
+      }
+    }
+    uv[i]=.5+scale*x
+    uv[i+1]=.5+scale*y
+  }
+  return uv
+}
+
 const size=eyeTile,pixels=size/diameter
 const fields=new Map()
 
@@ -155,23 +182,26 @@ export function irisEditor(side){
   map.magFilter=LinearFilter
   map.minFilter=LinearMipmapLinearFilter
   map.anisotropy=4
-  let last,radius,detail
+  let last,radius,detail,usingDetail=false
   function update(look){
     if(creatorEyesOn(look)){
       const eye=look.creatorEyes[side===1?'EyeLeft':'EyeRight']
-      const id=JSON.stringify(eye)
+      const tint=scleraTint(eye.Sclera,look),fidelity=look.faceFidelity===true
+      const id=JSON.stringify([eye,tint,fidelity])
       if(id===last)return radius
       if(!detail){
         detail=new DataTexture(new Uint8Array(size*size*4),size,size)
         detail.name='Iris normal and fibre orientation'
         detail.generateMipmaps=true;detail.magFilter=LinearFilter;detail.minFilter=LinearMipmapLinearFilter
       }
-      if(bakeEye(eye,irisCentre(side),data,detail.image.data)){
+      if(bakeEye(eye,irisCentre(side),data,detail.image.data,tint,fidelity)){
+        usingDetail=true
         map.needsUpdate=true;detail.needsUpdate=true
         last=id
         return radius=6.04*eye.Cornea.Size/.165
       }
     }
+    usingDetail=false
     const {eyeColor=defaults.eyeColor,eyeIris=defaults.eyeIris,eyePupil=defaults.eyePupil,
       eyeRing=defaults.eyeRing,eyeVeins=defaults.eyeVeins,eyeVesselReach=defaults.eyeVesselReach,
       eyeFibres=50,eyeFractal=50,eyeCrypts=50,eyeFurrows=50,eyeRelief=50,eyeRotation=0,eyeSeed=0,
@@ -231,5 +261,5 @@ export function irisEditor(side){
     map.needsUpdate=true
     return radius
   }
-  return {map,update,get normal(){return detail}}
+  return {map,update,get normal(){return usingDetail?detail:null},dispose(){detail?.dispose()}}
 }

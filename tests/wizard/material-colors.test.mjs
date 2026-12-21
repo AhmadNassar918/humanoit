@@ -220,3 +220,69 @@ test('under-lip stubble is independently editable, undoable and resettable',()=>
   restoreTab(ctx.s,before,'Hair','Brows & lashes')
   assert.equal(list(id)[0].value,-1)
 })
+
+test('fidelity eye controls edit one eye without replacing its pattern or the other eye',()=>{
+  const source=checkedPair(defaultEyes)
+  const {ctx,list,set}=fixture({eyeSource:'creator',creatorEyes:source,faceFidelity:true})
+  const before=structuredClone(ctx.s)
+  assert.equal(list('iris.left.Relief')[0].value,1)
+  assert.equal(list('sclera.right.customTint')[0].value,0)
+  assert.throws(()=>set({id:'iris.left.Relief',value:1.4},{id:'pupil.left.Feather',value:1.1}))
+  assert.deepEqual(ctx.s,before)
+  set({id:'iris.left.Relief',value:1.4},{id:'pupil.left.Feather',value:.8},
+    {id:'cornea.left.LimbusSoftness',value:.1},{id:'sclera.left.customTint',value:1},
+    {id:'sclera.left.tint.g',value:133},{id:'sclera.left.TransmissionSpread',value:.14},
+    {id:'iris.left.structural',value:1})
+  const {EyeLeft,EyeRight}=ctx.s.look.creatorEyes
+  assert.deepEqual(EyeRight,source.EyeRight)
+  assert.equal(EyeLeft.Iris.Relief,1.4)
+  assert.equal(EyeLeft.Iris.IrisPattern,source.EyeLeft.Iris.IrisPattern)
+  assert.equal(EyeLeft.Iris.BlendMethod,'Structural')
+  assert.equal(EyeLeft.Pupil.Feather,.8)
+  assert.equal(EyeLeft.Cornea.LimbusSoftness,.1)
+  assert.equal(EyeLeft.Sclera.bUseCustomTint,true)
+  assert.equal(EyeLeft.Sclera.TransmissionSpread,.14)
+  assert.equal(list('sclera.left.tint.g')[0].value,133)
+  assert.deepEqual(ctx.undo,[before])
+})
+
+test('eyes tab reset restores saved gaze overrides independently of a smile',()=>{
+  const {ctx}=fixture({faceFidelity:true})
+  const saved=structuredClone(ctx.s)
+  saved.head.rawExpression={'CTRL_expressions.eyeLookDownR':.34}
+  ctx.s.head.rawExpression={eyeLookRightL:.1,eyeLookLeftR:.15,mouthCornerPullR:.2}
+  restoreTab(ctx.s,saved,'Eyes','Motion',ctx.body.head)
+  assert.deepEqual(ctx.s.head.rawExpression,{'CTRL_expressions.eyeLookDownR':.34,mouthCornerPullR:.2})
+})
+
+test('automation replaces only the targeted gaze axis and honors explicit raw overrides in either order',async()=>{
+  const {writeGaze}=await import('../../src/posing/gaze-target.js')
+  const {expressionMap}=await import('../../src/head/rig.js')
+  for(const order of ['shared','raw-first','raw-last']){
+    const {ctx,set}=fixture({faceFidelity:true})
+    const {head}=ctx.s
+    writeGaze(head,{x:0,y:.1,left:{x:.23,y:.11},right:{x:-.2,y:.09}})
+    head.rawExpression['CTRL_expressions.eyeLookLeftL']=.07
+    head.rawExpression.eyeBlinkR=.31
+    const rig=ctx.body.head
+    rig.expressions=['lookX','lookY'].map(id=>({id,label:id,min:-1,max:1,step:.01,group:'Eyes'}))
+    rig.rawControls=['eyeLookLeftL','eyeLookLeftR','eyeLookRightL','eyeLookRightR',
+      'eyeLookUpL','eyeLookUpR','eyeLookDownL','eyeLookDownR','eyeBlinkR']
+    ctx.model={head:{}}
+    const evaluate=expressionMap({raw:rig.rawControls})
+    ctx.gazeGoal={point:[0,0,.35]}
+    const original=structuredClone(ctx.s)
+    const x={id:'expression.lookX',value:.8}
+    const raw={id:'activation.eyeLookRightL',value:.45}
+    assert.throws(()=>set(x,{...raw,value:1.2}))
+    assert.deepEqual(ctx.s,original)
+    assert.ok(ctx.gazeGoal)
+    set(...(order==='shared'?[x]:order==='raw-first'?[raw,x]:[x,raw]))
+    assert.equal(ctx.gazeGoal,null)
+    const strength=order==='shared' ? .8 : .45
+    assert.deepEqual(evaluate(head).slice(0,9),Float32Array.of(0,0,strength,.8,.11,.09,0,0,.31))
+    assert.deepEqual(ctx.undo,[original])
+    set({id:'expression.lookY',value:-.6})
+    assert.deepEqual(evaluate(head).slice(0,9),Float32Array.of(0,0,strength,.8,0,0,.6,.6,.31))
+  }
+})

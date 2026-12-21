@@ -15,7 +15,7 @@ const groups={
     ['beardSoulPatchDensity','Soul patch density (−1 links to chin)',-1],
     ['beardMustache','Linked mustache coverage',85],['beardMustacheDensity','Mustache density (−1 links to beard)',-1]],
   Lips:[['lipColor','Lip color','#af565f'],['lipLowerColor','Lower lip color','#af565f'],['lipLowerMix','Lower lip mix',0],
-    ['lipTint','Tint',15],['lipGloss','Gloss',28],['lipGradient','Gradient tint',0],['lipFeather','Edge softness',60],
+    ['lipTint','Tint',15],['lipGloss','Gloss',28],['lipWetness','Wet line',40],['lipGradient','Gradient tint',0],['lipFeather','Edge softness',60],
     ['lipScattering','Light at the seam',0],['lipDefinition','Fold definition',0],
     ['lipCorners','Corner fade',55],['lipFine','Lip relief',30],['lipMapStrength','Captured surface',100],['lipBounce','Lift baked lip shadows',0]],
   Nails:[['nailColor','Nail color','#edc5b7'],['nailTint','Polish',18]]
@@ -119,7 +119,7 @@ export function complexionUniforms(){
   const uniforms={
     eyeClosure:{value:new T.Vector2()},dermis:{value:tex},skinFinish:{value:new T.Vector4()},cosmetics:{value:new T.Vector3()},
     enamelTint:{value:new T.Color()},vermilionTint:{value:new T.Color()},lipFinish:{value:new T.Vector4()},lipBounce:{value:0},lipShelfShade:{value:0},
-    lipResponse:{value:new T.Vector2()},lowerLipTint:{value:new T.Color()},lipControls:{value:new T.Vector3()}
+    lipFilm:{value:new T.Vector2()},lipResponse:{value:new T.Vector2()},lowerLipTint:{value:new T.Color()},lipControls:{value:new T.Vector3()}
   }
   function update(look){
     uniforms.skinFinish.value.set(value(look,'skinTexture'),value(look,'skinRoughness'),value(look,'skinFlush'),value(look,'skinFreckles'))
@@ -127,6 +127,7 @@ export function complexionUniforms(){
     uniforms.enamelTint.value.set(look.nailColor??defaults.nailColor)
     uniforms.vermilionTint.value.set(look.lipColor??defaults.lipColor)
     uniforms.lowerLipTint.value.set(look.lipLowerColor??defaults.lipLowerColor)
+    uniforms.lipFilm.value.set(look.faceFidelity===true?1:0,value(look,'lipWetness'))
     uniforms.lipResponse.value.set(value(look,'lipScattering'),value(look,'lipDefinition'))
     uniforms.lipControls.value.set(value(look,'lipLowerMix'),look.lipMap!=null?1:0,value(look,'lipMapStrength'))
     uniforms.lipBounce.value=value(look,'lipBounce')

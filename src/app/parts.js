@@ -17,6 +17,9 @@ import {Color} from 'three'
 import {creatorOn,skinFor} from '../skin/creator.js'
 import {defaults} from '../portrait/complexion.js'
 import {copyDigitValue,restoreKeys,restoreNailPolish} from './reset.js'
+import {faceFidelityStudy} from '../content/face-fidelity.js'
+import {groomBrushPanel} from './groom-brush.js'
+import {fidelitySwitch,fiberPanel} from './fidelity-panel.js'
 import {lashPanel} from './dental-panel.js'
 import {makeupPanel} from './makeup-panel.js'
 import {measurePanel} from './digit-measure.js'
@@ -32,7 +35,7 @@ import {appearanceControls} from '../studio/fabric.js'
 import {moods,defaultKeyElevation,localLights} from '../studio/rig-light.js'
 import {wardrobeItems} from '../wardrobe/index.js'
 import {digitControls,digitPresets} from '../extremities/index.js'
-import {lookFor,poseChoices,poseLabels} from './models.js'
+import {project,lookFor,poseChoices,poseLabels} from './models.js'
 import {transferPose} from './transfer-pose.js'
 const hair=['#161618','#352729','#583c35','#7b4731','#975b3d','#ce9c67','#d7c4a7','#d3d1ca']
 const fabric=['#242431','#474e5d','#755a78','#557777','#294a64','#8c374b','#c89e76','#e5dfd7']
@@ -78,27 +81,38 @@ export function stylePanel(ctx){
   else if(ctx.tab!=='Clothing'&&ctx.s.look.shade!=='studio')panel.append(div('pad',button('View materials',()=>ctx.edit(visible,'commit',{panel:true}),'Eye','secondary fill')))
   if(ctx.sub==='Makeup')return makeupPanel(ctx)
   if(ctx.sub==='Skin'){
-    if(ctx.s.look.shade!=='studio')return panel
-    ctx.skinInspector=skinPanel({
+    if(ctx.s.look.shade!=='studio'){
+      if(epic)panel.append(fidelitySwitch(ctx))
+      return panel
+    }
+    ctx.skinInspector=skinPanel({ctx,
       packages:()=>ctx.preferences('packages'),
       saved:()=>ctx.origin.state.look,resetLabel:()=>ctx.resetLabel,
       stage:ctx.stage,view:ctx.view,read:()=>ctx.s.look,base:()=>ctx.library?.get(ctx.s.preset)?.look?.skin||lookFor(ctx.s.preset,ctx.s.engine).skin,
       focus:id=>ctx.focus(id),onMacro:()=>{if(ctx.isolatedHands)ctx.crop='head'},open:ctx.open,
       change:(fn,phase)=>ctx.edit(s=>{
+        const lastSkin=s.look.skin
         fn(s.look)
         ctx.stage.figure.surface.update(s.look)
+        if(s.look.faceFidelity===true&&s.look.eyeSource==='creator'&&s.look.skin!==lastSkin)
+          ctx.stage.figure.portrait?.previewEyes(s.look)
         ctx.stage.render()
       },phase,{scene:false})
     })
     ctx.watch(ctx.skinInspector.refresh)
     if(creatorOn(ctx.s.look))ctx.skinInspector.root.prepend(info('This project uses a retired skin library. Its original settings are preserved. The preview uses procedural skin.'))
+    if(epic)ctx.skinInspector.root.prepend(fidelitySwitch(ctx))
     return ctx.skinInspector.root
   }
   if(ctx.sub==='Textures'){panel.append(texturePanel(ctx));return panel}
   if(ctx.sub==='Materials'){
-    const groups=groupBy(appearanceControls.filter(c=>c.group!=='Skin'))
+    const groups=groupBy(appearanceControls.filter(c=>c.group!=='Skin'&&(c.id!=='lipWetness'||s.look.faceFidelity===true)))
     for(const [key,list] of Object.entries(groups)){
       if(key==='Beard'&&!epic)continue
+      if(epic&&s.look.faceFidelity===true&&['Brows','Beard'].includes(key)){
+        if(key==='Brows')panel.append(div('pad',button('Edit facial hair',()=>ctx.switchTab('Hair',false,'Brows & lashes'),'Scissors','secondary fill')))
+        continue
+      }
       if(key==='Nails'){
         const fields=creatorOn(s.look)?[...polishControls(ctx,'Fingernail'),...polishControls(ctx)]:polishControls(ctx)
         panel.append(section(ctx,key,fields))
@@ -115,10 +129,27 @@ export function stylePanel(ctx){
   }
   if(ctx.sub==='Hairstyle')return hairPanel(ctx,hair)
   if(ctx.sub==='Brows & lashes'){
-    panel.append(div('pad stack',titleRow('Eyebrows',epic?button('Shape and thickness',()=>{
+    const editShape=()=>{
       Object.assign(precisionState(ctx),{mode:'Regions',region:'Brows'})
       ctx.switchTab('Face',false,'Precision')
-    },'','link'):null),style('browColor','Brow color',hair),
+    }
+    if(epic){
+      const open=()=>ctx.task('Opening stubble study…',async()=>{
+        const state=faceFidelityStudy(project('neutral'))
+        if(!await ctx.replace(state,{newProject:true,tab:'Hair',sub:'Brows & lashes'}))return
+        ctx.origin.study='face-fidelity'
+        ctx.files.remember()
+        ctx.focus('head',false)
+      })
+      const controls=fidelitySwitch(ctx)
+      controls.append(button('Open stubble study',open,'FilePlus2','link','Open an editable portrait in a new project tab'))
+      panel.append(controls)
+    }
+    if(epic&&s.look.faceFidelity===true){
+      panel.append(groomBrushPanel(ctx),...fiberPanel(ctx,hair,editShape),lashPanel(ctx))
+      return panel
+    }
+    panel.append(div('pad stack',titleRow('Eyebrows',epic?button('Shape and thickness',editShape,'','link'):null),style('browColor','Brow color',hair),
       field('browDensity','Density',0,100,68),epic?field('browFill','Brow fill'):null,
       field('browLength','Brow length'),field('browSoftness','Brow softness')),lashPanel(ctx))
     if(epic)panel.append(div('pad stack',titleRow('Facial hair'),

@@ -72,6 +72,16 @@ For stylized proportions, a drawing or a render switch, read `humanoit://styliza
 - Send one small batch to `humanoit_set_controls`. Include each slider's last value as `expected`. A mismatch rejects the whole batch. Re-read and reconsider the edit instead of overwriting a human correction.
 - Repeat the same capture. Check the requested change in all views and check what should have stayed fixed. Use `humanoit_measurements` for physical dimensions. Stop when the goal is met or the next change needs the user's judgment.
 
+## Paint facial hair
+
+Enable `appearance.faceFidelity` with `humanoit_set_controls`. Pause motion and turntable. With editor control and viewport capture permission, call `humanoit_capture` with `{"angle":"current"}` or a single head, eyes or mouth view. Use that PNG's `faceBrush` and measure the path from the top left as fractions of its width and height. For example, call `humanoit_paint_face_hair` after replacing the token and coordinates with those from the capture.
+
+```json
+{"faceBrush":"<faceBrush>","region":"auto","tool":"erase","path":[{"x":0.46,"y":0.72},{"x":0.54,"y":0.72}],"radiusMm":4,"strength":100,"softness":75,"mirror":false,"preview":true}
+```
+
+Preview counts skin hits, including intermediate samples. Check misses and the returned `regions`. Auto selects intersected layers and uses fuzz only when no coarser hair is in the path. To limit the brush, name one region (`beard`, `mustache`, `brows` or `fuzz`). Repeat with `preview:false` to commit one Undo step. Check `rootDelta` (negative for roots removed) and capture again after each edit. Use `restore` to brush back the original density or `humanoit_list_face_groom` followed by `humanoit_clear_face_groom` with `region`, the listed `revision` as `expected` and an optional `index` to remove a single stroke. Omitting `index` clears all strokes in that region.
+
 ## Local face smoothing
 
 For broad roughness, use `humanoit_list_controls` and `humanoit_set_controls` with `smoothing.cheeks`, `smoothing.chin` or `smoothing.forehead` (%). These preserve paint and brush strokes. For neck placement read `neckFit.length` (mm) and `neckFit.width` (%) separately. Check the assembled head in profile.
