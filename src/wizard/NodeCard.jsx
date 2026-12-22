@@ -358,6 +358,8 @@ export function NodeCard({node,state,imageUrl,act,busy,downloadScan,phase=nodePh
   const accepted=phase==='acceptedDraft'
   const review=status==='review'&&active&&!fitting
   const reviewPreviews=review&&id==='previews'
+  const reopen=active&&fitting&&(status==='approved'||status==='done')
+  const rejecting=(review||reopen)&&reject
   const step=id==='head'&&headStep(state)
   const slots=Object.entries(outputs).filter(([slot,image])=>slot!=='template'&&image!==sheet&&!proofSlot(slot))
   const note=scheduleText(state,node,phase)
@@ -472,8 +474,11 @@ export function NodeCard({node,state,imageUrl,act,busy,downloadScan,phase=nodePh
       </div>
       {state.started&&<div className="hw-card-controls">
         {reviewingFit&&<FitDecision title={title} busy={busy} decide={action}/>}
-        {active&&fitting&&(status==='approved'||status==='done')&&<div className="hw-card-decision hw-fit-reopen">
-          <button type="button" className="hw-card-btn" disabled={busy} onClick={()=>action('reject')}>Request changes</button>
+        {/* This replaces Approve in the same place, so a second click on Approve can land here. Never reject on that click. */}
+        {reopen&&<div className="hw-card-decision hw-fit-reopen">
+          {reject?<><span>Explain what needs to change.</span>
+            <button type="button" className="hw-card-btn" onClick={()=>setReject(false)}>Cancel</button>
+          </>:<button type="button" className="hw-card-btn" disabled={busy} onClick={()=>setReject(true)}>Request changes</button>}
         </div>}
         {reviewPreviews&&!reject&&<p className="hw-review-note">{state.tripo?'Approval starts one paid Tripo head scan with your paired assistant.':'Approval unlocks Body, Head, Hair and Clothing.'}</p>}
         {review&&<div className={'hw-card-decision'+(reviewPreviews&&!reject?' hw-review-actions':'')}>
@@ -485,10 +490,10 @@ export function NodeCard({node,state,imageUrl,act,busy,downloadScan,phase=nodePh
               <Check size={14}/>{reviewPreviews?'Approve 10 views':id==='result'?'Approve character':'Approve'}</button>
           </>}
         </div>}
-        <Composer placeholder={review&&reject?'Describe the changes you want…':
+        <Composer placeholder={rejecting?'Describe the changes you want…':
             phase==='rejected'?'Add feedback for the next fit…':'Message the agent…'}
-            requireText={review&&reject} disabled={busy} submitLabel={review&&reject?(reviewPreviews?'Send request':'Reject'):'Send'}
-            onSubmit={({text,files})=>act({type:review&&reject?'reject':'message',nodeId:id,text,files})}/>
+            requireText={rejecting} disabled={busy} submitLabel={rejecting?(reviewPreviews?'Send request':'Reject'):'Send'}
+            onSubmit={({text,files})=>act({type:rejecting?'reject':'message',nodeId:id,text,files,...(rejecting&&reopen&&{reviewImage:outputs['review-sheet']})})}/>
       </div>}
     </>}
     {viewer&&<Viewer {...viewer} imageUrl={imageUrl} close={()=>setViewer(null)} reviewImage={reviewingFit?sheet:draft}>
