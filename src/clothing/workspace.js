@@ -154,7 +154,7 @@ export function clothingWorkspace(ctx){
     }catch(e){
       if(job.controller.signal.aborted||e.name==='AbortError')return {status:'cancelled'}
       ctx.notify(e.message||'Could not bake this garment.',true)
-      return {status:'error'}
+      return {status:'error',reason:e.message}
     }finally{
       request?.signal.removeEventListener('abort',abort)
       if(bake===job){

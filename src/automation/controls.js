@@ -6,6 +6,7 @@ import {measureExtremity} from '../extremities/measure.js'
 import {measurementReport} from '../app/measurement-report.js'
 import {controlCatalog,listControls,setControls} from './controls-catalog.js'
 import {readPreview,setPreview} from './preview.js'
+import {rememberBrushView} from './face-groom.js'
 import {CommandError} from './errors.js'
 
 // A brush point uses the very same projection and framing as its PNG.
@@ -95,10 +96,13 @@ export function projectionKey(camera,width,height){
 
 export function capture(ctx,args,verify){
   const {width,height}=args
-  let canvas,cameraKey
+  let canvas,cameraKey,brushCamera
   captureViews(ctx,args,(i,n)=>{
     const frame=photo(ctx)
     verify?.(frame)
+    if(!verify&&n===1&&ctx.s.engine==='epic'&&ctx.s.look.faceFidelity&&ctx.model?.head&&
+      (args.angle==='current'||['head','eyes','mouth'].includes(args.focus)))
+      brushCamera=ctx.stage.camera.clone()
     if(args.angle==='current'){
       // The stage updates orthographic extents during rendering.
       cameraKey=projectionKey(ctx.stage.camera,width,height)
@@ -117,7 +121,8 @@ export function capture(ctx,args,verify){
   })
   const data=canvas.toDataURL('image/png').split(',')[1]
   if(!data)throw new CommandError('PNG capture failed. Try a smaller size.')
-  return {...args,...(cameraKey&&{cameraKey}),image:{mimeType:'image/png',data}}
+  const faceBrush=brushCamera&&rememberBrushView(ctx,brushCamera,args)
+  return {...args,...(faceBrush&&{faceBrush}),...(cameraKey&&{cameraKey}),image:{mimeType:'image/png',data}}
 }
 
 // Share the Measure panel's neutral sections without exposing attachments,

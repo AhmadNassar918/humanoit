@@ -3,13 +3,22 @@ import {projectStore} from '../app/project-catalog.js'
 import {isRigged} from '../rig/modes.js'
 import {validAsset} from '../platform/project-file.js'
 
-export async function run(ctx,name,args,{signal,progress}){
+export async function run(ctx,name,args,{signal,progress,guard}){
   signal.throwIfAborted()
   if(!projectStore||projectStore.connected===false)
-    throw new CommandError('Choose and authorize a Projects folder in Open or Save As.')
+    throw new CommandError('Choose and authorize a Projects folder in Open or Save As, or set HUMANOIT_PROJECTS for Companion.')
   const folderId=projectStore.id
   const current=()=>ctx.origin.folderId===folderId?ctx.origin.file??null:null
   switch(name){
+    case 'humanoit_import_beard_fit':{
+      const {importBeard}=await import('./import-beard.js')
+      const {groomRevision,forgetBrushView}=await import('./face-groom.js')
+      guard()
+      if(ctx.s.engine!=='epic'||!ctx.body?.head||!ctx.model?.head)throw new CommandError('Choose a character with a fitted face.')
+      const result=await importBeard(ctx,args,guard,groomRevision)
+      if(result.applied)forgetBrushView(ctx)
+      return result
+    }
     case 'humanoit_list_projects':{
       const rows=await projectStore.list()
       const start=args.offset??0,end=start+100
@@ -54,11 +63,19 @@ export async function run(ctx,name,args,{signal,progress}){
   }
 }
 
-async function exportGlb(ctx,{preset,name,textureSize=ctx.resolution},folderId,signal,progress){
+async function exportGlb(ctx,{preset,name,textureSize=ctx.resolution,boneNames},folderId,signal,progress){
   if(preset!=='rigged'&&ctx.s.engine!=='epic')
     throw new CommandError('This character supports the rigged preset only.')
   if(preset==='animation'&&!isRigged(ctx.s))
     throw new CommandError('Build the animation rig in Pose → Rigging first.')
+  const {pendingExportTerms}=await import('../app/download.js')
+  signal.throwIfAborted()
+  const terms=pendingExportTerms(ctx,preset==='rigged'?'glb':preset)
+  if(terms.length){
+    // Show the first notice without waiting, so MCP can report the blocker immediately.
+    terms[0]()
+    throw new CommandError(`Accept the ${terms.map(term=>term.title).join(' and ')} in the editor, then retry.`)
+  }
   const result=await ctx.task('Preparing GLB export…',async()=>{
     const {exportAsset}=await import('../app/export.js')
     signal.throwIfAborted()
@@ -76,7 +93,7 @@ async function exportGlb(ctx,{preset,name,textureSize=ctx.resolution},folderId,s
         if(saved.file!==file||!saved.version)throw Error('Could not verify GLB.')
         ctx.notify('Exported '+file+' to Projects.')
         return {file,bytes:bytes.byteLength,preset,textureSize}
-      })
+      },{names:boneNames})
     }catch(error){
       if(error instanceof CommandError)return error
       if(error.status===409)return new CommandError('Choose a new export name. Existing files are never replaced.')
