@@ -36,7 +36,10 @@ onmessage=async({data:{file,base,points,doc,turn,direct,fitBite,review,verify,fr
     if(direct)await head.enableCreator()
     const positions=doc.restPositions??(doc.previewBody==='asian'?await previewBody(data):data.anchor)
     const offset=frozen?.offset??headOffset(positions,data.anchor)
-    const pose=settings=>inHeadFrame(head.apply({positions},settings).positions,offset)
+    const fidelity=doc.look?.faceFidelity===true
+    // Measurements must include the current relief. A new fit starts clean.
+    if(fidelity&&!verify)doc.head={...doc.head,hfVariant:0}
+    const pose=settings=>inHeadFrame(head.apply({positions},fidelity?{...settings,faceFidelity:true}:settings).positions,offset)
     // Registration is read-only. Keep the decoded mesh available for a
     // corrected mark. Once targetSurface runs the original is consumed.
     const current=pose(doc.head)

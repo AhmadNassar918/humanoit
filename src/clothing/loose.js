@@ -1,5 +1,6 @@
 import {clearLap} from './seated-pleats.js'
-import {restFit} from './rest-fit.js'
+import {shoeClearance} from './trousers.js'
+import {restFit,samePose} from './rest-fit.js'
 import {BufferAttribute,BufferGeometry,DynamicDrawUsage,Group,LineBasicMaterial,LineSegments,Mesh,Vector3} from 'three'
 import {displayMesh} from './loose-surface.js'
 import {normals} from '../math/mesh.js'
@@ -152,7 +153,7 @@ export function createLoose(body,item,frame,{refresh,layer=0,identity}={}){
   const pins=new Map()
   let pattern,cloth,draw,anchors,rest,cut,physical,pose,version,disposed=false
   let cutId,design,bands,applied,delta,awake=0,held=null,dirty=false,lastLayers=[],overlay='',highlight=null
-  const shapeKey=()=>JSON.stringify([item.pattern,item.regions.whole.fit,layer,!!frame.seated])
+  const shapeKey=()=>JSON.stringify([item.pattern,item.regions.whole.fit,layer,!!frame.seated,item.pattern.trousers&&!body.dynamicPreview?Array.from(frame.joints):null])
   function wake(){
     awake=.9
     dirty=true
@@ -203,7 +204,8 @@ export function createLoose(body,item,frame,{refresh,layer=0,identity}={}){
       if(!dt)wake()
     }
     const settings=body.dynamicPreview?null:drapeKey(cutId,item,design,bands)
-    const record=body.dynamicPreview?null:still.choose(item.drape,settings,frame.rotations,anchors.length,rest)
+    let record=body.dynamicPreview?null:still.choose(item.drape,settings,frame.rotations,anchors.length,rest)
+    if(item.pattern.trousers&&record&&(record.key!==settings||!samePose(record.rotations,frame.rotations)))record=null
     if(record!==applied){
       applied=record
       delta=record?readDrape(record):null
@@ -244,11 +246,13 @@ export function createLoose(body,item,frame,{refresh,layer=0,identity}={}){
     const rotations=frame.rotations.slice(),extra=[...pins.keys()]
     const positions=base.slice()
     for(const [i,target] of pins)positions.set(target,3*i)
+    const shoe=item.pattern.trousers?.shoe
+    const collision=shoe?shoeClearance(body,frame,shoe):frame.positions
     return {key,base,rotations,
       valid:()=>!disposed&&key===drapeKey(cutId,item,design,bands)&&record===item.drape&&!held&&
         extra.length===pins.size&&extra.every(i=>pins.has(i))&&
         rotations.every((v,i)=>Math.abs(v-frame.rotations[i])<1e-5),
-      input:garmentInput(body,[frame.positions],[{pattern,item,poses:[positions],extra}])}
+      input:garmentInput(body,[collision],[{pattern,item,poses:[positions],extra}])}
   }
 
   function pick(hit){

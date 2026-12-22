@@ -2,6 +2,7 @@ import {ShapeUtils,Vector2} from 'three'
 import {bindTacks,edgeSample} from './pattern-tacks.js'
 import {pleatedMesh} from './pattern-pleats.js'
 import {gatherSeams} from './pattern-gathers.js'
+import {finishTrousers} from './trousers.js'
 import {seamTable} from './pattern-weld.js'
 import {arcSamples,sampleEdge,edgeLength,panelSpacing,seamIntervals,validatePattern} from './pattern.js'
 import {arrangement,attachAnchors} from './pattern-fit.js'
@@ -61,7 +62,7 @@ function boundaries(pattern){
 // Ear clipping provides an initial constrained triangulation of arbitrary
 // concave outlines. Insert triangular lattice points, legalizing only interior
 // edges. A boundary half-edge has no reverse and can never be flipped.
-function triangulate(points,spacing,pins,marks){
+function triangulate(points,spacing,pins,marks,press){
   const boundary=points.length
   if(boundary>10000)limit()
   const half=new Map()
@@ -218,6 +219,12 @@ function triangulate(points,spacing,pins,marks){
     let passed=0
     for(let col=1;x0+col*dx<x1+dx;col++){
       const p={x:x0+(col-.5*(row%2))*dx,y}
+      // Align a lattice column with the ironed grain line. Use a regular
+      // grid in its immediate vicinity so every hinge has two clean wings.
+      if(press!=null){
+        const col=Math.round((p.x-press)/dx)
+        if(Math.abs(col)<=1)p.x=press+col*dx
+      }
       while(passed<crossings.length&&crossings[passed]<=p.x)passed++
       if(clear(p,(crossings.length-passed)%2===1))place(p)
     }
@@ -276,7 +283,8 @@ export function meshPattern(pattern,options={}){
     }
     const boundary=points.length
     const pinned=pattern.pins.filter(p=>p.panel===panel.id),marks=tackPoints.filter(p=>p.panel===panel.id)
-    const tri=triangulate(points,panelSpacing(pattern,panel),pinned,marks)
+    const crease=pattern.trousers?.press&&/^(front|back)(Left|Right)$/.test(panel.id)
+    const tri=triangulate(points,panelSpacing(pattern,panel),pinned,marks,crease?panel.layout?.x:null)
     if(points.length+offset>64000)limit()
     if(gathers.length)draft.push(...points)
     pinned.forEach((_,i)=>pins.add(offset+tri.ids[i]))
@@ -317,6 +325,7 @@ export function meshPattern(pattern,options={}){
     seams,seamPairs,pins:[...pins],pinnedElastic,elastic,panelIds:Uint16Array.from(panelIds),groups}
   bindTacks(pattern,mesh,vertices)
   if(gathers.length)gatherSeams(mesh,draft,pairs,gathers)
+  if(pattern.trousers&&options.frame?.joints&&options.body)finishTrousers(mesh,pattern,options)
   mesh.anchors=attachAnchors(mesh,options.body,options.frame)
   return mesh
 }

@@ -6,7 +6,7 @@ const styles=['default',...lashTypes]
 const labels={UpperLength:'Upper length',LowerLength:'Lower length',FibreWidth:'Thickness',
   Curl:'Curl',Fan:'Outer sweep',Clumping:'Clumping',Melanin:'Melanin',Redness:'Redness',Roughness:'Roughness'}
 
-export function lashControls(add,{head,look},changes=[]){
+export function lashControls(add,{head,look},changes=[],fidelity=look.faceFidelity===true){
   const get=()=>look.creatorLashes??lashDefaults
   function write(data){
     look.creatorLashes={...get(),...data}
@@ -22,8 +22,9 @@ export function lashControls(add,{head,look},changes=[]){
   })
   add('lashes','Eyelashes',{id:'grooms',label:'Enable grooms on named lashes',min:0,max:1},
     +get().bEnableGrooms,v=>write({bEnableGrooms:!!v}),false)
-  for(const [id,label] of Object.entries(labels)){
-    add('lashes','Eyelashes',{id,label,min:0,max:1,step:.001},get()[id],v=>write({[id]:Math.fround(v)}),false)
+  const fields=fidelity?{...labels,Lightness:'Lightness',SaltAndPepper:'White hairs'}:labels
+  for(const [id,label] of Object.entries(fields)){
+    add('lashes','Eyelashes',{id,label,min:0,max:1,step:.001},get()[id]??lashDefaults[id],v=>write({[id]:Math.fround(v)}),false)
   }
   const tint=new Color(...get().DyeColor).convertLinearToSRGB()
   for(const [index,id] of ['r','g','b'].entries()){
