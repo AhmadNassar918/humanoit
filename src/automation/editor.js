@@ -8,6 +8,7 @@ const handlers={
   controls:()=>import('./controls.js'),
   files:()=>import('./files.js'),
   wizard:()=>import('./wizard.js'),
+  faceGroom:()=>import('./face-groom.js'),
   groom:()=>import('./groom.js'),
   outfit:()=>import('./outfit.js'),
   garmentMaps:()=>import('./garment-maps.js'),
@@ -103,5 +104,6 @@ export function runEditorCommand(ctx,access,name,input,options={}){
   return state.parse({access,panel:ctx.tab,engine:ctx.s.engine,busy:!!reason,hairColor:hair(),
     ...(reason&&{busyReason:reason}),
     ...(access==='control'&&{files:!!options.files,capture:!!options.capture}),
+    ...(ctx.files?.projectsAccess&&{projects:ctx.files.projectsAccess}),
     garments:items().map(item=>({id:item.id,color:item.regions.whole.material.color}))})
 }
