@@ -31,6 +31,7 @@ export function validateGroom(g,hasWig,{project=false}={}){
   check(g&&typeof g.cut==='string'&&(knownCut(g.cut)||project&&retiredCut(g.cut)))
   check(g.strandOnly===undefined||typeof g.strandOnly==='boolean')
   if(g.strandOnly)check(g.cut==='custom'&&g.pending===false)
+  check(g.source===undefined||g.source==='authored'&&g.strandOnly===true)
   for(const key of ['endHeight','edgeHeight','tipVariation'])if(g[key]!==undefined)
     check(g.strandOnly&&Number.isInteger(g[key])&&(key==='tipVariation'?num(g[key],0,15):num(g[key],500,1750)))
   check(Number.isInteger(g.density)&&num(g.density,1,20000))
