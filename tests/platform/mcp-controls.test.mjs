@@ -377,6 +377,29 @@ test('head pitch edits use the posture axis, preserve other rotations and respec
   assert.throws(()=>call('set_controls',{changes}),/locked/)
 })
 
+test('leg pose batches keep other axes and respect playback locks',()=>{
+  const {ctx,call}=editor()
+  ctx.s.angles={thigh_l:[1,2,3]}
+  const ids=['pose.thigh_l.y','pose.thigh_r.y','pose.calf_l.z','pose.foot_r.x']
+  const changes=ids.map((id,i)=>({id,value:[-4,4,2,1][i]}))
+  assert.ok(call('list_controls',{ids}).controls.every(c=>c.group.startsWith('Leg pose')))
+  call('set_controls',{changes})
+  assert.deepEqual(ctx.s.angles,{thigh_l:[1,-4,3],thigh_r:[0,4,0],calf_l:[0,0,2],foot_r:[1,0,0]})
+  assert.equal(ctx.undo.length,1)
+  ctx.motion={active:true}
+  assert.throws(()=>call('set_controls',{changes}),/locked/)
+})
+
+test('face map layering appears only with a face map and clamps to its range',()=>{
+  const {ctx,call}=editor()
+  const ids=['appearance.mapFaceDetail']
+  assert.throws(()=>call('list_controls',{ids}))
+  ctx.s.attachments={mapFaceNormal:{id:'a'}}
+  assert.equal(call('list_controls',{ids}).controls[0].value,0)
+  call('set_controls',{changes:[{id:ids[0],value:60}]})
+  assert.equal(ctx.s.look.mapFaceDetail,60)
+  assert.throws(()=>call('set_controls',{changes:[{id:ids[0],value:140}]}))
+})
 test('arm pose batches keep other axes, respect locks and label manual target edits as pins',()=>{
   const {ctx,call}=editor()
   ctx.s.angles={upperarm_l:[1,2,3]}

@@ -83,6 +83,7 @@ export function createOverrides(){
   for(let i=0;i<2;i++)uniforms['custom'+tiles[i]]={value:new T.Vector4(0,0,0,0)}
   uniforms.customAO={value:new T.Vector2()}
   uniforms.customGreen={value:1}
+  uniforms.customFaceDetail={value:0}
   uniforms.customMaskIndex={value:0}
   const layers=createLayers(),posed=posedMaps()
   Object.assign(uniforms,layers.uniforms,posed.uniforms)
@@ -159,6 +160,7 @@ export function createOverrides(){
     }
     layers.update(strength('Body'),footMap)
     uniforms.customGreen.value=look.textureDirectX?-1:1
+    uniforms.customFaceDetail.value=enabled?T.MathUtils.clamp((look.mapFaceDetail??0)/100,0,1):0
   }
   return {restore,update,dispose,uniforms,posed,
     get pending(){return pending},
@@ -172,10 +174,11 @@ uniform highp sampler2DArray customRelief;
 uniform float customMaskIndex;
 uniform vec4 customFace,customBody;
 uniform vec2 customAO;
-uniform float customGreen;
+uniform float customGreen,customFaceDetail;
 struct CustomChannels {
   vec4 bodySlope;
   float normalAmount;
+  float detailOver;
   vec3 ts;
   float clothNormal;
   vec3 clothDirection;
@@ -192,6 +195,7 @@ CustomChannels applyMaps(inout vec3 color,inout float roughness,inout float cavi
   c.clothNormal=0.;
   c.clothDirection=c.ts;
   c.normalAmount=flags.y;
+  c.detailOver=customFaceDetail*(1.-body);
   if(flags.x>0.)color=mix(color,texture2D(customAlbedo,vTileUV).rgb,flags.x);
   if(flags.y>0.){
     vec3 ts=texture(customRelief,vec3(vTileUV.x,1.-vTileUV.y,0.)).xyz*2.-1.;
@@ -206,7 +210,10 @@ CustomChannels applyMaps(inout vec3 color,inout float roughness,inout float cavi
   }
   return c;
 }
-vec3 blendSurfaceNormal(vec3 procedural,vec3 mapped,vec3 garment,CustomChannels c,float skin,float cloth){
+// A custom map holds the resting face. Layer pores and moving folds over it
+// on request, measured from the smooth normal, instead of replacing them.
+vec3 blendSurfaceNormal(vec3 procedural,vec3 mapped,vec3 garment,vec3 smoothNormal,CustomChannels c,float skin,float cloth){
+  mapped=normalize(mapped+(procedural-smoothNormal)*c.detailOver);
   vec3 surface=mix(procedural,mapped,c.normalAmount*skin);
   return normalize(mix(surface,garment,c.clothNormal*cloth));
 }
@@ -226,6 +233,7 @@ vec3 mapNormal(vec3 dx,vec3 dy,inout vec3 origin,vec3 procedural,CustomChannels 
   procedural=normalize(procedural+broad+t*c.bodySlope.z+ortho*c.bodySlope.w);
   vec3 detail=normalize(t*c.ts.x+ortho*c.ts.y+origin*c.ts.z);
   vec3 garment=normalize(mat3(t,ortho,origin)*c.clothDirection);
+  vec3 smoothNormal=normalize(origin+broad);
   origin=normalize(origin+broad*(1.-mixAmount));
-  return blendSurfaceNormal(procedural,detail,garment,c,skin,cloth);
+  return blendSurfaceNormal(procedural,detail,garment,smoothNormal,c,skin,cloth);
 }`

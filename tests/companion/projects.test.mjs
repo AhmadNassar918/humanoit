@@ -11,7 +11,8 @@ import {companionProjects,projectsRoute} from '../../src/platform/web/companion-
 import {createProjectStore} from '../../src/platform/web/project-store.js'
 
 const editor='https://editor.test'
-const bundle=name=>zipSync({'project.json':strToU8(JSON.stringify({preset:'asian',name}))})
+// A fixed date keeps two archives of the same project identical on a slow machine.
+const bundle=name=>zipSync({'project.json':strToU8(JSON.stringify({preset:'asian',name}))},{mtime:'2026-01-01'})
 
 async function start(t,serve=true){
   const dir=await mkdtemp(join(tmpdir(),'humanoit-projects-')),folder=join(dir,'Shared')

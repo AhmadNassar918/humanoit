@@ -151,7 +151,7 @@ export function bakeOutfit(stage,geometry,resolution=2048,{tile=null,onGroom,pro
           float x=u/max(dot(dx,t),.000001);
           float y=(v-dot(dy,t)*x)/max(dot(dy,b),.000001);
           vec3 result=normalize(vec3(clamp(-vec2(x,y),vec2(-1.4),vec2(1.4)),1.));
-          result=blendSurfaceNormal(result,s.mapped.ts,s.mapped.clothDirection,s.mapped,skin,s.cloth*(1.-clayMode));
+          result=blendSurfaceNormal(result,s.mapped.ts,s.mapped.clothDirection,vec3(0.,0.,1.),s.mapped,skin,s.cloth*(1.-clayMode));
           gl_FragColor=vec4(result*.5+.5,1.);
           if(bakeOutput==7)gl_FragColor=vec4(result.xy*.5+.5,clamp(s.skinRough,.1,1.),s.motionMask);
         }
