@@ -15,10 +15,11 @@ npm run dev
 `npm run setup:local` does these steps:
 
 1. It asks for the directory. The default is the value in `.env.local`, or `~/Humanoit`.
-2. It downloads the manifest from `https://humanoit.dev/character/manifest.json`.
-3. It downloads each file that the manifest lists and checks its SHA-256 hash and size. A file that fails the check is not saved.
-4. It writes `sha256.json` and `manifest.json`. The editor needs these two files.
-5. It sets `HUMANOIT_PREVIEW_HOME` in `.env.local`. Git ignores this file.
+2. It shows a link to the [publisher terms](https://www.unrealengine.com/eula/unrealengine) and asks you to agree. The files include MetaHuman data from Epic Games. It downloads nothing until you agree.
+3. It downloads the manifest from `https://humanoit.dev/character/manifest.json`.
+4. It downloads each file that the manifest lists and checks its SHA-256 hash and size. A file that fails the check is not saved.
+5. It writes `sha256.json` and `manifest.json`. The editor needs these two files.
+6. It sets `HUMANOIT_PREVIEW_HOME` in `.env.local`. Git ignores this file.
 
 The files come from `humanoit.dev`, the same source that the hosted editor uses. The download is about 83 MB. Run the command again at any time. It keeps each file that has a valid hash and downloads only the files that are missing or changed.
 
@@ -28,7 +29,8 @@ The files come from `humanoit.dev`, the same source that the hosted editor uses.
 |---|---|
 | `--home <directory>` | Use this directory. The command does not ask. |
 | `--source <url>` | Download from this URL instead of `https://humanoit.dev/character`. |
-| `--yes` | Accept the default directory. The command does not ask. |
+| `--yes` | Accept the default directory. The command does not ask for it. This does not accept the terms. |
+| `--accept-terms` | Confirm that you reviewed and accept the publisher terms. Use this for scripted runs. |
 
 The directory must be outside the checkout. Its parent directory must exist.
 
@@ -49,6 +51,7 @@ The editor rejects `CharacterRuntime` and `Materials` if they hold extra files. 
 
 | Message | Cause | Action |
 |---|---|---|
+| `Review the terms, then run again with --accept-terms` | The command cannot ask because it has no terminal. | Review the terms. Then add `--accept-terms`. |
 | `Unexpected model inventory` | `CharacterRuntime` has a missing or extra file. | Run `npm run setup:local` again. Remove each extra file that the command reports. |
 | `Unexpected material inventory` | `Materials` has a missing or extra file. | Do the same action. |
 | `ENOENT ... realpath` | `HUMANOIT_PREVIEW_HOME` points to a folder that does not exist. | Run `npm run setup:local`. |

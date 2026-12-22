@@ -10,6 +10,7 @@ import {fileURLToPath} from 'node:url'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
 const defaultSource='https://humanoit.dev/character'
+const terms='https://www.unrealengine.com/eula/unrealengine'
 const models=['model.json','calibration.bin','body.student','face.student','skinning.student','pose.student','detail.student']
 const isMaterial=name=>name==='foot.gz'||name==='lining.bin'||/^makeup-[A-Za-z0-9]+\.gz$/.test(name)
 const sha256=bytes=>createHash('sha256').update(bytes).digest('hex')
@@ -19,11 +20,22 @@ export function parseArgs(args){
   for(let i=0;i<args.length;i++){
     const arg=args[i]
     if(arg==='--yes')out.yes=true
+    else if(arg==='--accept-terms')out.acceptTerms=true
     else if(arg==='--home'||arg==='--source')out[arg.slice(2)]=args[++i]
     else if(arg.startsWith('--home=')||arg.startsWith('--source='))out[arg.slice(2,arg.indexOf('='))]=arg.slice(arg.indexOf('=')+1)
-    else throw Error('Unknown option '+arg+'. Use --home <directory>, --source <url> or --yes.')
+    else throw Error('Unknown option '+arg+'. Use --home <directory>, --source <url>, --yes or --accept-terms.')
   }
   return out
+}
+
+// Choosing a directory is not agreement. Only a typed answer or the explicit
+// flag lets the first request leave this computer.
+export async function confirmTerms({accepted=false,ask,log=console.log}){
+  log('The character files include MetaHuman data from Epic Games. Review the publisher terms before downloading:\n'+terms)
+  if(accepted)return
+  if(!ask)throw Error('Review the terms, then run again with --accept-terms. Nothing was downloaded.')
+  const answer=await ask('Type "I agree" to accept these terms and download: ')
+  if(answer.trim().toLowerCase()!=='i agree')throw Error('The terms were not accepted. Nothing was downloaded.')
 }
 
 export function setEnvValue(text,key,value){
@@ -112,6 +124,14 @@ async function currentHome(){
   return text.match(/^HUMANOIT_PREVIEW_HOME=(.+)$/m)?.[1]
 }
 
+async function question(text){
+  const rl=createInterface({input:process.stdin,output:process.stdout})
+  // Closing the input is a refusal, not a silent exit.
+  const closed=new Promise(done=>rl.once('close',()=>done('')))
+  try{return await Promise.race([rl.question(text),closed])}
+  finally{rl.close()}
+}
+
 async function main(){
   const args=parseArgs(process.argv.slice(2))
   const source=(args.source||defaultSource).replace(/\/$/,'')
@@ -119,11 +139,7 @@ async function main(){
   if(!home){
     const fallback=await currentHome()||join(homedir(),'Humanoit')
     if(args.yes)home=fallback
-    else{
-      const rl=createInterface({input:process.stdin,output:process.stdout})
-      home=(await rl.question('Private asset directory ['+fallback+']: ')).trim()||fallback
-      rl.close()
-    }
+    else home=(await question('Private asset directory ['+fallback+']: ')).trim()||fallback
   }
   home=resolve(home.replace(/^~(?=\/|$)/,homedir()))
   const parent=await stat(resolve(home,'..')).catch(()=>null)
@@ -132,6 +148,7 @@ async function main(){
   home=join(await realpath(resolve(home,'..')),basename(home))
   if(insideCheckout(home,await realpath(root)))throw Error('Choose a directory outside the checkout: '+home)
   console.log('Source: '+source+'\nTarget: '+home)
+  await confirmTerms({accepted:args.acceptTerms,ask:process.stdin.isTTY?question:null})
   await install({home,source})
   await writeEnv(home)
   console.log('\nSet HUMANOIT_PREVIEW_HOME in .env.local.\nDONE. Run: npm run dev')

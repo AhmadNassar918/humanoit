@@ -4,7 +4,9 @@ import {createHash} from 'node:crypto'
 import {mkdtemp,readFile,readdir,realpath,rm,writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {insideCheckout,install,parseArgs,plan,setEnvValue} from '../../scripts/local-setup.mjs'
+import {spawnSync} from 'node:child_process'
+import {fileURLToPath} from 'node:url'
+import {confirmTerms,insideCheckout,install,parseArgs,plan,setEnvValue} from '../../scripts/local-setup.mjs'
 import {loadIsolated} from '../../scripts/character-runtime/isolated.mjs'
 import {mountMaterials} from '../../scripts/character-runtime/material-routes.mjs'
 import {maskNames} from '../../src/portrait/mask-source.js'
@@ -103,6 +105,30 @@ test('setEnvValue replaces or appends one key and keeps other lines',()=>{
 test('parseArgs reads the options and rejects unknown ones',()=>{
   assert.deepEqual(parseArgs(['--home','/h','--source=https://x','--yes']),{home:'/h',source:'https://x',yes:true})
   assert.throws(()=>parseArgs(['--force']),/Unknown option/)
+})
+
+test('the terms need a typed agreement or the explicit flag',async()=>{
+  const seen=[],log=text=>seen.push(text)
+  await confirmTerms({ask:async()=>' I Agree ',log})
+  await confirmTerms({accepted:true,ask:()=>assert.fail('asked'),log})
+  assert.equal(seen.length,2)
+  assert.ok(seen.every(text=>text.includes('https://www.unrealengine.com/eula/unrealengine')))
+  for(const answer of ['','y','yes','no'])
+    await assert.rejects(confirmTerms({ask:async()=>answer,log}),/not accepted/)
+  await assert.rejects(confirmTerms({log}),/--accept-terms/)
+  assert.equal(parseArgs(['--yes']).acceptTerms,undefined)
+  assert.equal(parseArgs(['--accept-terms']).acceptTerms,true)
+})
+
+test('an unattended run with --yes stops before any request or file',async t=>{
+  const home=await mkdtemp(join(await realpath(tmpdir()),'humanoit-setup-'))
+  t.after(()=>rm(home,{recursive:true,force:true}))
+  const script=fileURLToPath(new URL('../../scripts/local-setup.mjs',import.meta.url))
+  // An unreachable source would report a download error if it were requested.
+  const run=spawnSync(process.execPath,[script,'--yes','--home',home,'--source','http://127.0.0.1:9/character'],{encoding:'utf8',input:''})
+  assert.equal(run.status,1)
+  assert.match(run.stderr,/--accept-terms/)
+  assert.deepEqual(await readdir(home),[])
 })
 
 test('plan ignores a name field in a manifest entry',()=>{
