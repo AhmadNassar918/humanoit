@@ -4,6 +4,8 @@ import {sanitizeBakeReason} from '../../src/automation/bake-reason.js'
 
 test('plain solver prose passes through, collapsed and bounded',()=>{
   assert.equal(sanitizeBakeReason('Unstable NeDO result at step 222'),'Unstable NeDO result at step 222')
+  const detailed='Unstable NeDO result at step 222, largest displacement 25000 mm, 1 of 4 vertices lost'
+  assert.equal(sanitizeBakeReason(detailed),detailed)
   assert.equal(sanitizeBakeReason('NeDO returned an unstable drape.'),'NeDO returned an unstable drape.')
   assert.equal(sanitizeBakeReason('The local cloth bake timed out.'),'The local cloth bake timed out.')
   assert.equal(sanitizeBakeReason('  line one\nline   two  '),'line one line two')
