@@ -67,7 +67,7 @@ test('a tangent landmark resolves a flat scan without changing the held-out spli
     include:key=>key==='eyeWidth',iterations:4,smooth:false}
   const baseline=fitSurface(args)
   const vertex=cols*42+25
-  const result=fitSurface({...args,landmarks:[{vertex,direction:[1,0,0],targetMm:[2,0,0],weight:25}]})
+  const result=fitSurface({...args,axisLandmarks:[{vertex,direction:[1,0,0],targetMm:[2,0,0],weight:25}]})
   assert.equal(baseline.report.changes.eyeWidth,undefined)
   assert.ok(Math.abs(pose(result.head)[vertex*3]*1000-2)<.1)
   assert.equal(result.report.samples,baseline.report.samples)

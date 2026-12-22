@@ -43,12 +43,12 @@ export function fitSamples(data,start,nearest){
   return {candidates,samples,excludedSamples:candidates.length-samples.length}
 }
 
-// Each optional landmark specifies a head vertex, targetMm in point()'s
+// Each optional axis landmark specifies a head vertex, targetMm in point()'s
 // registered frame and a direction in that frame. Repeat a vertex for
 // multiple measured axes. weight and scaleMm tune confidence and falloff.
 export function fitSurface({data,pose,head,bvh,rig,iterations=12,split=true,fitBite=false,
-  include=()=>true,onStep=()=>{},penalty=.002,smooth=true,landmarks=[]}){
-  const addLandmarks=landmarkTerms(landmarks)
+  include=()=>true,onStep=()=>{},penalty=.002,smooth=true,axisLandmarks=[]}){
+  const addLandmarks=landmarkTerms(axisLandmarks)
   const base=structuredClone(head)
   const pins=protectedPoints(rig,base)
   const safe=motionGuard(rig,data,base,true)
