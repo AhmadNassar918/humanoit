@@ -229,6 +229,11 @@ export function bindDialogs(ctx){
         preference('boneNames'),id=>setPref('boneNames',id))))
     main.append(assetTerms(ctx))
     save('Editable project','Humanoit file with local assets','FileBox',()=>ctx.downloadProject())
+    if(ctx.s.engine==='epic')save('Community character','Preset file to propose for the Humanoit library','Upload',async()=>{
+      const [{sharePreset},{thumbnail}]=await Promise.all([import('./community-share.js'),import('./photo.js')])
+      const data=ctx.snapshot(true)
+      sharePreset(ctx,'characters',{name:data.name.slice(0,64),data,thumb:await ctx.motion.still(()=>thumbnail(ctx))})
+    })
     save('Rigged model','GLB with current pose and visible wardrobe','PersonStanding',send('glb'))
     if(ctx.s.engine==='epic'){
       save('Game-ready GLB','Neutral A-pose · 52 bones · 51 facial shapes','Waypoints',send('game'))

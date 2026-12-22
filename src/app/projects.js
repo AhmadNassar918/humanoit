@@ -289,7 +289,7 @@ export function projectWorkspace(ctx){
     return ctx.task('Switching project…',()=>switchSession(session,false,assistantSignal))
   }
   function open(row,assistantSignal){
-    const {fresh,file,id,preset,external,folderId=projectStore.id}=row
+    const {fresh,file,id,preset,external,community,folderId=projectStore.id}=row
     const match=projects().find(p=>file&&p.file===file&&p.folderId===folderId||id&&p.id===id)
     if(match)return switchTo(match.session,assistantSignal)
     if(external)return ctx.importAny(external)
@@ -304,6 +304,12 @@ export function projectWorkspace(ctx){
         if(!item)throw Error('Browser save unavailable. Refresh the project list.')
         const state=normalizeProject(item.state,(await engineFor(item.state.engine)).library)
         return activate({state,id})
+      }
+      if(community){
+        const {communityCharacter}=await import('./community.js')
+        const item=await communityCharacter(community)
+        const state=normalizeProject(item.state,(await engineFor('epic')).library)
+        return activate({state,tab:'Body',sub:'Params'})
       }
       const engine=row.engine||ctx.s.engine
       const state=await openPreset(preset,engine,(await engineFor(engine)).library,{onWarning:message=>ctx.notify(message,true)})

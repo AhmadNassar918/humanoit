@@ -5972,5 +5972,21 @@
   "Template fitting": "模板拟合",
   "Character imports": "角色导入",
   "Local compatibility files are ready.": "本地兼容性文件已就绪。",
-  "You can start a new project without these files. For older projects, run npm run projects:migrate with your previous installation and restart the preview. Migration only converts files you already have.": "没有这些文件也可以新建项目。如需打开旧版项目，请在保留旧版安装的电脑上运行 npm run projects:migrate，然后重启预览。迁移只转换已有文件。"
+  "You can start a new project without these files. For older projects, run npm run projects:migrate with your previous installation and restart the preview. Migration only converts files you already have.": "没有这些文件也可以新建项目。如需打开旧版项目，请在保留旧版安装的电脑上运行 npm run projects:migrate，然后重启预览。迁移只转换已有文件。",
+  "Share with the community": "分享到社区",
+  "Hands name": "手部名称",
+  "Feet and lower legs name": "足部与小腿名称",
+  "Character name": "角色名称",
+  "Author": "作者",
+  "Your name or GitHub username": "你的名字或 GitHub 用户名",
+  "Copy and open GitHub": "复制并打开 GitHub",
+  "Download file": "下载文件",
+  "Contribution guide": "贡献指南",
+  "Share only your own work. Accepted presets are public under the MIT license, credited to the name above.": "只分享你自己的作品。被采纳的预设将以 MIT 许可证公开，并署上面的名字。",
+  "The file includes the current thumbnail.": "文件包含当前缩略图。",
+  "On GitHub, paste the copied preset into the new file, choose Commit changes and open a pull request.": "在 GitHub 上，将复制的预设粘贴到新文件，选择 Commit changes，然后发起拉取请求。",
+  "Community character": "社区角色",
+  "Preset file to propose for the Humanoit library": "可提交到 Humanoit 资源库的预设文件",
+  "No community presets yet.": "暂无社区预设。",
+  "Add yours": "添加你的预设"
 }

@@ -4,6 +4,7 @@ import {garmentDevice,pulloverOptimizer} from './cloth-host.js'
 import {featuredLooks,outfitLibrary,switchTop} from './library.js'
 import {accessoryPresets,addAccessory,addGarmentPreset,garmentPresets,presetRegions,wearAccessorySet} from './atelier.js'
 import {browserAccessories,installedAccessories} from '../content/accessory-library.js'
+import {communityAccessories} from '../app/community.js'
 import {accessoryEditor,accessoryThumbnail} from './accessory-editor.js'
 import {attr,button,choose,div,h,icon,info,pressed,readFile,section,select,span,titleRow,tool} from '../app/ui.js'
 import {addGarment,createWardrobe,duplicateGarment,fabrics,moveGarment,removeGarment,
@@ -94,7 +95,7 @@ export function garmentLibrary(ctx){
     featuredLooks(ctx),titleRow('Add garment',filter),pieces,
     div('garment-sources',button('New accessory',()=>accessoryEditor(ctx),'Plus','secondary small'),
       button('Packages',()=>ctx.preferences('packages'),'Box','secondary small')),
-    browserAccessories().active().map(collection),remote,
+    browserAccessories(communityAccessories).active().map(collection),remote,
     div('garment-sources',load,button('New pattern',custom,'Plus','secondary small')),file,
     button('Draft classic trousers',trousers,'Plus','secondary small'),
     outfitLibrary(ctx)))
