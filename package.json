@@ -7,6 +7,7 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/start-editor.mjs",
+    "setup:local": "node scripts/local-setup.mjs",
     "projects:migrate": "node scripts/character-runtime/migrate.mjs",
     "projects:recover": "node scripts/character-runtime/recover.mjs",
     "dev:petite": "vite --mode petite",
