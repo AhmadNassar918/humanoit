@@ -11,7 +11,6 @@ import {cutKey,drapeKey,fitKey,fullFitKey,readDrape} from './drape.js'
 import {bind} from './tailored-bind.js'
 import {createPoser} from '../posing/index.js'
 import {bodyColliders} from './cloth-contact.js'
-import {encode} from './nedo.js'
 import {stretchCuts,cutPanels,project} from './stretch-fit.js'
 import {normals} from '../math/mesh.js'
 import {jacketBody} from './jacket-body.js'
@@ -140,8 +139,8 @@ export function createTailored(body,item,{refresh,identity,prepared}={}){
         start.every((x,i)=>Math.abs(x-rotations[i])<1e-5),
       input:{
         type:item.type,positions:Array.from(pinIds.length?positions:unbaked),
-        indices:encode(Uint32Array.from(cut.indices)),groups:cut.groups,bodyPositions:encode(Float32Array.from(last)),
-        bodyIndices:encode(Uint32Array.from(body.triangles)),pins:pinIds,
+        indices:Array.from(cut.indices),groups:cut.groups,bodyPositions:Array.from(last),
+        bodyIndices:Array.from(body.triangles),pins:pinIds,
         ...(supports.length?{supports:supports.map(layer=>layer.contactSurface())}:{}),
         physical:Object.fromEntries(Object.entries(item.regions).map(([name,r])=>[name,r.physical]))
       }
