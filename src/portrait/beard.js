@@ -1,4 +1,5 @@
 import {BufferGeometry,Matrix4,DoubleSide,DynamicDrawUsage,Float32BufferAttribute,Mesh,MeshStandardMaterial,Vector3} from 'three'
+import {facialFibers} from './facial-fibers.js'
 import {lipBounds} from './pigment.js'
 import {random,sat,smooth} from './surface.js'
 
@@ -46,9 +47,17 @@ function follicles({anchor,triangles}){
 
 export function createBeard(data,face,followerMatrix=new Matrix4()){
   const local=new Matrix4(),origin=new Vector3()
+  let detailed
   let roots,mesh
   const a=new Vector3(),b=new Vector3(),c=new Vector3(),normal=new Vector3(),side=new Vector3(),tip=new Vector3()
   return function update(head,options,positions=head?.anchor){
+    if(options.faceFidelity===true){
+      if(mesh)mesh.visible=false
+      detailed??=facialFibers(data,face,followerMatrix)
+      detailed.update(head,options,positions)
+      return
+    }
+    if(detailed){detailed.dispose();detailed=null}
     const density=sat((options.beardDensity??0)*.01)
     // Older projects multiply beard density by mustache coverage. Preserve
     // that setting while an absolute override is active so relinking is exact.

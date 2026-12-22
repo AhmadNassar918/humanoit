@@ -62,7 +62,7 @@ export function projectWorkspace(ctx){
     // imported file's name must never be applied to a reconstructed preset.
     const name=fresh?ctx.origin.state.name:undefined
     const draft={draft:true,engine,preset,fresh,name}
-    if(ctx.origin.study==='footsie')draft.study='footsie'
+    if(['footsie','face-fidelity'].includes(ctx.origin.study))draft.study=ctx.origin.study
     return file?{file,version,updated,engine,folderId}:ctx.saveId?{id:ctx.saveId}:draft
   }
   function remember(){
@@ -289,7 +289,7 @@ export function projectWorkspace(ctx){
     return ctx.task('Switching project…',()=>switchSession(session,false,assistantSignal))
   }
   function open(row,assistantSignal){
-    const {fresh,file,id,preset,external,folderId=projectStore.id}=row
+    const {fresh,file,id,preset,external,community,folderId=projectStore.id}=row
     const match=projects().find(p=>file&&p.file===file&&p.folderId===folderId||id&&p.id===id)
     if(match)return switchTo(match.session,assistantSignal)
     if(external)return ctx.importAny(external)
@@ -304,6 +304,12 @@ export function projectWorkspace(ctx){
         if(!item)throw Error('Browser save unavailable. Refresh the project list.')
         const state=normalizeProject(item.state,(await engineFor(item.state.engine)).library)
         return activate({state,id})
+      }
+      if(community){
+        const {communityCharacter}=await import('./community.js')
+        const item=await communityCharacter(community)
+        const state=normalizeProject(item.state,(await engineFor('epic')).library)
+        return activate({state,tab:'Body',sub:'Params'})
       }
       const engine=row.engine||ctx.s.engine
       const state=await openPreset(preset,engine,(await engineFor(engine)).library,{onWarning:message=>ctx.notify(message,true)})
@@ -357,5 +363,9 @@ export function projectWorkspace(ctx){
     const renaming=input?.matches('.project-name')&&input.value.trim()&&input.value.trim()!==ctx.s.name
     if(dirty()||renaming||ctx.hairPreview||ctx.clothing.hasDraft()||sessions.some(s=>s.parked?.modified)){e.preventDefault();e.returnValue=true}
   })
-  return {finishMigration,get folderId(){return projectStore.id},show,close,save,saveProject,checkpoint,queueSave:autosave.queueSave,cancelAutosave:autosave.cancel,guard,fresh,mark,remember,dirty,recovery,projects,switchTo,open,activate,forget}
+  return {finishMigration,get folderId(){return projectStore.id},get projectsAccess(){
+    if(!projectStore)return null
+    const {connected,source=connected===undefined?'local':null}=projectStore
+    return {source,writable:connected!==false}
+  },show,close,save,saveProject,checkpoint,queueSave:autosave.queueSave,cancelAutosave:autosave.cancel,guard,fresh,mark,remember,dirty,recovery,projects,switchTo,open,activate,forget}
 }

@@ -118,6 +118,9 @@ export async function reduceWeights(rig,b,m,settings,options={}){
     rig.root.updateMatrixWorld(true)
   }
   const G=new Float64Array(limit*limit),w=new Float64Array(limit)
+  // Reuse the canonical expression samples to guard against overfitting
+  // portable strand weights to the selected clip.
+  if(rig.fiberFit)rig.fiberFit.reference={data:posesWorld,count}
   const rows=new Float64Array(dim*limit),pred=new Float64Array(dim)
   const packed=new Float64Array(dim*limit),used=new Uint8Array(dim),index=new Int32Array(dim)
   let changed=0,omitted=0
