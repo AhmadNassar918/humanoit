@@ -102,6 +102,7 @@ function section(ctx,frame,triangles,width,height,after,outline,anatomy){
 export function calfView(canvas,guide,{body,rest,side},leg,onChange){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true,preserveDrawingBuffer:true})
   renderer.autoClear=false
+  renderer.setClearColor(0,0)
   const scene=new T.Scene()
   const camera=new T.OrthographicCamera(-1,1,1,-1,.01,4)
   const cells=new Set(leg.map)

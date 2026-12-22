@@ -50,7 +50,7 @@ export function openFootTissue(ctx,leg=false){
   const title=leg?'Lower leg anatomy':'Foot anatomy'
   const state={leg,side:ctx.side==='right'?'right':'left',mode:'anatomy',opacity:21,axis:'',cut:50,
     layers:new Set(Object.keys(layers)),selected:null,isolate:false,pivots:false}
-  let scene,model,closed=false,revision=0,raf=0,version=-1,previousSide=ctx.side
+  let scene,model,atlas,closed=false,revision=0,raf=0,version=-1,previousSide=ctx.side
   const viewport=div('ft-viewport'),note=attr(div('ft-notice'),{role:'status'})
   const side=choose(leg?'Inspect leg':'Inspect foot',[['left','Left'],['right','Right']],state.side,load)
   const closeButton=tool('X','Close '+title.toLowerCase(),close)
@@ -184,7 +184,9 @@ export function openFootTissue(ctx,leg=false){
     note.hidden=false
     note.textContent='Fitting anatomy…'
     try{
-      const atlas=leg&&await legAtlas()
+      // A shape edit refits the atlas from the last load. Only opening, a
+      // side change or Retry should request a missing file again.
+      if(leg&&!refit)atlas=await legAtlas()
       if(closed||ticket!==revision)return
       const result=leg?(bindLegAtlas(body,id,stage.model.rest,atlas)||createLowerLegAnatomy(body,id,stage.model.rest)):
         await createFootAnatomy(body,id)

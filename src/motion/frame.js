@@ -97,7 +97,8 @@ export function animateIdentity(body,model,s,clip,{bodyTrack=true,faceTrack=true
       project.angles={};project.translations={};project.poseOffsets={}
       // External sequences include root height. Grounding a retained jump
       // a second time would move the entire skeleton down to the floor.
-      if(!ground||capture)project.keepRootHeight=true
+      // Sitting on the heels never writes one, so let the editor ground it.
+      if((!ground||capture)&&!frame.kneel)project.keepRootHeight=true
       else delete project.keepRootHeight
       // Retain the editable toe sliders and base pose. Subtract their
       // contribution once so a retained pose never bends the toes twice.

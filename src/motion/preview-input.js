@@ -42,8 +42,8 @@ export function previewInput(ctx,template,faceOnly=false){
   // The outer skin does not encode the muscle/cover split or junctions.
   // Carry the fitted layers to the worker so the baked response matches.
   if(m.rest.calfOffsets){
-    const {calfOffsets,calfPadding,calfCore}=m.rest
-    Object.assign(rest,{calfOffsets,calfPadding,calfCore})
+    const {calfOffsets,calfPadding,calfCore,calfSkeleton}=m.rest
+    Object.assign(rest,{calfOffsets,calfPadding,calfCore,calfSkeleton})
   }
   // The cutter measures the waist in the fitting pose. Without the tape
   // it falls back to a generic height and rescales the entire garment.

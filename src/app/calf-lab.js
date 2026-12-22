@@ -163,7 +163,13 @@ export function mountCalfLab(host,data,translate=x=>x){
     // Smooth four-second load / unload cycle. Never multiply force with
     // frame rate. On manual seek the pose is solved without history.
     const force=settings.force*(.5+.5*Math.cos(tick*Math.PI/60))
-    frame=study.at({...settings,force},tick,playing)
+    try{frame=study.at({...settings,force},tick,playing)}
+    catch(error){
+      stop()
+      status.classList.add('cl-warning')
+      status.textContent=t(error.message)
+      return
+    }
     paint()
   }
   function stop(){

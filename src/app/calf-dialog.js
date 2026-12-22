@@ -5,6 +5,8 @@ import {mountCalfLab} from './calf-lab.js'
 // Private inspector: the renderer and solver own their buffers. Do not
 // change the saved shape, export settings, timeline or native test clip.
 export function openCalfLab(ctx){
+  // Playback behind the modal would compete with the solver.
+  ctx.motion.pause()
   const side=ctx.side==='right'?'right':'left'
   const body=ctx.runtime.root
   const s={...ctx.s,digits:{...ctx.s.digits,[side]:{...ctx.s.digits?.[side],calfResponse:100}}}
