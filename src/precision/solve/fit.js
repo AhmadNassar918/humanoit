@@ -1,3 +1,4 @@
+import {landmarkTerms} from './landmarks.js'
 import {step,folded} from './step.js'
 export {step,folded}
 import {Vector3} from 'three'
@@ -42,7 +43,12 @@ export function fitSamples(data,start,nearest){
   return {candidates,samples,excludedSamples:candidates.length-samples.length}
 }
 
-export function fitSurface({data,pose,head,bvh,rig,iterations=12,split=true,fitBite=false,include=()=>true,onStep=()=>{},penalty=.002,smooth=true}){
+// Each optional landmark specifies a head vertex, targetMm in point()'s
+// registered frame and a direction in that frame. Repeat a vertex for
+// multiple measured axes. weight and scaleMm tune confidence and falloff.
+export function fitSurface({data,pose,head,bvh,rig,iterations=12,split=true,fitBite=false,
+  include=()=>true,onStep=()=>{},penalty=.002,smooth=true,landmarks=[]}){
+  const addLandmarks=landmarkTerms(landmarks)
   const base=structuredClone(head)
   const pins=protectedPoints(rig,base)
   const safe=motionGuard(rig,data,base,true)
@@ -82,6 +88,7 @@ export function fitSurface({data,pose,head,bvh,rig,iterations=12,split=true,fitB
       const n=distance>1e-6?u.sub(target).multiplyScalar(1/distance):normal
       rows.push({i,n:n.multiplyScalar(1/Math.sqrt(w)),r:-distance/Math.sqrt(w)})
     }
+    loss+=addLandmarks(p,rows)
     for(const i of pins){
       const offset=point(start,i).sub(point(p,i))
       for(const axis of ['x','y','z']){
