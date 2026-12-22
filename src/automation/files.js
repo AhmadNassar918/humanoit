@@ -68,6 +68,14 @@ async function exportGlb(ctx,{preset,name,textureSize=ctx.resolution},folderId,s
     throw new CommandError('This character supports the rigged preset only.')
   if(preset==='animation'&&!isRigged(ctx.s))
     throw new CommandError('Build the animation rig in Pose → Rigging first.')
+  const {pendingExportTerms}=await import('../app/download.js')
+  signal.throwIfAborted()
+  const terms=pendingExportTerms(ctx,preset==='rigged'?'glb':preset)
+  if(terms.length){
+    // Show the first notice without waiting, so MCP can report the blocker immediately.
+    terms[0]()
+    throw new CommandError(`Accept the ${terms.map(term=>term.title).join(' and ')} in the editor, then retry.`)
+  }
   const result=await ctx.task('Preparing GLB export…',async()=>{
     const {exportAsset}=await import('../app/export.js')
     signal.throwIfAborted()

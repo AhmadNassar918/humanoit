@@ -44,6 +44,11 @@ function sourceTerms(groom,asset,assetId){
     return {confirm:confirmResearch,notice:researchNotice}
 }
 
+export function hairExportConsent(groom,asset,assetId){
+  if(!researchHair(groom,asset,assetId)||preference('hideResearchHair'))return null
+  return confirmResearch
+}
+
 export async function confirmHairExport(groom,asset,assetId){
   if(researchHair(groom,asset,assetId)&&preference('hideResearchHair'))
     throw Error('This project uses research-only hair. Remove or replace the hairstyle, or review Settings → Export → Asset use.')
