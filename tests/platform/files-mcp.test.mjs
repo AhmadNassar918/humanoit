@@ -21,6 +21,9 @@ test('project tools only accept workspace filenames and supported GLB options',(
   assert(!accepts('save_project',{name:'copy.humanoit'}))
   assert(!accepts('export',{preset:'game',acceptTerms:true}))
   assert(!accepts('export',{preset:'game',textureSize:999}))
+  for(const boneNames of ['plain','mixamo','godot','ue5'])assert(accepts('export',{preset:'game',boneNames}))
+  assert(!accepts('export',{preset:'game',boneNames:'unity'}))
+  assert(!accepts('export',{preset:'rigged',boneNames:'mixamo'}))
   for(const preset of ['rigged','animation','game'])assert(accepts('export',{preset,textureSize:512}))
 })
 test('project commands route only through the active editor and suppress unrelated metadata',async t=>{

@@ -32,9 +32,14 @@ for(const [side,s] of [['Left','l'],['Right','r']]){
   }
 }
 
+// Mixamo's own FBX files separate the prefix with a colon. Three.js removes
+// it from animation paths, so the colon-free names stay the default.
+const withColon=names=>Object.fromEntries(Object.entries(names).map(([key,name])=>[key,name.replace('mixamorig','mixamorig:')]))
+const mixamoTwistNames=Object.fromEntries(
+  ['l','r'].flatMap(s=>twistBase.map(t=>[t+'_'+s,'mixamorig'+(s==='l'?'Left':'Right')+mixamoTwists[t]])))
 export const gameRigProfiles={
-  mixamo:{id:'mixamo',naming:'Mixamo',names:mixamo,twists:Object.fromEntries(
-    ['l','r'].flatMap(s=>twistBase.map(t=>[t+'_'+s,'mixamorig'+(s==='l'?'Left':'Right')+mixamoTwists[t]])))},
+  mixamo:{id:'mixamo',naming:'Mixamo',names:mixamo,twists:mixamoTwistNames},
+  mixamoColon:{id:'mixamoColon',naming:'Mixamo (mixamorig: prefix)',names:withColon(mixamo),twists:withColon(mixamoTwistNames)},
   godot:{id:'godot',naming:'Godot Humanoid',names:godot,twists:Object.fromEntries(
     ['l','r'].flatMap(s=>twistBase.map(t=>[t+'_'+s,(s==='l'?'Left':'Right')+godotTwists[t]])))},
   ue5:{id:'ue5',naming:'UE5 Mannequin',names:ue5,twists:Object.fromEntries(

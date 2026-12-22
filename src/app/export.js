@@ -3,6 +3,8 @@ import {epicExportNotice} from '../epic/export-terms.js'
 import {confirmExport} from './download.js'
 import {confirmHairExport,exportGroom,includeHairNotice} from '../hair-studio/export-terms.js'
 import {isRigged} from '../rig/schema.js'
+import {boneNames} from '../rig/bone-names.js'
+import {preference} from './preferences.js'
 import {download,slug} from './ui.js'
 import {assemblyProjectFiles} from './storage.js'
 import {zipSync,strToU8} from 'fflate'
@@ -41,13 +43,13 @@ export function placeAssemblyProject(files,project){
   else Object.assign(files,project)
 }
 
-export async function exportAsset(ctx,kind,save=download){
+export async function exportAsset(ctx,kind,save=download,{names=preference('boneNames')}={}){
   if(!isCharacterFile(kind)&&!['glb','obj','assembly','animation','game','csv','maps','faceMaps','faceCurves'].includes(kind))
     throw Error('Unsupported export format.')
   if(ctx.s.engine==='epic'&&kind!=='csv'&&!await confirmExport(kind))return false
   const studio=ctx.stage?.figure?.studio
   if(!await confirmHairExport(exportGroom(ctx.s.look,studio,kind),studio?.asset,studio?.assetId))return false
-  const run=()=>ctx.eyes ? ctx.eyes.still(()=>exportStill(ctx,kind,save)) : exportStill(ctx,kind,save)
+  const run=()=>ctx.eyes ? ctx.eyes.still(()=>exportStill(ctx,kind,save,names)) : exportStill(ctx,kind,save,names)
   const inspecting=ctx.model?.head?.inspectTeeth||ctx.drawnDentalPose
   const restoreGroom=ctx.groomInspection?.suspend()
   try{
@@ -58,13 +60,13 @@ export async function exportAsset(ctx,kind,save=download){
     if(inspecting){ctx.suspendDental=false;ctx.draw();ctx.repaint()}
   }
 }
-async function exportStill(ctx,kind,download){
+async function exportStill(ctx,kind,download,names){
   const options=exportOptions(ctx)
   const {s,name,clothing,posedOptions,animationReport,reports}=options
   if(kind==='animation'||kind==='game'){
     const {exportAnimation,exportGame}=await import('../rig/local.js')
-    const write=kind==='game'?exportGame:exportAnimation
-    const bytes=await write(ctx,name,animationReport)
+    const bytes=kind==='game'?await exportGame(ctx,name,animationReport,{profile:boneNames[names].profile}):
+      await exportAnimation(ctx,name,animationReport)
     if(clothing)ctx.notify(wardrobeNote(reports.animation)+(reports.animation.included.length?' Live cloth and skin response stay in Humanoit.':''))
     return download(bytes,name+'-'+kind+'.glb','model/gltf-binary')
   }

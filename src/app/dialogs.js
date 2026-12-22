@@ -11,6 +11,8 @@ import {stateFor} from './runtime.js'
 import {sharedKey,draftKey,parseFace,applyFace,faceDocument,faceJSON} from '../precision/document.js'
 
 import {presetChoices} from './preset-parts.js'
+import {preference,setPref} from './preferences.js'
+import {boneNames} from '../rig/bone-names.js'
 const profileOnly=import.meta.env?.HUMANOIT_PROFILE_ONLY
 import {hasConversion} from '../character/compatibility.js'
 let popup
@@ -221,11 +223,15 @@ export function bindDialogs(ctx){
     },'Settings','secondary')
     const updateSize=()=>size.lastChild.textContent=ctx.resolution+' px'
     size.setAttribute('aria-label','Texture settings')
-    main.append(div('line atlas',span('','Texture size per tile'),size),assetTerms(ctx))
+    main.append(div('line atlas',span('','Texture size per tile'),size))
+    if(ctx.s.engine==='epic')main.append(div('line atlas game-bones',span('','Game bone names'),
+      select('Game bone names',Object.fromEntries(Object.entries(boneNames).map(([id,{label}])=>[id,label])),
+        preference('boneNames'),id=>setPref('boneNames',id))))
+    main.append(assetTerms(ctx))
     save('Editable project','Humanoit file with local assets','FileBox',()=>ctx.downloadProject())
     save('Rigged model','GLB with current pose and visible wardrobe','PersonStanding',send('glb'))
     if(ctx.s.engine==='epic'){
-      save('Game-ready GLB','Neutral A-pose · 52 Mixamo bones · 51 facial shapes','Waypoints',send('game'))
+      save('Game-ready GLB','Neutral A-pose · 52 bones · 51 facial shapes','Waypoints',send('game'))
       if(isRigged(ctx.s))save('Animation rig','Neutral GLB with the clips selected in Pose → Rigging','Bone',send('animation'))
       else save('Build animation rig','Join the body and face in Pose → Rigging','Bone',()=>ctx.switchTab('Pose',true,'Rigging'))
     }

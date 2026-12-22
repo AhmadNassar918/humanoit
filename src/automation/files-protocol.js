@@ -1,4 +1,5 @@
 import {z} from 'zod'
+import {boneNameIds} from '../rig/bone-names.js'
 import {valid,validAsset,extensions} from '../platform/project-file.js'
 
 // All names are single path components in the editor's Projects folder.
@@ -35,8 +36,10 @@ export const commands={
     outputSchema:fileResult.extend({status:z.enum(['queued','saved']).optional()})
   },
   humanoit_export:{
-    description:'Export a new GLB to the authorized Projects folder. Supply a name without extension. Animation requires a built rig. Review any terms in the editor. Uses current editor texture size unless specified.',
-    inputSchema:z.strictObject({preset,name:basename.optional(),textureSize:textureSize.optional()}),
+    description:'Export a new GLB to the authorized Projects folder. Supply a name without extension. Animation requires a built rig. Review any terms in the editor. Uses current editor texture size and game bone names unless specified. boneNames applies to the game preset: mixamo writes mixamorig:Hips, plain writes mixamorigHips, godot and ue5 use those engines\' humanoid names.',
+    inputSchema:z.strictObject({preset,name:basename.optional(),textureSize:textureSize.optional(),
+      boneNames:z.enum(boneNameIds).optional()}).refine(({preset,boneNames})=>!boneNames||preset==='game',
+      'boneNames requires the game preset.'),
     outputSchema:z.strictObject({file:z.string().refine(validAsset),bytes:z.int().positive(),preset,textureSize})
   }
 }
