@@ -134,3 +134,26 @@ test('typed arrays compare like their JSON form',()=>{
   ]
   for(const [a,b] of pairs)assert.equal(sameValue({a},{a:b}),JSON.stringify({a})===JSON.stringify({a:b}))
 })
+
+test('restoring a copied branch keeps later edits out of history',()=>{
+  // Cancelling a face drag puts the press state back into the live character.
+  const live=character(),press=freeze(live)
+  live.head.pins.push(3)
+  live.head=structuredClone(press.head)
+  live.head.pins.push(4)
+  live.head.raw[0]=8
+  assert.deepEqual(press.head,character().head)
+  assert.deepEqual(freeze(live,press).head.pins,[1,2,4])
+})
+
+test('live state never takes a snapshot branch by reference',async()=>{
+  const {readdir,readFile}=await import('node:fs/promises')
+  const root=new URL('../../src/',import.meta.url)
+  const found=[]
+  for(const file of await readdir(root,{recursive:true}))if(file.endsWith('.js')){
+    const text=await readFile(new URL(file,root),'utf8')
+    for(const line of text.split('\n'))
+      if(/\b(ctx\.)?s(\.[\w.]+)?=ctx\.pending\.s\b/.test(line)&&!/(const|let) /.test(line))found.push(file+': '+line.trim())
+  }
+  assert.deepEqual(found,[])
+})
