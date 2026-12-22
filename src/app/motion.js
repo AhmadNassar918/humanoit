@@ -23,6 +23,8 @@ export function motionPlayback(ctx){
   const voice=voiceLibrary(ctx)
   const voicePage=()=>ctx.tab==='Animation'&&ctx.sub==='Voice'
   const clips={...builtins,Footsie:footsie,...footTests}
+  // A preview-only effort switch, never stored in the shared clip or identity.
+  clips.FootKneel={...footTests.FootKneel,braced:false}
   const demos=typeof __HUMANOIT_MOTION_DEMOS__==='undefined'?[]:__HUMANOIT_MOTION_DEMOS__
   if(demos.includes('Sitting.bin'))clips.Sitting=sitting
   if(demos.includes('Dance.glb')){
