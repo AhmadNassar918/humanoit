@@ -422,7 +422,8 @@ export function overlay(ctx,root){
       window.removeEventListener('blur',end);window.removeEventListener('keydown',end,true)
       orbit.enabled=enabled;dragging=false;dragKey=undefined
       if(edited&&e.type!=='pointerup'&&ctx.pending){
-        ctx.s.head=ctx.pending.s.head;ctx.pending=null
+        // Undo entries share the press state. Live edits need their own copy.
+        ctx.s.head=structuredClone(ctx.pending.s.head);ctx.pending=null
         ctx.draw();ctx.panel(true);ctx.repaint()
       }
       else if(edited)ctx.edit(()=>{},'end',{panel:!sculpt})
