@@ -1,5 +1,4 @@
 import {groomMismatch,recordGroomEdit} from '../portrait/fiber-recipe.js'
-import {copyForHistory,meshComparison,restoreHistory,sameComparison} from '../clothing/mesh-snapshot.js'
 import {moduleFailure} from '../platform/module-errors.js'
 import {prepareAtlas} from '../head/tissue/atlas/index.js'
 import {directLibrary} from '../platform/library-cache.js'
@@ -48,8 +47,10 @@ import {bindDialogs} from './dialogs.js'
 import {h,span,button,$,readFile,download,slug} from './ui.js'
 import {preference} from './preferences.js'
 import {capture,thumbnail} from './photo.js'
+import {freeze,sameValue} from './snapshots.js'
 
 const clone=structuredClone
+let frozen
 const query=new URLSearchParams(location.search)
 const requestedFile=query.get('project')
 // A file link opens the saved character, even if this tab last showed a
@@ -82,8 +83,8 @@ const ctx={
   updateView(){if(ctx.view&&ctx.model)ctx.dom.updateView()},
   panel(keep=false){ctx.dom.panel(keep)},
   hoverTape(id){ctx.guides.hover(id)},
-  snapshot(includeView=false,history=false){
-    const s=history?copyForHistory(ctx.s):clone(ctx.s)
+  snapshot(includeView=false){
+    const s=clone(ctx.s)
     if(includeView&&ctx.view&&!ctx.comparing)s.viewpoint=ctx.view.save(ctx.crop,ctx.crop==='eyes'?ctx.eyeSelection||'both':ctx.side)
     if(s.engine==='epic'&&ctx.model?.raw&&Object.keys(s.targets).length)s.solved=Array.from(ctx.model.raw)
     return s
@@ -157,7 +158,14 @@ const ctx={
     ctx.redo.length=0
     ctx.files.recovery.changed()
   },
-  checkpoint(){return {s:ctx.snapshot(false,true),origin:ctx.origin}},
+  frozen(includeView=false){
+    const s={...ctx.s}
+    if(includeView&&ctx.view&&!ctx.comparing)s.viewpoint=ctx.view.save(ctx.crop,ctx.crop==='eyes'?ctx.eyeSelection||'both':ctx.side)
+    if(s.engine==='epic'&&ctx.model?.raw&&Object.keys(s.targets).length)s.solved=Array.from(ctx.model.raw)
+    frozen=freeze(s,frozen)
+    return frozen
+  },
+  checkpoint(){return {s:ctx.frozen(),origin:ctx.origin}},
   editPolish(write,phase){
     // Switching out of clay/wire still requires a scene update. Color alone
     // leaves the body, floor shadows, wardrobe and plate geometry intact.
@@ -183,7 +191,7 @@ const ctx={
       // Gaze edits can come from Eyes, Expression, Precision or the raw rig.
       if(goal&&goal===ctx.gazeGoal&&gazeChanged(ctx.pending.s.head,ctx.s.head))ctx.gazeGoal=null
       if(isRigged(ctx.pending.s)&&identityKey(ctx.s)!==identityKey(ctx.pending.s)){
-        ctx.s=restoreHistory(ctx.pending.s);ctx.pending=null
+        ctx.s=clone(ctx.pending.s);ctx.pending=null
         ctx.panel(true);ctx.repaint();ctx.notify(lockMessage)
         return
       }
@@ -256,7 +264,8 @@ const ctx={
       }
       if(end){
         ctx.rebounds=false
-        if(!sameComparison(meshComparison(ctx.pending.s),meshComparison(ctx.snapshot(false,true))))ctx.remember(ctx.pending)
+        const before=ctx.pending.s,after=ctx.frozen()
+        if(after!==before&&!sameValue(before,after))ctx.remember(ctx.pending)
         ctx.pending=null
         if(panel)ctx.panel(true)
       }
@@ -269,7 +278,7 @@ const ctx={
   abortEdit(err){
     ctx.bodyPreview=null;ctx.measurements.cancel()
     const snapshot=ctx.pending;ctx.pending=null
-    if(snapshot){ctx.s=restoreHistory(snapshot.s);ctx.draw(false,false,true);ctx.panel(true);ctx.repaint()}
+    if(snapshot){ctx.s=clone(snapshot.s);ctx.draw(false,false,true);ctx.panel(true);ctx.repaint()}
     ctx.error(err)
   },
   async setup(state,{fit=true,restore=false,id,origin,tab,sub,keep=false,newProject=false,fresh=false,assistantSignal}={}){
@@ -384,7 +393,7 @@ const ctx={
       return true
     }catch(e){
       restoreTests()
-      await ctx.setup(restoreHistory(prev.s),{origin:prev.origin,fit:false,restore:true})
+      await ctx.setup(clone(prev.s),{origin:prev.origin,fit:false,restore:true})
       throw e
     }
   },
@@ -398,7 +407,7 @@ const ctx={
       const fit=last.s.preset!==next.s.preset||ctx.comparing
       const restoreTests=ctx.clothing.clearTests(next.s.wardrobe)
       try{
-        await ctx.setup(restoreHistory(next.s),{fit,origin:next.origin,restore:true})
+        await ctx.setup(clone(next.s),{fit,origin:next.origin,restore:true})
         to.push(last);from.pop()
         if(last.origin!==ctx.origin)ctx.rememberSelection()
         ctx.files.recovery.changed()
@@ -406,7 +415,7 @@ const ctx={
         ctx.dom.toast.classList.remove('show')
       }catch(e){
         restoreTests()
-        await ctx.setup(restoreHistory(last.s),{fit:false,origin:last.origin,restore:true})
+        await ctx.setup(clone(last.s),{fit:false,origin:last.origin,restore:true})
         throw e
       }
     })
