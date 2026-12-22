@@ -83,6 +83,7 @@ export const request=requestEnvelope.extend({name:z.enum(Object.keys(commands)),
 export const state=z.strictObject({
   access:z.enum(['inspect','control']),panel:z.string().max(40),engine:z.enum(['epic','momentum']),
   busy:z.boolean(),busyReason:z.string().max(180).optional(),
+  projects:z.strictObject({source:z.enum(['browser','companion','local']).nullable(),writable:z.boolean()}).optional(),
   files:z.boolean().optional(),capture:z.boolean().optional(),hairColor:color.nullable(),garments:z.array(z.strictObject({id:garment,color})).max(32)
 })
 export const reply=z.union([

@@ -1,6 +1,6 @@
 # Humanoit Companion
 
-The [local browser preview](packages.md#browser-preview) opens Petite without Companion. Companion runs native tools such as cloth simulation and 3D hair generation on supported hardware. Projects stay in a browser-selected folder.
+The [local browser preview](packages.md#browser-preview) opens Petite without Companion. Companion runs native tools such as cloth simulation and 3D hair generation on supported hardware. Projects stay in a browser-selected folder unless you [serve one from Companion](#serve-a-projects-folder).
 
 ## First use
 
@@ -43,8 +43,22 @@ Your own files stay where they are, whatever `HUMANOIT_HOME` is set to, so movin
 
 | Location | Contents |
 | --- | --- |
-| `~/Humanoit/Projects` | Projects saved by the local dev server |
+| `~/Humanoit/Projects`, or `HUMANOIT_PROJECTS` if set | Projects saved by the local dev server, and by the web editor when Companion serves the folder |
 | `~/Library/Application Support/Humanoit/api-keys.json` (Mac), `%LOCALAPPDATA%\Humanoit\api-keys.json` (Windows), `~/.config/humanoit/api-keys.json` (Linux) | Provider keys |
+
+### Serve a Projects folder
+
+The web editor normally asks you to pick a Projects folder in the browser. A headless browser cannot open that picker. Set `HUMANOIT_PROJECTS` to an absolute path, then start Companion from the same terminal with the restart command it printed. It serves that folder instead.
+
+```sh
+export HUMANOIT_PROJECTS="$HOME/Humanoit/Projects"
+```
+
+In PowerShell use `$env:HUMANOIT_PROJECTS="$HOME\Humanoit\Projects"`. The browser still needs one approved connection. Turn on **Remember this connection** so later headless runs reuse it.
+
+While no browser folder is connected, the editor lists, opens, saves and exports through Companion. A folder chosen in the browser always takes priority. `humanoit_inspect` reports the current one as `"projects":{"source":"companion","writable":true}`.
+
+This is off by default. When it is on, every editor you approve or already approved can list, read and save project files in that one folder, read its meshes and **Hairstyles**, and write new GLB exports. It cannot browse subfolders or replace an existing export. Companion never sends the folder’s path to the page.
 
 Earlier versions used `~/Library/Application Support/Humanoit/safe-hair` (Mac) or `%LOCALAPPDATA%\Humanoit\safe-hair` (Windows) for the hair runtime, `~/.local/share/ultrahuman/cloth-bake` (Mac) or `%LOCALAPPDATA%\Humanoit\cloth-bake` (Windows) for the cloth solver, `~/.cache/forma/cloth`, `~/.forma/hair-jobs` and `~/Library/Logs/Humanoit`. Without `HUMANOIT_HOME`, Companion keeps using such a folder while the new one is missing, so nothing has to move.
 

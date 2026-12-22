@@ -357,5 +357,9 @@ export function projectWorkspace(ctx){
     const renaming=input?.matches('.project-name')&&input.value.trim()&&input.value.trim()!==ctx.s.name
     if(dirty()||renaming||ctx.hairPreview||ctx.clothing.hasDraft()||sessions.some(s=>s.parked?.modified)){e.preventDefault();e.returnValue=true}
   })
-  return {finishMigration,get folderId(){return projectStore.id},show,close,save,saveProject,checkpoint,queueSave:autosave.queueSave,cancelAutosave:autosave.cancel,guard,fresh,mark,remember,dirty,recovery,projects,switchTo,open,activate,forget}
+  return {finishMigration,get folderId(){return projectStore.id},get projectsAccess(){
+    if(!projectStore)return null
+    const {connected,source=connected===undefined?'local':null}=projectStore
+    return {source,writable:connected!==false}
+  },show,close,save,saveProject,checkpoint,queueSave:autosave.queueSave,cancelAutosave:autosave.cancel,guard,fresh,mark,remember,dirty,recovery,projects,switchTo,open,activate,forget}
 }

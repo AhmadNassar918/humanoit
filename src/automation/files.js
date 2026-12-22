@@ -6,7 +6,7 @@ import {validAsset} from '../platform/project-file.js'
 export async function run(ctx,name,args,{signal,progress,guard}){
   signal.throwIfAborted()
   if(!projectStore||projectStore.connected===false)
-    throw new CommandError('Choose and authorize a Projects folder in Open or Save As.')
+    throw new CommandError('Choose and authorize a Projects folder in Open or Save As, or set HUMANOIT_PROJECTS for Companion.')
   const folderId=projectStore.id
   const current=()=>ctx.origin.folderId===folderId?ctx.origin.file??null:null
   switch(name){
