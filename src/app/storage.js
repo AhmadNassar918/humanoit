@@ -307,7 +307,7 @@ export function normalizeProject(input,library){
     if(engine==='epic'&&Object.keys(detail).length)s.look.handDetail=detail
     else delete s.look.handDetail
   }
-  for(const key of ['mapFaceStrength','mapBodyStrength'])if(key in s.look)s.look[key]=clamp(Number(s.look[key])||0,0,100)
+  for(const key of ['mapFaceStrength','mapFaceDetail','mapBodyStrength'])if(key in s.look)s.look[key]=clamp(Number(s.look[key])||0,0,100)
   if('glutes' in s.detail){
     const validated=gluteSettings(s.detail.glutes)
     if(validated)s.detail.glutes=validated

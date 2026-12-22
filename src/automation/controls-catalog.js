@@ -174,11 +174,12 @@ export function controlCatalog(ctx,changes=[]){
   }
   if(s.engine==='epic'){
     const poseLocked=!!(locked||ctx.motion?.active||ctx.motion?.dynamic||ctx.motion?.loading||ctx.motion?.baking||ctx.supports?.size||s.poseOffsets)
-    for(const side of ['l','r'])for(const part of ['clavicle','upperarm','lowerarm','hand']){
+    for(const side of ['l','r'])for(const part of ['clavicle','upperarm','lowerarm','hand','thigh','calf','foot']){
       const joint=part+'_'+side
+      const limb=['thigh','calf','foot'].includes(part)?'Leg':'Arm'
       for(const [axis,id] of ['x','y','z'].entries()){
         const value=s.angles?.[joint]?.[axis]??0
-        add('pose.'+joint,'Arm pose · '+side,{id,label:joint+' local '+id,unit:'°',step:.1,
+        add('pose.'+joint,limb+' pose · '+side,{id,label:joint+' local '+id,unit:'°',step:.1,
           min:Math.min(-90,value),max:Math.max(90,value)},value,v=>{
           const angles=s.angles??={}
           const xyz=[...(angles[joint]??[0,0,0])]
@@ -264,6 +265,10 @@ export function controlCatalog(ctx,changes=[]){
   if(b.head){
     const h=s.head
     lashControls(add,s,changes,fidelity)
+    if(['BaseColor','Normal'].some(k=>s.attachments?.['mapFace'+k]))fields('appearance','Face maps',[
+      {id:'mapFaceStrength',label:'Face map strength',min:0,max:100,unit:'%',step:1,default:100},
+      {id:'mapFaceDetail',label:'Skin detail over maps',min:0,max:100,unit:'%',step:1,default:0}
+    ],s.look)
     fields('head','Head parameters',fidelity?headFields.map(c=>c.id==='detailScale'?{...c,label:'Fit correction'}:c):headFields,h)
     if(fidelity&&b.head.reliefCount){
       fields('head','Surface relief',[

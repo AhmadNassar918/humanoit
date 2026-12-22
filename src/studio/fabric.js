@@ -142,6 +142,8 @@ SurfaceInfo surfaceAt(float facing,float nasal) {
  SkinSample tissue=sampleSkin(p,skinColor*vPigment);
  SkinMotion motion=moveSkin(tissue,p);
  CustomChannels mapped=applyMaps(tissue.pigment,tissue.rough,cavity,shade);
+ // The color map covered the moving folds. Put their change back on top.
+ tissue.pigment=max(vec3(0.),tissue.pigment+motion.colorDelta*customFace.x*mapped.detailOver);
  // New chest layers fade along the base of the neck in neutral metres.
  // Migrated layers carry their original coverage on the new face tile.
  float collar=nativeTiles?1.-smoothstep(1.38,1.46,y):clamp(((1.-vTileUV.y)/.985-.9)*10.,0.,1.);
@@ -208,8 +210,8 @@ SurfaceInfo surfaceAt(float facing,float nasal) {
  base*=.8+.2*cavity;
  base*=1.+(.5-skinRelief.w)*.92*(1.-cavity)*(1.-suit)*(1.-stocking)*(1.-clayMode);
  SurfaceInfo material;
- material.motionColorDelta=motion.colorDelta*(1.-customFace.x);
- material.motionSlope=motion.slope*(1.-mapped.normalAmount);
+ material.motionColorDelta=motion.colorDelta*(1.-customFace.x*(1.-mapped.detailOver));
+ material.motionSlope=motion.slope*(1.-mapped.normalAmount*(1.-mapped.detailOver));
  material.motionMask=motion.mask;
  material.motionInspect=motion.inspect;
  material.paint=paint;
